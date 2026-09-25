@@ -66,13 +66,11 @@ export function clarityBreakdown(brain: BrainState): ClarityPart[] {
 }
 
 export function valuesHierarchyReady(brain: BrainState): boolean {
-  const resolved = brain.valueDuels.filter((d) => !!d.pick).length;
-  const distinct = new Set(brain.valueDuels.filter((d) => !!d.pick).map((d) => [d.a, d.b]).flat()).size;
-  return resolved >= 24 && distinct >= 8;
+  return brain.values.filter(v => v.weight >= 100).length >= 4;
 }
 
 export function topValues(brain: BrainState, n = 4) {
-  return [...brain.values].sort((a, b) => b.weight - a.weight || a.duels - b.duels).slice(0, n);
+  return [...brain.values].filter(v => v.weight >= 100).sort((a, b) => b.weight - a.weight || a.duels - b.duels).slice(0, n);
 }
 
 export function bottomValues(brain: BrainState, n = 3) {

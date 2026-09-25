@@ -1752,3 +1752,4 @@ export function setSettings(s: BrainState, patch: Partial<AppSettings>): BrainSt
   state.settings = { ...state.settings, ...patch };
   return state;
 }
+export function toggleValue(s: BrainState, valueName: string): BrainState { const state = clone(s); let v = state.values.find((x) => x.name === valueName); if (v) { v.weight = v.weight >= 100 ? 0 : 100; } else { state.values.push({ id: uid('val'), name: valueName, weight: 100, duels: 0 }); } return state; }

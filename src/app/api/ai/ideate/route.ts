@@ -30,7 +30,7 @@ Formats allowed: "post", "video", "article", "thread"
 
     const mission = state.message?.draft || state.message?.title || "غير محددة";
     const interests = state.interests?.map((i: any) => i.name).join(" + ") || "لا يوجد";
-    const values = state.values?.filter((v: any) => v.status === "core").map((v: any) => v.name).join(" و ") || "لا يوجد";
+    const values = state.values?.filter((v: any) => v.weight >= 100).map((v: any) => v.name).join(" و ") || "لا يوجد";
     const solvedProblems = state.problems?.filter((p: any) => p.status === "solved").map((p: any) => p.title).join("، ") || "لا يوجد";
     const books = state.books?.filter((b: any) => b.status === "read").map((b: any) => b.title).join("، ") || "لا يوجد";
     
