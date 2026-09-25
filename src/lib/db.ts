@@ -141,7 +141,7 @@ export const DEFAULT_LIFE_ROLES: { name: string; emoji: string }[] = [
 const RELEASE_RECOVERY_DAYS = 30;
 export const MAX_ACTIVE_EXPERIMENTS = 3;
 
-function migrate(raw: unknown): BrainState {
+export function migrate(raw: unknown): BrainState {
   if (!raw || typeof raw !== "object") return emptyBrain();
   const base = emptyBrain();
   const rawState = raw as Partial<BrainState>;

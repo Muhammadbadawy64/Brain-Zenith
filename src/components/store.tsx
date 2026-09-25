@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 import { BrainState } from "@/lib/types";
-import { DB_KEY, loadBrain, saveBrain } from "@/lib/db";
+import { DB_KEY, loadBrain, saveBrain, migrate } from "@/lib/db";
 import * as actionsLib from "@/lib/actions";
 
 import { useAuth } from "@/components/auth-provider";
@@ -79,7 +79,7 @@ export function BrainProvider({ children }: { children: React.ReactNode }) {
               else console.warn("Supabase load error:", error);
             }
             if (data && data.state_json && active) {
-              const remoteState = data.state_json as BrainState;
+              const remoteState = migrate(data.state_json);
               const localTime = localState.lastUpdated || 0;
               const remoteTime = remoteState.lastUpdated || 0;
               if (remoteTime >= localTime) {
