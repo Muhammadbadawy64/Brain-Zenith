@@ -7,7 +7,7 @@ import { useBrain } from "@/components/store";
 import { lifeWheelAverage, wheelBalance } from "@/lib/derive";
 import { startOfWeek } from "@/lib/db";
 import { LifeWheel } from "@/components/life-wheel";
-import { GlassCard, PageHeader, SectionLabel, GradientButton, celebrate, fmtDate } from "@/components/ui-extras";
+import { GlassCard, PageHeader, SectionLabel, GradientButton, celebrate, fmtDate, TagInput } from "@/components/ui-extras";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -204,6 +204,68 @@ export default function WheelPage() {
           </div>
         </GlassCard>
       )}
+
+      <div className="mt-4">
+        <PageHeader 
+          icon={<CircleDot className="size-6 text-indigo-400" />} 
+          title="تحليل SWOT" 
+          subtitle="نقاط القوة، الضعف، الفرص والتهديدات - واجه نفسك بشفافية للتعرف على محددات نموك." 
+        />
+        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {/* Strengths */}
+          <GlassCard className="border-emerald-500/20 bg-emerald-500/[0.02]">
+            <SectionLabel className="text-emerald-300">
+              <Plus className="size-4" /> نقاط القوة (Strengths)
+            </SectionLabel>
+            <p className="mt-1 mb-3 text-xs text-zinc-400">إيه المهارات والموارد والمميزات اللي بتخليك تتفوق وتنجز؟</p>
+            <TagInput 
+              placeholder="أضف نقطة قوة واضغط Enter..."
+              value={state.swot?.strengths || []}
+              onChange={(v) => actions.updateSwot("strengths", v)}
+            />
+          </GlassCard>
+
+          {/* Weaknesses */}
+          <GlassCard className="border-rose-500/20 bg-rose-500/[0.02]">
+            <SectionLabel className="text-rose-300">
+              <Trash2 className="size-4" /> نقاط الضعف (Weaknesses)
+            </SectionLabel>
+            <p className="mt-1 mb-3 text-xs text-zinc-400">إيه العوائق الداخلية أو المهارات اللي ناقصاك وبتبطأك؟</p>
+            <TagInput 
+              placeholder="أضف نقطة ضعف واضغط Enter..."
+              value={state.swot?.weaknesses || []}
+              onChange={(v) => actions.updateSwot("weaknesses", v)}
+            />
+          </GlassCard>
+
+          {/* Opportunities */}
+          <GlassCard className="border-sky-500/20 bg-sky-500/[0.02]">
+            <SectionLabel className="text-sky-300">
+              <Target className="size-4" /> الفرص (Opportunities)
+            </SectionLabel>
+            <p className="mt-1 mb-3 text-xs text-zinc-400">إيه المتغيرات أو الفرص الخارجية اللي ممكن تستغلها لصالحك؟</p>
+            <TagInput 
+              placeholder="أضف فرصة واضغط Enter..."
+              value={state.swot?.opportunities || []}
+              onChange={(v) => actions.updateSwot("opportunities", v)}
+            />
+          </GlassCard>
+
+          {/* Threats */}
+          <GlassCard className="border-amber-500/20 bg-amber-500/[0.02]">
+            <SectionLabel className="text-amber-300">
+              <CircleDot className="size-4" /> التهديدات (Threats)
+            </SectionLabel>
+            <p className="mt-1 mb-3 text-xs text-zinc-400">إيه التحديات والمخاطر الخارجية اللي ممكن تأثر على مسارك؟</p>
+            <TagInput 
+              placeholder="أضف تهديد واضغط Enter..."
+              value={state.swot?.threats || []}
+              onChange={(v) => actions.updateSwot("threats", v)}
+            />
+          </GlassCard>
+        </div>
+      </div>
+
 
       <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
         <DialogContent>

@@ -353,7 +353,15 @@ export interface IdentitySnapshot {
   target: PersonaSide;
 }
 
+export interface SwotAnalysis {
+  strengths: string[];
+  weaknesses: string[];
+  opportunities: string[];
+  threats: string[];
+}
+
 export interface BrainState {
+  swot?: SwotAnalysis;
   version: number;
   lastUpdated?: number;
   onboarded: boolean;

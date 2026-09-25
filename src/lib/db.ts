@@ -89,6 +89,7 @@ export function emptyBrain(): BrainState {
     focus: [], journal: [], claritySessions: [],
     notifications: [],
     settings: { enableNotifications: true, enableSmartNudges: true },
+    swot: { strengths: [], weaknesses: [], opportunities: [], threats: [] },
   };
 }
 
@@ -253,6 +254,7 @@ export function migrate(raw: unknown): BrainState {
   loaded.identitySnapshots = loaded.identitySnapshots || [];
   loaded.weeklyReviews = loaded.weeklyReviews || [];
   loaded.books = loaded.books || [];
+  loaded.swot = loaded.swot || base.swot;
 
   loaded.version = STORAGE_VERSION;
   if (Array.isArray(loaded.parkedItems) && loaded.parkedItems.length) {
