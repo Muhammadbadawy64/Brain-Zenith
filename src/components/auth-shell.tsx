@@ -5,6 +5,7 @@ import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { BrainCircuit, Eye, EyeOff, Loader2, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { BrainMark } from "@/components/logo";
 
 // ---------------------------------------------------------------------------
 // Shared split layout for every auth page: form (right side in RTL) + a
@@ -37,9 +38,7 @@ const PANEL_QUOTES = [
 export function AuthLogo({ subtitle = "نظام تشغيل شغفك" }: { subtitle?: string }) {
   return (
     <Link href="/" className="inline-flex items-center gap-2.5">
-      <div className="grid size-9 place-items-center rounded-xl bg-brain-gradient text-white shadow-[0_6px_18px_-6px_rgba(217,70,239,0.8)]">
-        <BrainCircuit className="size-5" />
-      </div>
+      <BrainMark />
       <div className="leading-tight">
         <div className="text-base font-black tracking-tight">
           Brain <span className="text-brain-gradient">Zenith</span>
