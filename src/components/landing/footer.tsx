@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { BrainMark } from "@/components/landing/navbar";
+import { BrainMark } from "@/components/logo";
 
 export function Footer() {
   return (

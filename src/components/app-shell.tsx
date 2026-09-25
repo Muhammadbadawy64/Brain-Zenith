@@ -40,6 +40,7 @@ import {
   MousePointerClick,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { BrainMark } from "@/components/logo";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { useBrain } from "@/components/store";
@@ -304,9 +305,7 @@ function NotificationBell({ className }: { className?: string }) {
 function Logo({ href = "/", collapsed = false }: { href?: string; collapsed?: boolean }) {
   return (
     <Link href={href} className={cn("flex items-center gap-2.5", collapsed && "justify-center")}>
-      <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-brain-gradient text-white shadow-[0_6px_18px_-6px_rgba(217,70,239,0.8)]">
-        <BrainCircuit className="size-5" />
-      </div>
+      <BrainMark />
       {!collapsed && (
         <div className="leading-tight">
           <div className="text-base font-black tracking-tight">
