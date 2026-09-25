@@ -1,9 +1,10 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Tajawal, Inter } from "next/font/google";
 import { Toaster } from "sonner";
 import { BrainProvider } from "@/components/store";
 import { AuthProvider } from "@/components/auth-provider";
 import { ShellRouter } from "@/components/app-shell";
+import { PWARegister } from "@/components/pwa-register";
 import "./globals.css";
 
 const tajawal = Tajawal({
@@ -19,10 +20,20 @@ const inter = Inter({
   display: "swap",
 });
 
+export const viewport: Viewport = {
+  themeColor: "#0D0D12",
+};
+
 export const metadata: Metadata = {
   title: "Brain Zenith — نظام تشغيل شغفك",
   description:
     "نظام شخصي للمتعدد الشغف: يساعدك تكتشف تقاطع اهتماماتك، تحوّل مشاكلك لرسالة، وتبني شخصيتك خطوة بخطوة.",
+  manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Brain Zenith",
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -35,6 +46,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-full bg-[#0D0D12] font-sans text-zinc-100 selection:bg-fuchsia-500/30 selection:text-white">
         <AuthProvider>
           <BrainProvider>
+            <PWARegister />
             <ShellRouter>{children}</ShellRouter>
             <Toaster
               position="top-left"

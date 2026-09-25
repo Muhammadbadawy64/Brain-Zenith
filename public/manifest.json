@@ -1,0 +1,17 @@
+{
+  "name": "Brain Zenith",
+  "short_name": "BrainZenith",
+  "description": "نظام تشغيل شغفك - يحول تشتتك لرسالة",
+  "start_url": "/app",
+  "display": "standalone",
+  "background_color": "#0D0D12",
+  "theme_color": "#0D0D12",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
