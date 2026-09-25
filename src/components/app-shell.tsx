@@ -496,7 +496,7 @@ function NavLinks({ collapsed = false, onNavigate }: { collapsed?: boolean; onNa
               {group.group}
             </div>
           )}
-          <div className={cn("space-y-0.5", collapsed && "flex flex-col items-center gap-1")}>
+          <div className={cn("space-y-0.5", collapsed && "flex flex-col items-center gap-2")}>
             {group.items.map((item) => {
               const active = isAppRoot(item.href) ? pathname.startsWith(item.href) : pathname.startsWith(item.href);
               const Icon = item.icon;
@@ -505,7 +505,7 @@ function NavLinks({ collapsed = false, onNavigate }: { collapsed?: boolean; onNa
                   title={collapsed ? item.label : undefined}
                   className={cn(
                     "group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition",
-                    collapsed && "justify-center px-0",
+                    collapsed && "size-10 justify-center p-0",
                     active
                       ? "bg-sidebar-accent font-bold text-white"
                       : "text-zinc-400 hover:bg-white/5 hover:text-zinc-100"
@@ -587,7 +587,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <aside
           className={cn(
             "sticky top-0 z-50 hidden h-dvh shrink-0 flex-col gap-4 overflow-y-auto border-l border-white/5 bg-sidebar/60 px-3 py-5 transition-all duration-300 ease-in-out lg:flex",
-            collapsed ? "w-24" : "w-64"
+            collapsed ? "w-[88px]" : "w-64"
           )}
         >
           <div className={cn("flex items-center gap-2", collapsed ? "flex-col" : "justify-between px-1")}>
