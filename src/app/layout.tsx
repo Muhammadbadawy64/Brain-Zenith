@@ -5,6 +5,7 @@ import { BrainProvider } from "@/components/store";
 import { AuthProvider } from "@/components/auth-provider";
 import { ShellRouter } from "@/components/app-shell";
 import { PWARegister } from "@/components/pwa-register";
+import { DirectionProvider } from "@base-ui/react/direction-provider";
 import "./globals.css";
 
 const tajawal = Tajawal({
@@ -44,6 +45,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={`${tajawal.variable} ${inter.variable} dark h-full antialiased`}
     >
       <body className="min-h-full bg-[#0D0D12] font-sans text-zinc-100 selection:bg-fuchsia-500/30 selection:text-white">
+        <DirectionProvider direction="rtl">
         <AuthProvider>
           <BrainProvider>
             <PWARegister />
@@ -61,6 +63,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             />
           </BrainProvider>
         </AuthProvider>
+        </DirectionProvider>
       </body>
     </html>
   );
