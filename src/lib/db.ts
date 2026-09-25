@@ -87,6 +87,8 @@ export function emptyBrain(): BrainState {
     values: DEFAULT_VALUES.map((name) => ({ id: uid("val"), name, weight: 10, duels: 0 })),
     valueDuels: [],
     focus: [], journal: [], claritySessions: [],
+    notifications: [],
+    settings: { enableNotifications: true, enableSmartNudges: true },
   };
 }
 

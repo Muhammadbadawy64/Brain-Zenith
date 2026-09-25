@@ -21,6 +21,7 @@ import {
   Target,
   Trash2,
   User,
+  Bell,
   type LucideIcon,
 } from "lucide-react";
 import { useBrain } from "@/components/store";
@@ -31,6 +32,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import { ConfirmDialog } from "@/components/confirm";
 import { DB_KEY } from "@/lib/db";
 import { cn } from "@/lib/utils";
@@ -382,6 +384,45 @@ export default function ProfilePage() {
                 لتغيير كلمة المرور استخدم صفحة &quot;نسيت كلمة السر&quot; من شاشة الدخول.
               </div>
             )}
+          </GlassCard>
+
+          <GlassCard className="flex flex-col gap-3">
+            <div className="flex items-center gap-2">
+              <span className="grid size-8 place-items-center rounded-lg bg-violet-500/15 text-violet-300">
+                <Bell className="size-4" />
+              </span>
+              <span className="font-black">تفضيلات الإشعارات</span>
+            </div>
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/5 text-zinc-400">
+                  <Bell className="size-3.5" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-zinc-200">الإشعارات</div>
+                  <div className="text-xs text-zinc-500">تنبيهات الإنجازات والنشر والمراجعات</div>
+                </div>
+              </div>
+              <Switch
+                checked={state.settings?.enableNotifications ?? true}
+                onCheckedChange={(v) => actions.setSettings({ enableNotifications: !!v })}
+              />
+            </div>
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/5 text-zinc-400">
+                  <Sparkles className="size-3.5" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-zinc-200">تنبيهات ذكية</div>
+                  <div className="text-xs text-zinc-500">مقترحات تشجيعية تعتمد على سياق دماغك</div>
+                </div>
+              </div>
+              <Switch
+                checked={state.settings?.enableSmartNudges ?? true}
+                onCheckedChange={(v) => actions.setSettings({ enableSmartNudges: !!v })}
+              />
+            </div>
           </GlassCard>
 
           <GlassCard className="flex flex-col gap-3">

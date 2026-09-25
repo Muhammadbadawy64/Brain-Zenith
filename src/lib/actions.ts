@@ -23,8 +23,10 @@ import {
   Experiment,
   CheckpointEval,
   ValueDuel,
-  WeeklyReviewDraft,
+WeeklyReviewDraft,
   FocusSource,
+  AppNotificationType,
+  AppSettings,
 } from "@/lib/types";
 import { clarityScore, intersectionLabel, intersectionSuggestion } from "@/lib/derive";
 
@@ -32,6 +34,34 @@ type R = { state: BrainState; id?: string };
 
 function clone<T>(v: T): T {
   return JSON.parse(JSON.stringify(v)) as T;
+}
+
+const NOTIFICATION_CAP = 25;
+
+function pushNotification(
+  state: BrainState,
+  input: {
+    type: AppNotificationType;
+    title: string;
+    message: string;
+    actionUrl?: string;
+    createdAt?: string;
+  }
+) {
+  if (!state.settings?.enableNotifications) return;
+  if (!state.notifications) state.notifications = [];
+  state.notifications.unshift({
+    id: uid("ntf"),
+    type: input.type,
+    title: input.title,
+    message: input.message,
+    read: false,
+    createdAt: input.createdAt ?? nowIso(),
+    actionUrl: input.actionUrl,
+  });
+  if (state.notifications.length > NOTIFICATION_CAP) {
+    state.notifications = state.notifications.slice(0, NOTIFICATION_CAP);
+  }
 }
 
 export function addInterest(
@@ -381,13 +411,19 @@ export function solveProblem(
   for (const skillId of input.learnedSkillIds) {
     state = linkSkillProblem(state, skillId, problemId);
   }
-  const event: IdentityEvent = {
+const event: IdentityEvent = {
     id: uid("evt"),
     date: nowIso(),
     title: `حليت مشكلة: ${problem.title}`,
     kind: "milestone",
   };
   state.identityTimeline.push(event);
+  pushNotification(state, {
+    type: "streak",
+    title: "مشكلة اتمسحت من قايمتك 🎉",
+    message: `حليت «${problem.title}» — اعمل منها دليل على جدار رسالتك.`,
+    actionUrl: "/problems",
+  });
   return state;
 }
 
@@ -434,13 +470,22 @@ export function updateContent(
   id: string,
   patch: Partial<Omit<ContentItem, "id">>
 ): BrainState {
-  const state = clone(s);
+const state = clone(s);
   const target = state.contentItems.find((c) => c.id === id);
   if (!target) return state;
-  if (patch.status === "published" && target.status !== "published") {
+  const becomingPublished = patch.status === "published" && target.status !== "published";
+  if (becomingPublished) {
     patch.publishedAt = nowIso();
   }
   Object.assign(target, patch);
+  if (becomingPublished) {
+    pushNotification(state, {
+      type: "idea",
+      title: "نشرت منشور جديد 🚀",
+      message: `«${target.title}» اتنشر — راجع أداءه وأضف لأدلة رسالتك.`,
+      actionUrl: "/studio",
+    });
+  }
   return state;
 }
 
@@ -812,8 +857,14 @@ export function addWeeklyReview(
     goalsCheckIn: input.goalsCheckIn,
     createdAt: nowIso(),
   };
-  state.weeklyReviews.push(review);
+state.weeklyReviews.push(review);
   state.reviewDraft = null;
+  pushNotification(state, {
+    type: "system",
+    title: "مراجعة الأسبوع اتعملت ✓",
+    message: "سجّلت أسبوعك — الستريك متظبط وملاحظات جديدة اتحفظت.",
+    actionUrl: "/review",
+  });
   return { state, id: review.id };
 }
 
@@ -1656,5 +1707,48 @@ export function saveClaritySession(s: BrainState, answers: Record<string, string
     createdAt: nowIso(),
     answers,
   });
+  return state;
+}
+
+export function addNotification(
+  s: BrainState,
+  input: {
+    type: AppNotificationType;
+    title: string;
+    message: string;
+    actionUrl?: string;
+    createdAt?: string;
+  }
+): BrainState {
+  const state = clone(s);
+  pushNotification(state, input);
+  return state;
+}
+
+export function markAsRead(s: BrainState, notificationId: string): BrainState {
+  const state = clone(s);
+  const n = (state.notifications ?? []).find((x) => x.id === notificationId);
+  if (n) n.read = true;
+  return state;
+}
+
+export function markAllAsRead(s: BrainState): BrainState {
+  const state = clone(s);
+  state.notifications = (state.notifications ?? []).map((n) => ({ ...n, read: true }));
+  return state;
+}
+
+export function clearOldNotifications(s: BrainState): BrainState {
+  const state = clone(s);
+  const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  state.notifications = (state.notifications ?? []).filter(
+    (n) => new Date(n.createdAt).getTime() >= cutoff
+  );
+  return state;
+}
+
+export function setSettings(s: BrainState, patch: Partial<AppSettings>): BrainState {
+  const state = clone(s);
+  state.settings = { ...state.settings, ...patch };
   return state;
 }

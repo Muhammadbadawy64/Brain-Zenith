@@ -517,6 +517,48 @@ export default function StudioPage() {
           </DragOverlay>
         </DndContext>
 
+        <GlassCard className="border-violet-400/20">
+          <div className="mb-2 flex items-center gap-2">
+            <Lightbulb className="size-4 text-violet-300" />
+            <span className="text-sm font-black">محرك الموضوعات — من ركايزك وأدلتك</span>
+          </div>
+          <p className="mb-3 text-xs leading-relaxed text-zinc-500">
+            دماغك عنده خامة متظبطة: ركايز رسالتك + قيمك الجذرية + تقاطعات اهتماماتك. كل واحد هنا
+            بضغطة واحدة بيتحط في أول خانة البيبلاين كفكرة.
+          </p>
+          {engineTopics.length === 0 ? (
+            <p className="text-sm text-zinc-500">
+              أضف ركائز في صفحة الرسالة أو اهتمامات في محرك الشغف وهنا تظهر مقترحاتك.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+              {engineTopics.map((t) => {
+                const meta = ENGINE_FROM[t.from];
+                return (
+                  <div
+                    key={t.id}
+                    className="group flex items-center justify-between gap-3 rounded-xl border border-white/8 bg-white/[0.02] p-3 transition hover:border-violet-400/30 hover:bg-white/[0.05]"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className={cn("grid size-5 place-items-center rounded-md", meta.cls)}>
+                          <meta.icon className="size-3" />
+                        </span>
+                        <span className="truncate text-sm font-bold">{t.title}</span>
+                      </div>
+                      <div className="mt-0.5 truncate text-[0.62rem] text-zinc-500">{t.hint}</div>
+                    </div>
+                    <Button size="sm" variant="outline" className="shrink-0" onClick={() => addEngineIdea(t)}>
+                      <Plus className="size-3.5" />
+                      فكرة
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </GlassCard>
+
 
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">

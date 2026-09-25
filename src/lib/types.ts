@@ -378,9 +378,11 @@ export interface BrainState {
   lifeWheel: LifeWheelSnapshot[];
   values: ValueEntry[];
   valueDuels: ValueDuel[];
-  focus: FocusItem[];
+focus: FocusItem[];
   journal: JournalEntry[];
   claritySessions: ClaritySession[];
+  notifications: AppNotification[];
+  settings: AppSettings;
 }
 
 export interface IntersectionCluster {
@@ -401,4 +403,21 @@ export interface ClaritySession {
   id: string;
   createdAt: string;
   answers: Record<string, string>;
+}
+
+export type AppNotificationType = "idea" | "warning" | "streak" | "system" | "action";
+
+export interface AppNotification {
+  id: string;
+  type: AppNotificationType;
+  title: string;
+  message: string;
+  read: boolean;
+  createdAt: string;
+  actionUrl?: string;
+}
+
+export interface AppSettings {
+  enableNotifications: boolean;
+  enableSmartNudges: boolean;
 }

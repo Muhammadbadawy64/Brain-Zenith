@@ -25,22 +25,30 @@ import {
   LogIn,
   LogOut,
   ChevronUp,
+  ChevronLeft,
+  ChevronRight,
   Loader2,
   Flower2,
   FlaskConical,
   CircleDot,
   Gem,
-  Navigation,
   Settings,
+  Bell,
+  Info,
+  Lightbulb,
+  AlertTriangle,
+  MousePointerClick,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { useBrain } from "@/components/store";
 import { useAuth, authInitials } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
 import { clarityScore, clarityLevel } from "@/lib/derive";
 import { Progress } from "@/components/ui/progress";
+import { fmtDay } from "@/components/ui-extras";
+import { AppNotificationType } from "@/lib/types";
 
 interface NavItem {
   href: string;
@@ -122,26 +130,223 @@ function GradientBlobs() {
   );
 }
 
-function Logo({ href = "/" }: { href?: string }) {
+const NOTIFICATION_ICONS: Record<
+  AppNotificationType,
+  React.ComponentType<{ className?: string }>
+> = {
+  idea: Lightbulb,
+  warning: AlertTriangle,
+  streak: Flame,
+  system: Info,
+  action: MousePointerClick,
+};
+
+const NOTIFICATION_STYLE: Record<AppNotificationType, string> = {
+  idea: "bg-amber-500/15 text-amber-300",
+  warning: "bg-rose-500/15 text-rose-300",
+  streak: "bg-orange-500/15 text-orange-300",
+  system: "bg-violet-500/15 text-violet-300",
+  action: "bg-sky-500/15 text-sky-300",
+};
+
+function NotificationBell({ className }: { className?: string }) {
+  const { state, actions } = useBrain();
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+
+  const unread = useMemo(
+    () => (state.notifications ?? []).filter((n) => !n.read).length,
+    [state.notifications]
+  );
+  const notifications = useMemo(
+    () => [...(state.notifications ?? [])].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)),
+    [state.notifications]
+  );
+
+  const dayLabel = (iso: string) => {
+    const day = iso.slice(0, 10);
+    const d = new Date(day + "T00:00:00");
+    const now = new Date();
+    const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const diff = Math.round((startToday.getTime() - d.getTime()) / 86400000);
+    if (Number.isNaN(diff)) return fmtDay(iso);
+    if (diff <= 0) return "اليوم";
+    if (diff === 1) return "أمس";
+    return fmtDay(iso);
+  };
+
   return (
-    <Link href={href} className="flex items-center gap-2.5">
-      <div className="grid size-9 place-items-center rounded-xl bg-brain-gradient text-white shadow-[0_6px_18px_-6px_rgba(217,70,239,0.8)]">
+    <div className={cn("relative", className)}>
+      <button
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label="الإشعارات"
+        className="relative grid size-9 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-300 transition hover:border-violet-400/30 hover:text-fuchsia-200"
+      >
+        <Bell className="size-4" />
+        {unread > 0 && (
+          <span className="absolute -end-1.5 -top-1.5 grid min-w-[18px] place-items-center rounded-full bg-brain-gradient px-1 py-0.5 font-feature-latin text-[0.6rem] font-black tabular-nums leading-none text-white ring-2 ring-[#0d0d12]">
+            {unread > 9 ? "9+" : unread}
+          </span>
+        )}
+      </button>
+
+      <AnimatePresence>
+        {open && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-40"
+              onClick={() => setOpen(false)}
+            />
+            <motion.div
+              initial={{ opacity: 0, y: 8, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.98 }}
+              transition={{ duration: 0.15 }}
+              className="fixed end-4 sm:end-6 lg:end-auto lg:start-[280px] top-16 z-[999] mt-2 w-[min(92vw,400px)] overflow-hidden rounded-2xl border border-white/20 bg-[#0d0d12] shadow-[0_0_40px_rgba(0,0,0,0.8)]"
+            >
+              <div className="flex items-center justify-between border-b border-white/5 px-3 py-2.5">
+                <span className="text-sm font-black">الإشعارات</span>
+                <div className="flex items-center gap-2">
+                  {unread > 0 && (
+                    <button
+                      onClick={() => actions.markAllAsRead()}
+                      className="text-[0.62rem] font-bold text-violet-300 transition hover:text-violet-200"
+                    >
+                      قرأت الكل ✓
+                    </button>
+                  )}
+                  <button
+                    onClick={() => setOpen(false)}
+                    aria-label="إغلاق"
+                    className="grid size-6 place-items-center rounded-md text-zinc-500 transition hover:bg-white/5 hover:text-zinc-200"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {notifications.length === 0 ? (
+                <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+                  <span className="grid size-10 place-items-center rounded-full bg-white/5 text-zinc-500">
+                    <Bell className="size-4" />
+                  </span>
+                  <span className="text-sm font-bold text-zinc-300">لا توجد إشعارات جديدة</span>
+                  <span className="text-[0.65rem] text-zinc-500">
+                    هتوصل إشعاراتك لما تحل مشكلة، تنشر محتوى، أو تخلّص مراجعة.
+                  </span>
+                </div>
+              ) : (
+                <ul className="thin-scrollbar max-h-80 overflow-y-auto">
+                  {notifications.map((n, i) => {
+                    const showDate =
+                      i === 0 || notifications[i - 1].createdAt.slice(0, 10) !== n.createdAt.slice(0, 10);
+                    const Icon = NOTIFICATION_ICONS[n.type];
+                    const style = NOTIFICATION_STYLE[n.type];
+                    return (
+                      <li key={n.id}>
+                        {showDate && (
+                          <div className="px-3 pb-1 pt-2.5 text-[0.6rem] font-bold text-zinc-600">
+                            {dayLabel(n.createdAt)}
+                          </div>
+                        )}
+                        <button
+                          onClick={() => {
+                            if (!n.read) actions.markAsRead(n.id);
+                            if (n.actionUrl) {
+                              setOpen(false);
+                              router.push(n.actionUrl);
+                            }
+                          }}
+                          className={cn(
+                            "flex w-full items-start gap-2.5 px-3 py-2.5 text-start transition hover:bg-white/[0.04]",
+                            !n.read && "bg-white/5"
+                          )}
+                        >
+                          <span className={cn("mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg", style)}>
+                            <Icon className="size-3.5" />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-xs font-bold leading-snug text-zinc-200">{n.title}</span>
+                            <span className="mt-0.5 block text-[0.65rem] leading-relaxed text-zinc-500">
+                              {n.message}
+                            </span>
+                          </span>
+                          {!n.read && <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-fuchsia-400" />}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+
+              <div className="flex items-center justify-between border-t border-white/5 px-3 py-2">
+                <span className="text-[0.6rem] text-zinc-600">{notifications.length} إشعار متاح</span>
+                <button
+                  onClick={() => actions.clearOldNotifications()}
+                  className="text-[0.6rem] font-bold text-zinc-600 transition hover:text-zinc-300"
+                >
+                  مسح ما قبل 30 يوم
+                </button>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function Logo({ href = "/", collapsed = false }: { href?: string; collapsed?: boolean }) {
+  return (
+    <Link href={href} className={cn("flex items-center gap-2.5", collapsed && "justify-center")}>
+      <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-brain-gradient text-white shadow-[0_6px_18px_-6px_rgba(217,70,239,0.8)]">
         <BrainCircuit className="size-5" />
       </div>
-      <div className="leading-tight">
-        <div className="text-base font-black tracking-tight">
-          Brain <span className="text-brain-gradient">Zenith</span>
+      {!collapsed && (
+        <div className="leading-tight">
+          <div className="text-base font-black tracking-tight">
+            Brain <span className="text-brain-gradient">Zenith</span>
+          </div>
+          <div className="text-[0.65rem] text-zinc-500">نظام تشغيل شغفك</div>
         </div>
-        <div className="text-[0.65rem] text-zinc-500">نظام تشغيل شغفك</div>
-      </div>
+      )}
     </Link>
   );
 }
 
-function ClarityMeter() {
+function ClarityMeter({ collapsed = false }: { collapsed?: boolean }) {
   const { state } = useBrain();
   const score = useMemo(() => clarityScore(state), [state]);
   const level = clarityLevel(score);
+
+  if (collapsed) {
+    return (
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Link
+              href="/message"
+              title={level.label}
+              className="grid size-12 place-items-center rounded-xl border border-white/8 bg-white/[0.03] transition hover:border-violet-400/30"
+            >
+              <span className="font-feature-latin text-sm font-extrabold tabular-nums text-fuchsia-300">
+                {score}
+              </span>
+            </Link>
+          }
+        />
+        <TooltipContent side="right" sideOffset={10}>
+          وضوح الرسالة · {level.label}
+        </TooltipContent>
+      </Tooltip>
+    );
+  }
+
   return (
     <Link
       href="/message"
@@ -159,7 +364,7 @@ function ClarityMeter() {
   );
 }
 
-function UserMenu() {
+function UserMenu({ collapsed = false }: { collapsed?: boolean }) {
   const { user, signOut, pending } = useAuth();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -170,36 +375,47 @@ function UserMenu() {
     return (
       <Link
         href="/login"
-        className="flex items-center gap-2 rounded-xl border border-violet-400/25 bg-violet-500/10 px-3 py-2.5 text-xs font-bold text-fuchsia-200 transition hover:border-violet-400/50"
+        title="تسجيل الدخول"
+        className={cn(
+          "flex items-center gap-2 rounded-xl border border-violet-400/25 bg-violet-500/10 px-3 py-2.5 text-xs font-bold text-fuchsia-200 transition hover:border-violet-400/50",
+          collapsed && "justify-center px-0"
+        )}
       >
         <LogIn className="size-4" />
-        تسجيل الدخول
+        {!collapsed && "تسجيل الدخول"}
       </Link>
     );
   }
 
   return (
     <>
-      <div className="relative">
+      <div className="relative" style={{ width: collapsed ? "100%" : undefined }}>
         <button
           onClick={() => setOpen((v) => !v)}
           aria-haspopup="menu"
           aria-expanded={open}
-          className="flex w-full items-center gap-2.5 rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2.5 text-start transition hover:border-violet-400/30"
+          className={cn(
+            "flex items-center gap-2.5 rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2.5 text-start transition hover:border-violet-400/30",
+            collapsed ? "w-full justify-center px-0" : "w-full"
+          )}
         >
           <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brain-gradient text-xs font-black text-white">
             {authInitials(user.name)}
           </span>
-          <span className="min-w-0 flex-1 leading-tight">
-            <span className="block truncate text-xs font-bold text-zinc-200">{user.name}</span>
-            <span dir="ltr" className="block truncate font-feature-latin text-end text-[0.6rem] text-zinc-500">
-              {user.email}
-            </span>
-          </span>
-          {pending ? (
-            <Loader2 className="size-4 animate-spin text-zinc-500" />
-          ) : (
-            <ChevronUp className={cn("size-4 text-zinc-500 transition", !open && "rotate-180")} />
+          {!collapsed && (
+            <>
+              <span className="min-w-0 flex-1 leading-tight">
+                <span className="block truncate text-xs font-bold text-zinc-200">{user.name}</span>
+                <span dir="ltr" className="block truncate font-feature-latin text-end text-[0.6rem] text-zinc-500">
+                  {user.email}
+                </span>
+              </span>
+              {pending ? (
+                <Loader2 className="size-4 animate-spin text-zinc-500" />
+              ) : (
+                <ChevronUp className={cn("size-4 text-zinc-500 transition", !open && "rotate-180")} />
+              )}
+            </>
           )}
         </button>
 
@@ -209,7 +425,10 @@ function UserMenu() {
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 6 }}
-              className="absolute bottom-full right-0 z-50 mb-2 w-full overflow-hidden rounded-xl border border-white/10 bg-[#17171f] p-1 shadow-2xl"
+              className={cn(
+                "absolute bottom-full right-0 z-50 mb-2 overflow-hidden rounded-xl border border-white/10 bg-[#17171f] p-1 shadow-2xl",
+                collapsed ? "w-56" : "w-full"
+              )}
             >
               <Link
                 href="/profile"
@@ -266,27 +485,29 @@ function UserMenu() {
   );
 }
 
-function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
+function NavLinks({ collapsed = false, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
-  const { state } = useBrain();
   return (
     <nav className="flex flex-col gap-5">
       {NAV_GROUPS.map((group) => (
-        <div key={group.group}>
-          <div className="px-3 pb-1.5 text-[0.65rem] font-bold tracking-wider text-zinc-600">
-            {group.group}
-          </div>
-          <div className="space-y-0.5">
+        <div key={group.group} className={cn(collapsed && "grid place-items-center")}>
+          {!collapsed && (
+            <div className="px-3 pb-1.5 text-[0.65rem] font-bold tracking-wider text-zinc-600">
+              {group.group}
+            </div>
+          )}
+          <div className={cn("space-y-0.5", collapsed && "flex flex-col items-center gap-1")}>
             {group.items.map((item) => {
               const active = isAppRoot(item.href) ? pathname.startsWith(item.href) : pathname.startsWith(item.href);
               const Icon = item.icon;
-              return (
+              const link = (
                 <Link
-                  key={item.href}
                   href={item.href}
                   onClick={onNavigate}
+                  title={collapsed ? item.label : undefined}
                   className={cn(
                     "group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition",
+                    collapsed && "justify-center px-0",
                     active
                       ? "bg-sidebar-accent font-bold text-white"
                       : "text-zinc-400 hover:bg-white/5 hover:text-zinc-100"
@@ -305,16 +526,26 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
                       active ? "text-fuchsia-300" : "text-zinc-500 group-hover:text-zinc-300"
                     )}
                   />
-                  <span className="relative">
-                    {item.label}
-                  </span>
-                  <span
-                    dir="ltr"
-                    className="relative ms-auto font-feature-latin text-[0.6rem] font-medium text-zinc-600 group-hover:text-zinc-500"
-                  >
-                    {item.en}
-                  </span>
+                  {!collapsed && <span className="relative">{item.label}</span>}
+                  {!collapsed && (
+                    <span
+                      dir="ltr"
+                      className="relative ms-auto font-feature-latin text-[0.6rem] font-medium text-zinc-600 group-hover:text-zinc-500"
+                    >
+                      {item.en}
+                    </span>
+                  )}
                 </Link>
+              );
+              return collapsed ? (
+                <Tooltip key={item.href}>
+                  <TooltipTrigger render={link} />
+                  <TooltipContent side="right" sideOffset={10}>
+                    {item.label}
+                  </TooltipContent>
+                </Tooltip>
+              ) : (
+                link
               );
             })}
           </div>
@@ -328,31 +559,73 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const pathname = usePathname();
 
+  const [collapsed, setCollapsed] = useState(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      const saved = window.localStorage.getItem("brainos.sidebar.collapsed");
+      if (saved !== null) return saved === "1";
+    } catch {
+      /* ignore */
+    }
+    return window.innerWidth < 1280;
+  });
+
+  const toggleCollapsed = () => {
+    setCollapsed((v) => {
+      const next = !v;
+      try {
+        window.localStorage.setItem("brainos.sidebar.collapsed", next ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  };
+
   return (
     <TooltipProvider>
       <GradientBlobs />
       <div className="mx-auto flex min-h-dvh w-full max-w-7xl">
-        <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-4 overflow-y-auto border-l border-white/5 bg-sidebar/60 px-3 py-5 lg:flex">
-          <div className="px-1">
-            <Logo href="/app" />
+        <aside
+          className={cn(
+            "sticky top-0 hidden h-dvh shrink-0 flex-col gap-4 overflow-y-auto border-l border-white/5 bg-sidebar/60 px-3 py-5 transition-all duration-300 ease-in-out lg:flex",
+            collapsed ? "w-20" : "w-64"
+          )}
+        >
+          <div className={cn("flex items-center gap-2", collapsed ? "flex-col" : "justify-between px-1")}>
+            <Logo href="/app" collapsed={collapsed} />
+            <div className={cn("flex items-center gap-1.5", collapsed && "flex-col")}>
+              <NotificationBell />
+              <button
+                onClick={toggleCollapsed}
+                aria-label={collapsed ? "وسّع القائمة" : "اطوي القائمة"}
+                title={collapsed ? "وسّع القائمة" : "اطوي القائمة"}
+                className="grid size-9 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-500 transition hover:border-violet-400/30 hover:text-violet-300"
+              >
+                {collapsed ? <ChevronLeft className="size-4" /> : <ChevronRight className="size-4" />}
+              </button>
+            </div>
           </div>
-          <NavLinks />
-          <div className="mt-auto space-y-3 pt-4">
-            <ClarityMeter />
-            <UserMenu />
+          <NavLinks collapsed={collapsed} />
+          <div className={cn("mt-auto space-y-3 pt-4", collapsed && "flex flex-col items-center gap-3")}>
+            <ClarityMeter collapsed={collapsed} />
+            <UserMenu collapsed={collapsed} />
           </div>
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="sticky top-0 z-40 flex items-center justify-between border-b border-white/5 bg-[#0d0d12]/70 px-4 py-3 backdrop-blur-xl lg:hidden">
             <Logo href="/app" />
-            <button
-              onClick={() => setMenuOpen(true)}
-              aria-label="القائمة"
-              className="grid size-9 place-items-center rounded-lg border border-white/10 text-zinc-300"
-            >
-              <Menu className="size-5" />
-            </button>
+            <div className="flex items-center gap-2">
+              <NotificationBell />
+              <button
+                onClick={() => setMenuOpen(true)}
+                aria-label="القائمة"
+                className="grid size-9 place-items-center rounded-lg border border-white/10 text-zinc-300"
+              >
+                <Menu className="size-5" />
+              </button>
+            </div>
           </header>
 
           <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 pb-24 sm:px-6 lg:pb-10">
