@@ -1,0 +1,536 @@
+"use client";
+
+import { useState } from "react";
+import { motion } from "framer-motion";
+import {
+  AlertTriangle,
+  BookOpen,
+  CalendarDays,
+  CheckCircle2,
+  ChevronDown,
+  Download,
+  Flame,
+  LogOut,
+  Mail,
+  Monitor,
+  Puzzle,
+  Save,
+  ShieldCheck,
+  Sparkles,
+  StickyNote,
+  Target,
+  Trash2,
+  User,
+  type LucideIcon,
+} from "lucide-react";
+import { useBrain } from "@/components/store";
+import { useAuth } from "@/components/auth-provider";
+import { GlassCard, PageHeader, GradientButton, celebrate } from "@/components/ui-extras";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { ConfirmDialog } from "@/components/confirm";
+import { DB_KEY } from "@/lib/db";
+import { cn } from "@/lib/utils";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+
+export default function ProfilePage() {
+  const { state, actions } = useBrain();
+  const { user: authUser, signOut } = useAuth();
+  const router = useRouter();
+  const [tab, setTab] = useState<"profile" | "account" | "data">("profile");
+
+  // Profile
+  const [name, setName] = useState(state.user.name);
+  const [currentPersona, setCurrentPersona] = useState(state.user.currentPersona.text);
+  const [targetPersona, setTargetPersona] = useState(state.user.targetPersona.text);
+  const [nameSaved, setNameSaved] = useState(false);
+
+  // Data actions
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [confirmSignout, setConfirmSignout] = useState(false);
+  const [showDangerZone, setShowDangerZone] = useState(false);
+  const [dataKB] = useState(() => {
+    try {
+      if (typeof window === "undefined") return 0;
+      const raw = window.localStorage.getItem(DB_KEY) || "";
+      return raw ? Math.max(1, Math.round(new Blob([raw]).size / 1024)) : 0;
+    } catch {
+      return 0;
+    }
+  });
+
+  const saveProfile = () => {
+    actions.updateUser({ name: name.trim() });
+    actions.updatePersona("current", { text: currentPersona });
+    actions.updatePersona("target", { text: targetPersona });
+    setNameSaved(true);
+    celebrate("message");
+    setTimeout(() => setNameSaved(false), 2500);
+  };
+
+  const exportData = () => {
+    const raw = window.localStorage.getItem(DB_KEY);
+    if (!raw) return;
+    const blob = new Blob([raw], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `brainzenith-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const clearAllData = () => {
+    window.localStorage.removeItem(DB_KEY);
+    router.push("/");
+  };
+
+  const stats: {
+    label: string;
+    value: number;
+    icon: LucideIcon;
+    color: string;
+    chip: string;
+  }[] = [
+    {
+      label: "شغف / اهتمام",
+      value: state.interests.length,
+      icon: Flame,
+      color: "text-amber-300",
+      chip: "bg-amber-500/10 text-amber-300 border-amber-400/20",
+    },
+    {
+      label: "مهارة",
+      value: state.skills.length,
+      icon: Sparkles,
+      color: "text-cyan-300",
+      chip: "bg-cyan-500/10 text-cyan-300 border-cyan-400/20",
+    },
+    {
+      label: "مشكلة",
+      value: state.problems.length,
+      icon: Puzzle,
+      color: "text-emerald-300",
+      chip: "bg-emerald-500/10 text-emerald-300 border-emerald-400/20",
+    },
+    {
+      label: "ملاحظة",
+      value: state.notes.length,
+      icon: StickyNote,
+      color: "text-amber-300",
+      chip: "bg-amber-500/10 text-amber-300 border-amber-400/20",
+    },
+    {
+      label: "هدف",
+      value: state.goals.length,
+      icon: Target,
+      color: "text-fuchsia-300",
+      chip: "bg-fuchsia-500/10 text-fuchsia-300 border-fuchsia-400/20",
+    },
+    {
+      label: "كتاب",
+      value: (state.books || []).length,
+      icon: BookOpen,
+      color: "text-sky-300",
+      chip: "bg-sky-500/10 text-sky-300 border-sky-400/20",
+    },
+  ];
+
+  const TABS = [
+    { key: "profile" as const, label: "البروفايل", icon: User },
+    { key: "account" as const, label: "الحساب", icon: ShieldCheck },
+    { key: "data" as const, label: "البيانات", icon: Download },
+  ];
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        icon={<User className="size-6" />}
+        title="الإعدادات والبروفايل"
+        subtitle="اضبط بياناتك وشوف إحصائياتك واحفظ نسخة من دماغك."
+      />
+
+      {/* Identity card */}
+      <GlassCard className="relative flex flex-col gap-4 overflow-hidden p-5">
+        <div className="pointer-events-none absolute -top-14 -end-14 size-44 rounded-full bg-violet-500/20 blur-3xl" />
+        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
+          <div className="relative size-16 shrink-0">
+            <div className="absolute -inset-1 rounded-2xl bg-brain-gradient opacity-80 blur-md" />
+            <span className="relative grid size-16 place-items-center rounded-2xl bg-gradient-to-br from-violet-500 via-fuchsia-500 to-amber-400 text-xl font-black text-white shadow-lg">
+              {state.user.name ? state.user.name.slice(0, 2) : "BZ"}
+            </span>
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="truncate text-xl font-black text-zinc-100">
+                {state.user.name || "بدون اسم"}
+              </span>
+              {authUser && (
+                <Badge
+                  variant="outline"
+                  className="bg-emerald-500/10 border-emerald-400/20 text-emerald-300 text-[0.6rem]"
+                >
+                  <CheckCircle2 className="size-3 me-1" />
+                  حساب مفعّل
+                </Badge>
+              )}
+            </div>
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-zinc-400">
+              <Mail className="size-3.5 shrink-0 text-zinc-500" />
+              <span className="truncate font-feature-latin">{authUser?.email || "زائر — البيانات محفوظة محلياً"}</span>
+            </p>
+            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-zinc-500">
+              <CalendarDays className="size-3.5 shrink-0 text-zinc-600" />
+              عضو من {state.user.createdAt.slice(0, 10)}
+            </p>
+          </div>
+        </div>
+      </GlassCard>
+
+      {/* Stats */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+        {stats.map((s) => (
+          <GlassCard
+            key={s.label}
+            hover
+            className="group flex items-center gap-3 p-3 transition-transform sm:p-4"
+          >
+            <span
+              className={cn(
+                "grid size-9 shrink-0 place-items-center rounded-xl border transition-transform duration-200 group-hover:scale-110",
+                s.chip
+              )}
+            >
+              <s.icon className="size-4" />
+            </span>
+            <div className="min-w-0">
+              <div className={cn("text-lg font-black leading-tight", s.color)}>{s.value}</div>
+              <div className="truncate text-[0.65rem] text-zinc-500">{s.label}</div>
+            </div>
+          </GlassCard>
+        ))}
+      </div>
+
+      {/* Tabs */}
+      <div className="relative flex gap-1 rounded-xl border border-white/8 bg-white/[0.02] p-1">
+        {TABS.map((t) => {
+          const active = tab === t.key;
+          return (
+            <button
+              key={t.key}
+              onClick={() => setTab(t.key)}
+              className={cn(
+                "relative flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2.5 text-xs font-bold transition-colors",
+                active ? "text-white" : "text-zinc-500 hover:text-zinc-300"
+              )}
+            >
+              {active && (
+                <motion.span
+                  layoutId="profile-tab"
+                  className="absolute inset-0 rounded-lg bg-brain-gradient shadow-[0_4px_16px_-4px_rgba(217,70,239,0.55)]"
+                  transition={{ type: "spring", bounce: 0.2, duration: 0.5 }}
+                />
+              )}
+              <t.icon className="relative z-10 size-3.5" />
+              <span className="relative z-10">{t.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Profile Tab */}
+      {tab === "profile" && (
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="flex flex-col gap-4"
+        >
+          <GlassCard className="flex flex-col gap-4">
+            <div className="flex items-center gap-2">
+              <span className="grid size-8 place-items-center rounded-lg bg-violet-500/15 text-violet-300">
+                <User className="size-4" />
+              </span>
+              <span className="font-black">البيانات الشخصية</span>
+            </div>
+            <div className="h-px bg-white/5" />
+            <div className="space-y-1.5">
+              <Label className="flex items-center gap-1.5 text-sm font-semibold text-zinc-300">
+                <User className="size-3.5 text-violet-400" />
+                الاسم
+              </Label>
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="اسمك الكامل"
+                className="bg-white/[0.03] border-white/10 focus-visible:border-violet-500/50"
+              />
+            </div>
+          </GlassCard>
+
+          <GlassCard className="flex flex-col gap-4">
+            <div className="flex items-center gap-2">
+              <span className="grid size-8 place-items-center rounded-lg bg-fuchsia-500/15 text-fuchsia-300">
+                <Sparkles className="size-4" />
+              </span>
+              <span className="font-black">البيرسونا — من أنت ولبين رايح</span>
+            </div>
+            <div className="h-px bg-white/5" />
+
+            <div className="space-y-1.5">
+              <Label className="flex items-center gap-2 text-sm font-semibold text-zinc-300">
+                <span className="size-2 rounded-full bg-violet-400" />
+                أنا دلوقتي (البيرسونا الحالية)
+              </Label>
+              <Textarea
+                rows={3}
+                value={currentPersona}
+                onChange={(e) => setCurrentPersona(e.target.value)}
+                placeholder="صف نفسك دلوقتي في جملة أو اتنين..."
+                className="bg-white/[0.03] border-white/10 focus-visible:border-violet-500/50 resize-none"
+              />
+              <p className="text-end font-feature-latin text-[0.6rem] text-zinc-600">
+                {currentPersona.length} حرف
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="flex items-center gap-2 text-sm font-semibold text-zinc-300">
+                <span className="size-2 rounded-full bg-fuchsia-400" />
+                عايز أبقى (البيرسونا المستهدفة)
+              </Label>
+              <Textarea
+                rows={3}
+                value={targetPersona}
+                onChange={(e) => setTargetPersona(e.target.value)}
+                placeholder="مين الشخص اللي عايز تبقاه..."
+                className="bg-white/[0.03] border-white/10 focus-visible:border-fuchsia-500/50 resize-none"
+              />
+              <p className="text-end font-feature-latin text-[0.6rem] text-zinc-600">
+                {targetPersona.length} حرف
+              </p>
+            </div>
+
+            <div className="flex justify-end pt-1">
+              <GradientButton onClick={saveProfile} className="w-full gap-2 px-8 sm:w-auto">
+                <Save className="size-4" />
+                {nameSaved ? "تم الحفظ بنجاح ✓" : "حفظ التغييرات"}
+              </GradientButton>
+            </div>
+          </GlassCard>
+        </motion.div>
+      )}
+
+      {/* Account Tab */}
+      {tab === "account" && (
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="flex flex-col gap-4"
+        >
+          <GlassCard className="flex flex-col gap-4">
+            <div className="flex items-center gap-2">
+              <span className="grid size-8 place-items-center rounded-lg bg-fuchsia-500/15 text-fuchsia-300">
+                <ShieldCheck className="size-4" />
+              </span>
+              <span className="font-black">معلومات الحساب</span>
+            </div>
+            <div className="h-px bg-white/5" />
+
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/5 text-zinc-400">
+                    <Mail className="size-3.5" />
+                  </span>
+                  <span className="text-sm text-zinc-400">البريد الإلكتروني</span>
+                </div>
+                <span className="truncate font-feature-latin text-xs font-bold text-zinc-200">
+                  {authUser?.email || "—"}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-3">
+                <div className="flex items-center gap-3">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/5 text-zinc-400">
+                    <ShieldCheck className="size-3.5" />
+                  </span>
+                  <span className="text-sm text-zinc-400">نوع الحساب</span>
+                </div>
+                <Badge variant="outline" className="bg-violet-500/10 text-violet-200">
+                  {authUser ? "مشترك" : "زائر"}
+                </Badge>
+              </div>
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-3">
+                <div className="flex items-center gap-3">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/5 text-zinc-400">
+                    <CalendarDays className="size-3.5" />
+                  </span>
+                  <span className="text-sm text-zinc-400">تاريخ الإنشاء</span>
+                </div>
+                <span className="font-feature-latin text-xs text-zinc-500">
+                  {state.user.createdAt.slice(0, 10)}
+                </span>
+              </div>
+            </div>
+
+            {authUser && (
+              <div className="flex items-center gap-2 rounded-xl border border-amber-400/15 bg-amber-500/5 p-3 text-xs text-amber-300">
+                <AlertTriangle className="size-4 shrink-0" />
+                لتغيير كلمة المرور استخدم صفحة &quot;نسيت كلمة السر&quot; من شاشة الدخول.
+              </div>
+            )}
+          </GlassCard>
+
+          <GlassCard className="flex flex-col gap-3">
+            <div className="flex items-center gap-2">
+              <span className="grid size-8 place-items-center rounded-lg bg-sky-500/15 text-sky-300">
+                <Monitor className="size-4" />
+              </span>
+              <span className="font-black">الجلسات</span>
+            </div>
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-3 text-sm">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/5 text-zinc-400">
+                  <Monitor className="size-3.5" />
+                </span>
+                <div>
+                  <div className="font-bold text-zinc-200">هذا الجهاز</div>
+                  <div className="text-xs text-zinc-500">متصفح الويب · الآن</div>
+                </div>
+              </div>
+              <Badge variant="outline" className="bg-emerald-500/10 text-emerald-300 text-[0.6rem]">
+                نشط
+              </Badge>
+            </div>
+            {authUser && (
+              <Button
+                variant="outline"
+                className="w-fit gap-2 border-dashed border-rose-400/30 text-rose-400 hover:bg-rose-500/10"
+                onClick={() => setConfirmSignout(true)}
+              >
+                <LogOut className="size-4" />
+                تسجيل الخروج
+              </Button>
+            )}
+          </GlassCard>
+        </motion.div>
+      )}
+
+      {/* Data Tab */}
+      {tab === "data" && (
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="flex flex-col gap-4"
+        >
+          <GlassCard className="relative flex flex-col gap-4 overflow-hidden">
+            <div className="pointer-events-none absolute -top-12 -start-12 size-40 rounded-full bg-emerald-500/10 blur-3xl" />
+            <div className="relative flex items-center gap-2">
+              <span className="grid size-8 place-items-center rounded-lg bg-emerald-500/15 text-emerald-300">
+                <Download className="size-4" />
+              </span>
+              <span className="font-black">تصدير البيانات</span>
+            </div>
+            <p className="text-sm leading-relaxed text-zinc-400">
+              صدّر كل بياناتك في ملف JSON — الاهتمامات، المهارات، الملاحظات، الكتب، الأهداف وكل حاجة.
+              دي نسخة احتياطية كاملة من دماغك.
+            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { label: "أصل بيانات", value: `${dataKB} KB` },
+                { label: "مفاهيم مرتبطة", value: String(
+                  state.interests.length +
+                    state.skills.length +
+                    state.problems.length +
+                    (state.books || []).length
+                ) },
+              ].map((f) => (
+                <span
+                  key={f.label}
+                  className="flex items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-500/10 px-3 py-1 text-[0.65rem] font-bold text-emerald-300"
+                >
+                  <span className="font-feature-latin">{f.value}</span>
+                  <span className="text-emerald-200/60">{f.label}</span>
+                </span>
+              ))}
+            </div>
+            <Button variant="outline" className="w-fit gap-2" onClick={exportData}>
+              <Download className="size-4" />
+              تصدير ملف JSON
+            </Button>
+          </GlassCard>
+
+          <GlassCard
+            className={cn(
+              "flex flex-col gap-4 transition-colors",
+              showDangerZone && "border-rose-500/30 bg-rose-500/[0.03]"
+            )}
+          >
+            <button
+              onClick={() => setShowDangerZone((v) => !v)}
+              className="flex items-center justify-between gap-2 text-rose-400 hover:text-rose-300"
+            >
+              <div className="flex items-center gap-2">
+                <span className="grid size-8 place-items-center rounded-lg bg-rose-500/15 text-rose-400">
+                  <Trash2 className="size-4" />
+                </span>
+                <span className="font-black">منطقة الخطر</span>
+              </div>
+              <ChevronDown
+                className={cn("size-4 transition-transform", showDangerZone && "rotate-180")}
+              />
+            </button>
+
+            {showDangerZone && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                className="flex flex-col gap-3"
+              >
+                <div className="flex items-center gap-2 rounded-lg border border-rose-500/20 bg-rose-500/10 p-3 text-xs leading-relaxed text-rose-300">
+                  <AlertTriangle className="size-4 shrink-0" />
+                  حذف كل البيانات لا يمكن التراجع عنه — اعمل تصدير الأول.
+                </div>
+                <Button
+                  variant="destructive"
+                  className="w-fit gap-2"
+                  onClick={() => setConfirmClear(true)}
+                >
+                  <Trash2 className="size-4" />
+                  مسح كل البيانات
+                </Button>
+              </motion.div>
+            )}
+          </GlassCard>
+        </motion.div>
+      )}
+
+      <ConfirmDialog
+        open={confirmClear}
+        onOpenChange={setConfirmClear}
+        title="مسح كل البيانات؟"
+        description="ده مش هيتراجع — كل اهتماماتك ومهاراتك وملاحظاتك هتتمسح. اعمل تصدير الأول."
+        confirmLabel="امسح كل حاجة"
+        tone="destructive"
+        onConfirm={clearAllData}
+      />
+
+      <ConfirmDialog
+        open={confirmSignout}
+        onOpenChange={setConfirmSignout}
+        title="تسجيل الخروج؟"
+        description="بياناتك محفوظة — مش هتضيع. هتعود تاني بنفس الحساب."
+        confirmLabel="خروج"
+        tone="destructive"
+        onConfirm={async () => {
+          await signOut();
+          toast("نشوفك تاني قريب 💜");
+          router.replace("/");
+        }}
+      />
+    </div>
+  );
+}

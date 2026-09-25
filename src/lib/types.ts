@@ -1,0 +1,404 @@
+export const STORAGE_VERSION = 1;
+
+export type ProblemStatus = "active" | "solving" | "solved";
+
+export interface PersonaSide {
+  text: string;
+  traits: string[];
+}
+
+export interface User {
+  id: string;
+  name: string;
+  createdAt: string;
+  currentPersona: PersonaSide;
+  targetPersona: PersonaSide;
+  messageDraft: string;
+}
+
+export type PaidLevel = "yes" | "local" | "unsure" | "no";
+
+export interface Interest {
+  id: string;
+  name: string;
+  category: string;
+  enthusiasm: number; // 1-10
+  timeInvestedHrs: number;
+  relatedSkillIds: string[];
+  relatedProblemIds: string[];
+  color: string;
+  createdAt?: string;
+  manualLinkedIds?: string[];
+  whoNeeds?: string;
+  paidFor?: PaidLevel;
+  paidProof?: string;
+  revivedFromParkedAt?: string;
+}
+
+export type WhyParked = "time" | "focus" | "void" | "done";
+
+export interface ReviveCondition {
+  id: string;
+  type: "date" | "life-event" | "milestone" | "manual";
+  description: string;
+  targetDate?: string;
+  goalMilestoneId?: string;
+  met?: boolean;
+}
+
+export type ParkedStatus = "incubating" | "revived" | "graduated" | "released";
+
+export interface ParkedItem {
+  id: string;
+  name: string;
+  originalInterestId?: string;
+  category?: string;
+  description: string;
+  whyParked: WhyParked;
+  parkDate: string;
+  reviveConditions: ReviveCondition[];
+  status: ParkedStatus;
+  pinned: boolean;
+  importance: number; // 1-10 user-set — يرفع الحرارة
+  lastVisitDate?: string;
+  farewellNote?: string;
+  revivedAt?: string;
+  revivedInterestId?: string;
+  graduatedNoteId?: string;
+  graduatedSkillId?: string;
+  releasedAt?: string;
+  sourceExperimentId?: string;
+  visitCount: number;
+}
+
+export interface IncubatorRitual {
+  id: string;
+  monthKey: string;
+  doneAt: string;
+}
+
+export interface ExperimentLog {
+  id: string;
+  date: string; // yyyy-mm-dd
+  minutes: number;
+  energy: number; // 1-5
+  note?: string;
+}
+
+export interface CheckpointEval {
+  stillCurious: boolean;
+  toleratedGrind: number; // 1-5
+  learnedFast: number; // 1-5
+  seeMessageLink: boolean;
+  note: string;
+}
+
+export type ExperimentVerdict = "promote" | "park" | "release";
+
+export interface Experiment {
+  id: string;
+  interestName: string;
+  hypothesis: string;
+  startDate: string;
+  durationDays: number; // 30
+  dailyLogs: ExperimentLog[];
+  checkpoints: { day10?: CheckpointEval; day20?: CheckpointEval; day30?: CheckpointEval };
+  verdict?: ExperimentVerdict;
+  decidedAt?: string;
+  createdInterestId?: string;
+  parkedItemId?: string;
+  farewellNote?: string;
+  reportNoteId?: string;
+}
+
+export type SkillType = "evergreen" | "technical";
+
+export interface SkillHistoryPoint {
+  date: string;
+  level: number;
+}
+
+export interface Skill {
+  id: string;
+  name: string;
+  type: SkillType;
+  level: number; // 1-5
+  linkedProblemIds: string[];
+  proof: string[];
+  history: SkillHistoryPoint[];
+  createdAt: string;
+}
+
+export interface ProblemAttempt {
+  id: string;
+  text: string;
+  date: string;
+}
+
+export interface Problem {
+  id: string;
+  title: string;
+  area: string;
+  personalStory: string;
+  status: ProblemStatus;
+  lessons: string[];
+  createdAt: string;
+  solvedAt?: string;
+  solutionId?: string;
+  attempts?: ProblemAttempt[];
+}
+
+export interface Solution {
+  id: string;
+  problemId: string;
+  approach: string;
+  resources: string[];
+  learnedSkillIds: string[];
+}
+
+export interface MessagePillar {
+  id: string;
+  title: string;
+  description: string;
+}
+
+export type ContentFormat = "post" | "video" | "article" | "thread";
+export type ContentStatus = "idea" | "drafting" | "scheduled" | "published";
+
+export interface ContentItem {
+  id: string;
+  title: string;
+  sourceProblemId?: string;
+  sourceSolutionId?: string;
+  format: ContentFormat;
+  status: ContentStatus;
+  platform: string;
+  publishedAt?: string;
+  scheduledDate?: string;
+  performanceNote?: string;
+  body?: string;
+  createdAt: string;
+}
+
+export type GoalType = "identity" | "skill" | "project" | "habit";
+export type CheckinStatus = "done" | "partial" | "missed";
+
+export interface GoalMilestone {
+  id: string;
+  title: string;
+  date?: string;
+  done: boolean;
+}
+
+export interface GoalCheckin {
+  weekStart: string;
+  status: CheckinStatus;
+  reflection: string;
+}
+
+export interface GoalReviewCheckin {
+  goalId: string;
+  status: CheckinStatus;
+  reflection?: string;
+}
+
+export interface Goal {
+  id: string;
+  title: string;
+  why?: string;
+  type: GoalType;
+  linkedMessageId?: string;
+  roleId?: string;
+  targetDate?: string;
+  archived?: boolean;
+  createdAt: string;
+  milestones: GoalMilestone[];
+  checkins: GoalCheckin[];
+}
+
+export interface LifeRole {
+  id: string;
+  name: string;
+  emoji: string;
+  isDefault?: boolean;
+}
+
+export interface LifeWheelSnapshot {
+  id: string;
+  at: string;
+  reviewId?: string;
+  values: Record<string, number>; // roleId -> 0-10
+  note?: string;
+}
+
+export interface ValueEntry {
+  id: string;
+  name: string;
+  weight: number;
+  duels: number;
+}
+
+export interface ValueDuel {
+  id: string;
+  date: string; // yyyy-mm-dd
+  a: string; // value id
+  b: string; // value id
+  pick?: "a" | "b";
+  skipped?: boolean;
+}
+
+export type FocusSource = "review" | "goal" | "wheel" | "lab" | "compass" | "problem" | "studio" | "growth";
+
+export interface FocusItem {
+  id: string;
+  weekKey: string;
+  title: string;
+  source: FocusSource;
+  sourceId?: string;
+  committed: boolean;
+  days: string[]; // yyyy-mm-dd checked
+  dismissed?: boolean;
+}
+
+export interface WeeklyReview {
+  id: string;
+  weekStart: string;
+  wins: string[];
+  struggles: string[];
+  lessons: string[];
+  selfDiscovery: string;
+  nextWeekFocus: string;
+  mood?: number;
+  goalsCheckIn?: GoalReviewCheckin[];
+  createdAt: string;
+}
+
+export interface WeeklyReviewDraft {
+  weekStart: string;
+  step: number;
+  mood?: number;
+  wins: string[];
+  struggles: string[];
+  lessons: string[];
+  self: string;
+  next: string;
+  goalsCheckIn: GoalReviewCheckin[];
+}
+
+export interface MessageSnapshot {
+  id: string;
+  draft: string;
+  clarity: number;
+  savedAt: string;
+}
+
+export type BookStatus = "reading" | "done" | "wishlist";
+
+export interface Book {
+  id: string;
+  title: string;
+  author: string;
+  status: BookStatus;
+  coverEmoji?: string;        // إيموجي يمثل الكتاب
+  problemIds: string[];       // المشاكل اللي الكتاب بيحلها
+  interestIds: string[];      // الاهتمامات المرتبطة
+  keyTakeaways: string[];     // أهم ما استفدته
+  startedAt?: string;
+  finishedAt?: string;
+  rating?: number;            // 1-5
+  notes?: string;
+  createdAt: string;
+}
+
+export interface Note {
+  id: string;
+  title: string;
+  content: string;
+  tags: string[];
+  interestIds: string[];
+  problemIds: string[];
+  skillIds: string[];
+  isTemplate?: boolean;
+  pinned?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Message {
+  id: string;
+  title?: string;
+  draft: string;
+  refinedDraft: string;
+  pillars: MessagePillar[];
+  evidenceProblemIds: string[];
+  evidenceContentIds: string[];
+  evidenceSkillIds: string[];
+  history: MessageSnapshot[];
+}
+
+export type IdentityKind = "first" | "milestone" | "content" | "habit" | "other";
+
+export interface IdentityEvent {
+  id: string;
+  date: string;
+  title: string;
+  kind: IdentityKind;
+}
+
+export interface IdentitySnapshot {
+  id: string;
+  date: string;
+  source: "manual" | "auto";
+  current: PersonaSide;
+  target: PersonaSide;
+}
+
+export interface BrainState {
+  version: number;
+  lastUpdated?: number;
+  onboarded: boolean;
+  user: User;
+  interests: Interest[];
+  skills: Skill[];
+  problems: Problem[];
+  solutions: Solution[];
+  message: Message;
+  contentItems: ContentItem[];
+  goals: Goal[];
+  weeklyReviews: WeeklyReview[];
+  notes: Note[];
+  books: Book[];
+  identityTimeline: IdentityEvent[];
+  identitySnapshots: IdentitySnapshot[];
+  reviewDraft: WeeklyReviewDraft | null;
+  parkedItems: ParkedItem[];
+  incubatorRituals: IncubatorRitual[];
+  experiments: Experiment[];
+  roles: LifeRole[];
+  lifeWheel: LifeWheelSnapshot[];
+  values: ValueEntry[];
+  valueDuels: ValueDuel[];
+  focus: FocusItem[];
+  journal: JournalEntry[];
+  claritySessions: ClaritySession[];
+}
+
+export interface IntersectionCluster {
+  id: string;
+  interestIds: string[];
+  skillIds: string[];
+  score: number;
+}
+export interface JournalEntry {
+  id: string;
+  date: string; // ISO date like 2026-09-25
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ClaritySession {
+  id: string;
+  createdAt: string;
+  answers: Record<string, string>;
+}

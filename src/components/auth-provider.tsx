@@ -1,0 +1,110 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { auth, AuthUser, onAuthChange } from "@/lib/auth";
+
+interface AuthContextValue {
+  user: AuthUser | null;
+  pending: boolean;
+  signUpEmail: (i: { name: string; email: string; password: string; gender?: "male" | "female"; birthdate?: string }) => ReturnType<typeof auth.signUpEmail>;
+  signInEmail: (i: { email: string; password: string }) => ReturnType<typeof auth.signInEmail>;
+  signInGoogle: () => ReturnType<typeof auth.signInGoogle>;
+  signOut: () => Promise<void>;
+  requestPasswordReset: (i: { email: string }) => ReturnType<typeof auth.requestPasswordReset>;
+  confirmPasswordReset: (i: { email: string; newPassword: string; token?: string }) => ReturnType<typeof auth.confirmPasswordReset>;
+  updateProfile: (p: { name?: string; onboardingCompleted?: boolean; gender?: "male" | "female"; birthdate?: string }) => ReturnType<typeof auth.updateProfile>;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [pending, setPending] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    auth.getSession().then((u) => {
+      if (!alive) return;
+      setUser(u);
+      setPending(false);
+    });
+    const off = onAuthChange((u) => setUser(u));
+    return () => {
+      alive = false;
+      off();
+    };
+  }, []);
+
+  const signUpEmail = useCallback((i: { name: string; email: string; password: string; gender?: "male" | "female"; birthdate?: string }) => auth.signUpEmail(i), []);
+  const signInEmail = useCallback((i: { email: string; password: string }) => auth.signInEmail(i), []);
+  const signInGoogle = useCallback(() => auth.signInGoogle(), []);
+  const signOut = useCallback(async () => {
+    await auth.signOut();
+  }, []);
+  const requestPasswordReset = useCallback((i: { email: string }) => auth.requestPasswordReset(i), []);
+  const confirmPasswordReset = useCallback(
+    (i: { email: string; newPassword: string; token?: string }) => auth.confirmPasswordReset(i),
+    []
+  );
+  const updateProfile = useCallback(
+    async (p: { name?: string; onboardingCompleted?: boolean; gender?: "male" | "female"; birthdate?: string }) => {
+      const res = await auth.updateProfile(p);
+      if (res.user) {
+        setUser(res.user);
+      }
+      return res;
+    },
+    []
+  );
+
+  const value = useMemo<AuthContextValue>(() => {
+    const out: AuthContextValue = {
+      user,
+      pending,
+      signUpEmail,
+      signInEmail,
+      signInGoogle,
+      signOut,
+      requestPasswordReset,
+      confirmPasswordReset,
+      updateProfile,
+    };
+    return out;
+  }, [
+    user,
+    pending,
+    signUpEmail,
+    signInEmail,
+    signInGoogle,
+    signOut,
+    requestPasswordReset,
+    confirmPasswordReset,
+    updateProfile,
+  ]);
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth must be used inside <AuthProvider>");
+  return ctx;
+}
+
+// Shared small helper for the landing navbar / app shell.
+export function authInitials(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase() || "؟";
+}

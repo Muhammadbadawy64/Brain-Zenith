@@ -1,36 +1,90 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Brain Zenith — نظام تشغيل الدماغ
 
-## Getting Started
+تطبيق ويب شخصي (RTL، عربي أولًا) لصاحب الشخصية التعددية المواهب: **محرك الشغف، بنك المشاكل، تطور الهوية، نظام الأهداف، مهارات مستدامة، الاستوديو، الرسالة، المكتبة، والمراجعة الأسبوعية** — كلها على نظام واحد بيحوّل التعدد من تشتيت إلى بوصلة.
 
-First, run the development server:
+تقنية: **Next.js 16 (App Router) + TypeScript + Tailwind v4 + shadcn/ui (base-ui) + Framer Motion**.
+
+## Quick Start
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+افتح http://localhost:3000 — هتدخل مباشرة في Onboarding (٤ خطوات) يزرع لك أول بيانات.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm run build    # build + typecheck
+npm run lint     # eslint
+npm run start    # تشغيل البناء
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## بنية المشروع
 
-## Learn More
+```
+src/
+├─ app/
+│  ├─ page.tsx                 # لوحة التحكم (المركز)
+│  ├─ onboarding/              # إعداد الدخول
+│  ├─ passion/ + passion/[id]  # محرك الشغف + صفحة اهتمام
+│  ├─ problems/                # بنك المشاكل (Kanban + حلول)
+│  ├─ persona/                 # تطور الهوية + خارطة التحول
+│  ├─ goals/                   # الأهداف + العادات + Heatmap
+│  ├─ skills/                  # المهارات المستدامة
+│  ├─ studio/                  # الاستوديو (بيبلاين محتوى + تقويم)
+│  ├─ message/                 # الرسالة (صياغة + ركايز + جدار الأدلة)
+│  ├─ library/                 # الملاحظات المرتبطة
+│  └─ review/                  # المراجعة الأسبوعية
+├─ components/
+│  ├─ store.tsx                # BrainProvider + useBrain()
+│  ├─ app-shell.tsx            # القشرة (سايدبار + موبايل) + ShellRouter
+│  ├─ ui-extras.tsx            # GlassCard, StatCard, Sparkline, ProgressRing, TagInput…
+│  ├─ interest-map.tsx, heatmap.tsx, confirm.tsx
+│  └─ ui/                      # مكونات shadcn
+└─ lib/
+   ├─ types.ts                 # نموذج البيانات (مصدر الحقيقة)
+   ├─ db.ts                    # localStorage + مساعدة التواريخ + كتالوج الاهتمامات
+   ├─ actions.ts               # كل الوظائف النقية (mutators)
+   └─ derive.ts                # الحسابات: and-score، التقاطعات، فجوات الهوية، أفكار محتوى
+```
 
-To learn more about Next.js, take a look at the following resources:
+## نموذج البيانات (حتى متين تكتب زرار جديد)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+كل شيء بيتربط ببعضه — خريطة العلاقات:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```
+الاهتمامات (Interest)
+   ├─ relatedSkillIds   ⇄  المهارات (Skill: name/type/level/proof)
+   └─ relatedProblemIds ⇄  المشاكل (Problem: active/solving/solved + حلول)
+                              └─ (مشاكل محلولة) ⇢ تولّد أفكار محتوى + أدلة للرسالة
 
-## Deploy on Vercel
+الرسالة (Message)
+   ├─ draft + refinedDraft + history[]      (نسخ سبق)
+   ├─ pillars[]                            (فصول الرسالة)
+   └─ evidenceProblemIds/Content/Skill     (جدار الأدلة)
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+الأهداف (Goal) → milestones[] + checkins[] مع WeekHeatmap
+الملاحظات (Note) → tags + interestIds + problemIds + skillIds
+المراجعات (WeeklyReview) → wins/struggles/lessons/selfDiscovery/nextWeekFocus
+الخط الزمني للهوية (identityTimeline) → أحداث auto/manual
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+القاعدة الفعلية: **كل شغف = اصطفاء، كل مشكلة محلولة = دليل، كل مهارة = أصل، كل ركيزة = فصل رسالة.** لو حابب تضيف كيان جديد: ابدأ بـ `types.ts`، ثم `db.ts` (فاضيbrain + الكتالوج)، ثم `actions.ts` (mutator نقي)، وجرّفه في `derive.ts` لو محتاج حساب، واعمله زرار في store تلقائيًا.
+
+## ثابتات التصميم
+
+- الوضع: `dir="rtl"` على `<html>` + خطا **Tajawal** (للعربي) و**Inter** (لللاتيني) عبر `next/font`.
+- الثيم: خلفية `#0D0D12`، تدرج `#8B5CF6 → #D946EF` (violet→fuchsia)، لون مبذول amber `#FBBF24`، زجاج `glass card-hover`.
+- كل أيقونة اتجاهية تحتاج `rtl:-scale-x-100` لتعمل بشكل صحيح.
+- `BrainProvider` يرجع `null` حتى تنزّل localStorage — بمنع أي mismatch.
+- الـ store يغلف actions تلقائيًا: `actions.<اسم>(...args)` **بتحذف معلمة state** وترجع `id` عند الـ create.
+
+## بياناتك
+
+تخزين محلي عبر `localStorage` تحت المفتاح `brainos.db.v1` (schema versioned عبر `STORAGE_VERSION`). في `lib/db.ts` في `migrate` — أي تغيير في الشكل بيزاد إصدار ويحول البيانات القديمة.
+
+## Roadmap للتوسعة
+
+- **Sync حقيقي**: استبدال `saveBrain` بكول أبسالي Supabase/Firebase data-layer بنفس الواجهة (انظر DECISIONS.md).
+- **ذكاء**: فحص المعلومات غير المترابطة (Orphan detector) + اقتراح تجسير حقيقي (Cross-Context Engine).
+- **محمد رضا** — بعد رسالة مضبوطة: توليد محتوى تلقائي من جدار الأدلة.

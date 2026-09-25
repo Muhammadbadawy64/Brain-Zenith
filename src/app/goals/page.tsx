@@ -1,0 +1,639 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { motion } from "framer-motion";
+import {
+  Target,
+  Plus,
+  Flame,
+  BookOpen,
+  Briefcase,
+  Repeat,
+  Trash2,
+  CalendarDays,
+  Wand2,
+  Check,
+  Minus,
+  Archive,
+  ArchiveRestore,
+  ChevronDown,
+  ChevronUp,
+  Sparkles,
+} from "lucide-react";
+import { useBrain } from "@/components/store";
+import { Goal, GoalType, CheckinStatus } from "@/lib/types";
+import { startOfWeek, today } from "@/lib/db";
+import { goalStreak } from "@/lib/derive";
+import { CHECKIN_LABELS } from "@/components/heatmap";
+import { HeatGrid } from "@/components/heatmap";
+import {
+  GlassCard,
+  PageHeader,
+  EmptyState,
+  GradientButton,
+  celebrate,
+  fmtDay,
+} from "@/components/ui-extras";
+import { ConfirmDialog } from "@/components/confirm";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
+
+const TYPE_META: Record<
+  GoalType,
+  { label: string; icon: React.ComponentType<{ className?: string }>; color: string; border: string; bg: string }
+> = {
+  identity: {
+    label: "هوية",
+    icon: Flame,
+    color: "#a78bfa",
+    border: "border-violet-400/25",
+    bg: "bg-violet-500/10",
+  },
+  skill: {
+    label: "مهارة",
+    icon: BookOpen,
+    color: "#60a5fa",
+    border: "border-blue-400/25",
+    bg: "bg-blue-500/10",
+  },
+  project: {
+    label: "مشروع",
+    icon: Briefcase,
+    color: "#e879f9",
+    border: "border-fuchsia-400/25",
+    bg: "bg-fuchsia-500/10",
+  },
+  habit: {
+    label: "عادة",
+    icon: Repeat,
+    color: "#fbbf24",
+    border: "border-amber-400/25",
+    bg: "bg-amber-500/10",
+  },
+};
+
+const TYPE_ORDER: GoalType[] = ["identity", "skill", "project", "habit"];
+
+const TEMPLATE_MILESTONES: Record<GoalType, string[]> = {
+  identity: ["أتصرف بشكل مختلف في موقف حقيقي", "أقول للشخص القريب إني اتغيرت", "أحس إني فخور بنفسي"],
+  skill: ["أتدرب 3 مرات في الأسبوع", "أعمل مثال عملي", "أشرحه لحد عنده نفس المشكلة"],
+  project: ["أكمل المسودة", "أعمل معاينة لحد تاني", "أطلقه للناس"],
+  habit: ["أعمله يوم واحد", "7 أيام متتالية", "30 يوم متتالية"],
+};
+
+const CHECKIN_COLORS: Record<CheckinStatus, string> = {
+  done: "bg-emerald-500/90",
+  partial: "bg-amber-500",
+  missed: "bg-rose-500/80",
+};
+
+const STREAK_COPY = (n: number) =>
+  n === 0
+    ? ""
+    : n === 1
+      ? "أسبوع بداية 🔥"
+      : n === 2
+        ? "أسبوعين — ماشي صح"
+        : n === 3
+          ? "٣ أسابيع — الإيقاع اترسم"
+          : `سلسلة ${n} أسابيع — صعب توقفه`;
+
+export default function GoalsPage() {
+  const { state, actions } = useBrain();
+  const [addOpen, setAddOpen] = useState(false);
+  const [deleteGoal, setDeleteGoal] = useState<Goal | null>(null);
+  const [wizard, setWizard] = useState(0);
+  const [f, setF] = useState({
+    title: "",
+    type: "habit" as GoalType,
+    targetDate: "",
+    linkMessage: false,
+    roleId: "",
+    why: "",
+    templates: [] as string[],
+  });
+  const [roleFilter, setRoleFilter] = useState<string>("");
+  const [open, setOpen] = useState<Record<string, boolean>>(() => {
+    const init: Record<string, boolean> = { "": false, archive: false };
+    for (const t of TYPE_ORDER) init[t] = true;
+    return init;
+  });
+
+  const week = startOfWeek(new Date());
+  const td = today();
+
+  const activeGoals = useMemo(
+    () => state.goals.filter((g) => !g.archived),
+    [state.goals]
+  );
+  const archivedGoals = useMemo(
+    () => state.goals.filter((g) => g.archived),
+    [state.goals]
+  );
+
+  const addGoal = () => {
+    if (!f.title.trim()) return;
+    actions.addGoal({
+      title: f.title.trim(),
+      type: f.type,
+      targetDate: f.targetDate || undefined,
+      linkedMessageId: f.linkMessage ? state.message.id : undefined,
+      roleId: f.roleId || undefined,
+      why: f.why.trim() || undefined,
+      milestones: f.templates.map((t) => ({ title: t })),
+    });
+    setF({ title: "", type: "habit", targetDate: "", linkMessage: false, roleId: "", why: "", templates: [] });
+    setWizard(0);
+    setAddOpen(false);
+    celebrate("message");
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        icon={<Target className="size-6" />}
+        title="الأهداف (Goals)"
+        subtitle="كل هدف لازم يجيب على سؤال: إزاي ده بيقربني من رسالتي؟ مش بس بيشغل وقتي."
+        actions={
+          <GradientButton onClick={() => setAddOpen(true)} className="gap-1.5">
+            <Plus className="size-4" />
+            هدف جديد
+          </GradientButton>
+        }
+      />
+
+      {state.goals.length === 0 ? (
+        <EmptyState
+          icon={<Target className="size-7" />}
+          title="أول هدف = اتجاه أول"
+          description="مثال: «أنشر أول 3 منشورات في الشهر الجاي». حدد النوع، اكتب ليه مهم، وابدأ بمعالم جاهزة."
+          action={
+            <GradientButton onClick={() => setAddOpen(true)} className="gap-1.5">
+              <Plus className="size-4" />
+              أضف هدفك الأول
+            </GradientButton>
+          }
+        />
+      ) : (
+        <div className="flex flex-col gap-4">
+          {state.roles.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setRoleFilter("")}
+                className={cn(
+                  "rounded-full border px-3 py-1.5 text-[0.68rem] font-bold transition",
+                  roleFilter === "" ? "border-violet-400/50 bg-violet-500/15 text-white" : "border-white/10 text-zinc-400 hover:text-white"
+                )}
+              >
+                كل الأدوار
+              </button>
+              {state.roles.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => setRoleFilter(r.id === roleFilter ? "" : r.id)}
+                  className={cn(
+                    "rounded-full border px-3 py-1.5 text-[0.68rem] font-bold transition",
+                    roleFilter === r.id ? "border-violet-400/50 bg-violet-500/15 text-white" : "border-white/10 text-zinc-400 hover:text-white"
+                  )}
+                >
+                  {r.emoji} {r.name}
+                </button>
+              ))}
+            </div>
+          )}
+          {TYPE_ORDER.map((type) => {
+            const list = activeGoals.filter((g) => g.type === type && (!roleFilter || g.roleId === roleFilter));
+            if (!list.length) return null;
+            const meta = TYPE_META[type];
+            const Icon = meta.icon;
+            const isOpen = open[type] !== false;
+            return (
+              <GlassCard key={type} className={cn("p-0", meta.border)}>
+                <button
+                  type="button"
+                  onClick={() => setOpen((o) => ({ ...o, [type]: !isOpen }))}
+                  className="flex w-full items-center gap-3 rounded-2xl px-5 py-4 text-right"
+                >
+                  <span className={cn("grid size-9 place-items-center rounded-xl", meta.bg)} style={{ color: meta.color }}>
+                    <Icon className="size-4" />
+                  </span>
+                  <span className="flex-1">
+                    <span className="block text-sm font-black" style={{ color: meta.color }}>
+                      {meta.label}
+                    </span>
+                    <span className="text-[0.65rem] text-zinc-500">{list.length} هدف</span>
+                  </span>
+                  {isOpen ? <ChevronUp className="size-4 text-zinc-500" /> : <ChevronDown className="size-4 text-zinc-500" />}
+                </button>
+                {isOpen && (
+                  <div className="grid grid-cols-1 gap-4 border-t border-white/5 p-5 lg:grid-cols-2">
+                    {list.map((goal) => (
+                      <GoalCard
+                        key={goal.id}
+                        goal={goal}
+                        week={week}
+                        td={td}
+                        onDelete={() => setDeleteGoal(goal)}
+                        onArchive={() => actions.updateGoal(goal.id, { archived: true })}
+                      />
+                    ))}
+                  </div>
+                )}
+              </GlassCard>
+            );
+          })}
+
+          {archivedGoals.length > 0 && (
+            <GlassCard className="p-0 opacity-80">
+              <button
+                type="button"
+                onClick={() => setOpen((o) => ({ ...o, archive: !open.archive }))}
+                className="flex w-full items-center gap-3 rounded-2xl px-5 py-4 text-right"
+              >
+                <span className="grid size-9 place-items-center rounded-xl bg-zinc-500/10 text-zinc-400">
+                  <Archive className="size-4" />
+                </span>
+                <span className="flex-1">
+                  <span className="block text-sm font-black text-zinc-300">الأرشيف</span>
+                  <span className="text-[0.65rem] text-zinc-500">{archivedGoals.length} هدف</span>
+                </span>
+                {open.archive ? <ChevronUp className="size-4 text-zinc-500" /> : <ChevronDown className="size-4 text-zinc-500" />}
+              </button>
+              {open.archive && (
+                <div className="flex flex-col gap-3 border-t border-white/5 p-5">
+                  {archivedGoals.map((goal) => (
+                    <div key={goal.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/8 bg-white/[0.02] px-4 py-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="text-sm font-bold text-zinc-400">{goal.title}</span>
+                        <Badge variant="outline" className="text-[0.6rem]">
+                          {TYPE_META[goal.type].label}
+                        </Badge>
+                      </div>
+                      <div className="flex shrink-0 gap-1">
+                        <Button size="icon-sm" variant="ghost" aria-label="استرجاع" onClick={() => actions.updateGoal(goal.id, { archived: false })}>
+                          <ArchiveRestore className="size-4" />
+                        </Button>
+                        <Button size="icon-sm" variant="ghost" aria-label="حذف نهائي" onClick={() => setDeleteGoal(goal)}>
+                          <Trash2 className="size-4 text-rose-400" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </GlassCard>
+          )}
+        </div>
+      )}
+
+      <Dialog open={addOpen} onOpenChange={(o) => {
+        setAddOpen(o);
+        if (!o) setWizard(0);
+      }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold">
+              {wizard === 0 ? "هدف جديد (١/٢)" : "ليه مهم؟ (٢/٢)"}
+            </DialogTitle>
+            <DialogDescription>
+              {wizard === 0
+                ? "اسأل نفسك: إزاي الهدف ده بيقربني من رسالتي؟"
+                : "السبب بيحوّل الأهداف من مهام لإتجاه — وهيظهر مع مورد الانتقال للرسالة."}
+            </DialogDescription>
+          </DialogHeader>
+
+          {wizard === 0 ? (
+            <div className="flex flex-col gap-3">
+              <div>
+                <Label className="text-xs text-zinc-500">الهدف</Label>
+                <Input autoFocus placeholder="مثلاً: أنشر 8 منشورات الشهر ده" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label className="text-xs text-zinc-500">النوع</Label>
+                  <Select value={f.type} onValueChange={(v) => setF({ ...f, type: v as GoalType })}>
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {TYPE_ORDER.map((t) => (
+                        <SelectItem key={t} value={t}>
+                          {TYPE_META[t].label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label className="text-xs text-zinc-500">تاريخ مستهدف</Label>
+                  <Input type="date" value={f.targetDate} onChange={(e) => setF({ ...f, targetDate: e.target.value })} />
+                </div>
+              </div>
+              {state.roles.length > 0 && (
+                <div>
+                  <Label className="text-xs text-zinc-500">دور في عجلة الحياة (اختياري)</Label>
+                  <Select value={f.roleId} onValueChange={(v) => setF({ ...f, roleId: v ?? "" })}>
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder="من غير دور" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none">من غير دور</SelectItem>
+                      {state.roles.map((r) => (
+                        <SelectItem key={r.id} value={r.id}>
+                          {r.emoji} {r.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+              <label className="flex items-center gap-2 text-xs text-zinc-400">
+                <Checkbox checked={f.linkMessage} onCheckedChange={(v) => setF({ ...f, linkMessage: !!v })} />
+                اربط الهدف بالرسالة
+              </label>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3">
+              <div>
+                <Label className="text-xs text-zinc-500">ليه ده مهم ليك؟</Label>
+                <Textarea rows={3} placeholder="مثلاً: لأن المحتوى هو الإثبات الأقوى إني مختلف عن الحشو اللي حواليا" value={f.why} onChange={(e) => setF({ ...f, why: e.target.value })} />
+              </div>
+              <div>
+                <Label className="mb-1.5 flex items-center gap-1 text-xs text-zinc-500">
+                  <Sparkles className="size-3 text-fuchsia-300" />
+                  معالم جاهزة — اختار اللي يناسبك
+                </Label>
+                <div className="flex flex-wrap gap-1.5">
+                  {TEMPLATE_MILESTONES[f.type].map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() =>
+                        setF((prev) => ({
+                          ...prev,
+                          templates: prev.templates.includes(t) ? prev.templates.filter((x) => x !== t) : [...prev.templates, t],
+                        }))
+                      }
+                      className={cn(
+                        "flex items-center gap-1 rounded-full border px-2.5 py-1 text-[0.65rem] font-bold transition",
+                        f.templates.includes(t)
+                          ? "border-fuchsia-400/40 bg-fuchsia-500/15 text-fuchsia-200"
+                          : "border-white/10 text-zinc-400 hover:border-fuchsia-400/30"
+                      )}
+                    >
+                      <Check className={cn("size-3", f.templates.includes(t) ? "opacity-100" : "opacity-0")} />
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <DialogFooter>
+            {wizard === 1 && (
+              <Button size="sm" variant="ghost" onClick={() => setWizard(0)}>
+                رجوع
+              </Button>
+            )}
+            {wizard === 0 ? (
+              <GradientButton disabled={!f.title.trim()} onClick={() => setWizard(1)} className="gap-1.5">
+                كمل للسبب
+                <ChevronDown className="size-4 -rotate-90" />
+              </GradientButton>
+            ) : (
+              <GradientButton onClick={addGoal} disabled={!f.title.trim()} className="gap-1.5">
+                <Plus className="size-4" />
+                أنشئ الهدف
+              </GradientButton>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={deleteGoal !== null}
+        onOpenChange={(o) => !o && setDeleteGoal(null)}
+        title={deleteGoal?.archived ? "احذف الهدف نهائيًا؟" : "احذف الهدف؟"}
+        description={deleteGoal ? `«${deleteGoal.title}» هيتمسح بكل تسجيلاته الأسبوعية.` : ""}
+        confirmLabel="احذف"
+        tone="destructive"
+        onConfirm={() => deleteGoal && actions.deleteGoal(deleteGoal.id)}
+      />
+    </div>
+  );
+}
+
+function GoalCard({
+  goal,
+  week,
+  td,
+  onDelete,
+  onArchive,
+}: {
+  goal: Goal;
+  week: string;
+  td: string;
+  onDelete: () => void;
+  onArchive: () => void;
+}) {
+  const { state: brainState, actions } = useBrain();
+  const meta = TYPE_META[goal.type];
+  const Icon = meta.icon;
+  const doneMilestones = goal.milestones.filter((m) => m.done).length;
+  const cc = goal.checkins.find((c) => c.weekStart === week);
+  const streak = goalStreak(goal.checkins);
+  const overdue = goal.milestones.filter((m) => m.date && m.date < td && !m.done).length;
+
+  return (
+    <motion.div layout initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
+      <GlassCard hover className="flex h-full flex-col gap-4 p-5">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-start gap-3">
+            <div className="grid size-9 shrink-0 place-items-center rounded-xl" style={{ background: `${meta.color}22`, color: meta.color }}>
+              <Icon className="size-4" />
+            </div>
+            <div>
+              <div className="font-bold leading-snug">{goal.title}</div>
+              {goal.why && <div className="mt-0.5 max-w-xs text-[0.65rem] leading-relaxed text-zinc-500">«{goal.why}»</div>}
+              <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                <Badge variant="outline" className={cn("bg-white/[0.02] text-[0.62rem]", `border-transparent`)} style={{ color: meta.color, borderColor: `${meta.color}44` }}>
+                  {meta.label}
+                </Badge>
+                {goal.targetDate && (
+                  <span className="flex items-center gap-1 font-feature-latin text-[0.65rem] text-zinc-500">
+                    <CalendarDays className="size-3" />
+                    {fmtDay(goal.targetDate)}
+                  </span>
+                )}
+                {goal.roleId ? (
+                  <span className="flex items-center gap-1 text-[0.65rem] text-violet-300">
+                    {brainState.roles.find((r) => r.id === goal.roleId)?.emoji}{" "}
+                    {brainState.roles.find((r) => r.id === goal.roleId)?.name}
+                  </span>
+                ) : null}
+                {goal.linkedMessageId && (
+                  <span className="flex items-center gap-1 text-[0.65rem] text-fuchsia-300">
+                    <Wand2 className="size-3" />
+                    موصول بـ {brainState.message.title || "الرسالة"}
+                  </span>
+                )}
+              </div>
+              {streak > 0 && (
+                <div className="mt-1.5 flex items-center gap-1 text-[0.62rem] font-bold text-amber-300">
+                  <Flame className="size-3" />
+                  {STREAK_COPY(streak)}
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="flex shrink-0 gap-0.5">
+            <Button size="icon-sm" variant="ghost" aria-label="أرشفة" onClick={onArchive}>
+              <Archive className="size-4" />
+            </Button>
+            <button onClick={onDelete} aria-label="حذف الهدف" className="text-zinc-600 transition hover:text-rose-400">
+              <Trash2 className="size-4" />
+            </button>
+          </div>
+        </div>
+
+        {goal.milestones.length > 0 && (
+          <div className="rounded-xl border border-white/8 bg-white/[0.02] p-3">
+            <div className="mb-2 flex items-center justify-between text-[0.65rem] font-bold text-zinc-500">
+              <span>
+                المعالم ({doneMilestones}/{goal.milestones.length})
+              </span>
+              {overdue > 0 && (
+                <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[0.6rem] font-black text-rose-300">
+                  {overdue} متأخر
+                </span>
+              )}
+            </div>
+            <div className="space-y-1">
+              {goal.milestones.map((m) => {
+                const isOverdue = m.date && m.date < td && !m.done;
+                return (
+                  <div key={m.id} className="flex items-center gap-2">
+                    <button
+                      role="checkbox"
+                      aria-checked={m.done}
+                      onClick={() => actions.toggleMilestone(goal.id, m.id)}
+                      className={cn(
+                        "grid size-5 shrink-0 place-items-center rounded-md border transition",
+                        m.done ? "border-transparent bg-brain-gradient text-white" : "border-white/20 text-transparent"
+                      )}
+                    >
+                      <Check className="size-3" />
+                    </button>
+                    <span className={cn("flex-1 text-sm", m.done && "text-zinc-500 line-through", isOverdue && "text-rose-300")}>
+                      {m.title}
+                    </span>
+                    {m.date && (
+                      <span className={cn("font-feature-latin text-[0.62rem]", isOverdue ? "font-bold text-rose-400" : "text-zinc-600")}>
+                        {fmtDay(m.date)}
+                      </span>
+                    )}
+                    <button onClick={() => actions.deleteMilestone(goal.id, m.id)} className="text-zinc-700 hover:text-rose-400">
+                      <Minus className="size-3" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+            <MilestoneAdd goalId={goal.id} />
+          </div>
+        )}
+
+        <div className="rounded-xl border border-white/8 bg-white/[0.02] p-3">
+          <div className="mb-2 text-[0.65rem] font-bold text-zinc-500">تسجيل أسبوعي — {fmtDay(week)}</div>
+          <div className="flex gap-1.5">
+            {(Object.keys(CHECKIN_COLORS) as CheckinStatus[]).map((status) => (
+              <button
+                key={status}
+                onClick={() => {
+                  if (cc?.status === status) return;
+                  actions.checkinGoal(goal.id, { weekStart: week, status, reflection: cc?.reflection ?? "" });
+                  if (status === "done") celebrate("streak");
+                }}
+                className={cn(
+                  "flex-1 rounded-lg border px-2 py-1.5 text-xs font-bold transition",
+                  cc?.status === status
+                    ? cn("border-transparent text-white", CHECKIN_COLORS[status])
+                    : "border-white/10 text-zinc-400 hover:border-violet-400/40"
+                )}
+              >
+                {CHECKIN_LABELS[status]}
+              </button>
+            ))}
+          </div>
+          {cc?.reflection && <p className="mt-2 text-xs leading-relaxed text-zinc-400">✍️ {cc.reflection}</p>}
+          {goal.checkins.length > 0 && (
+            <div className="mt-3">
+              <HeatGrid checkins={goal.checkins} />
+            </div>
+          )}
+        </div>
+      </GlassCard>
+    </motion.div>
+  );
+}
+
+function MilestoneAdd({ goalId }: { goalId: string }) {
+  const { actions } = useBrain();
+  const [title, setTitle] = useState("");
+  const [date, setDate] = useState("");
+  return (
+    <div className="mt-2 flex gap-1.5">
+      <Input
+        size={30}
+        placeholder="معلم جديد..."
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && title.trim()) {
+            actions.addMilestone(goalId, title.trim(), date || undefined);
+            setTitle("");
+            setDate("");
+          }
+        }}
+      />
+      <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-36" />
+      <Button
+        size="icon-sm"
+        variant="outline"
+        aria-label="إضافة معلم"
+        onClick={() => {
+          if (title.trim()) {
+            actions.addMilestone(goalId, title.trim(), date || undefined);
+            setTitle("");
+            setDate("");
+          }
+        }}
+      >
+        <Plus className="size-3.5" />
+      </Button>
+    </div>
+  );
+}

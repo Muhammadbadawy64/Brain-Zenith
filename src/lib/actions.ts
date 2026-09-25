@@ -1,0 +1,1660 @@
+import { uid, nowIso, isoToDay, emptyBrain, MAX_ACTIVE_EXPERIMENTS, DEFAULT_LIFE_ROLES } from "@/lib/db";
+import {
+  BrainState,
+  CheckinStatus,
+  ContentFormat,
+  ContentItem,
+  Goal,
+  GoalCheckin,
+  GoalReviewCheckin,
+  IdentityEvent,
+  IncubatorRitual,
+  IntersectionCluster,
+  Interest,
+  LifeRole,
+  LifeWheelSnapshot,
+  MessagePillar,
+  Note,
+  ParkedItem,
+  Problem,
+  ReviveCondition,
+  Skill,
+  Solution,
+  Experiment,
+  CheckpointEval,
+  ValueDuel,
+  WeeklyReviewDraft,
+  FocusSource,
+} from "@/lib/types";
+import { clarityScore, intersectionLabel, intersectionSuggestion } from "@/lib/derive";
+
+type R = { state: BrainState; id?: string };
+
+function clone<T>(v: T): T {
+  return JSON.parse(JSON.stringify(v)) as T;
+}
+
+export function addInterest(
+  s: BrainState,
+  input: { name: string; category: string; color: string; enthusiasm: number }
+): R {
+  const state = clone(s);
+  const existing = state.interests.find((i) => i.name.trim() === input.name.trim());
+  if (existing) return { state, id: existing.id };
+
+  const interest: Interest = {
+    id: uid("int"),
+    name: input.name.trim(),
+    category: input.category,
+    enthusiasm: input.enthusiasm,
+    timeInvestedHrs: 0,
+    relatedSkillIds: [],
+    relatedProblemIds: [],
+    color: input.color,
+    createdAt: nowIso(),
+  };
+  state.interests.push(interest);
+  return { state, id: interest.id };
+}
+
+export function updateInterest(
+  s: BrainState,
+  id: string,
+  patch: Partial<Interest>
+): BrainState {
+  const state = clone(s);
+  const target = state.interests.find((i) => i.id === id);
+  if (target) Object.assign(target, patch);
+  return state;
+}
+
+export function logTimeToInterest(s: BrainState, id: string, hours: number): BrainState {
+  const state = clone(s);
+  const target = state.interests.find((i) => i.id === id);
+  if (target) target.timeInvestedHrs += Math.max(0, hours);
+  return state;
+}
+
+export function toggleInterestLink(
+  s: BrainState,
+  aId: string,
+  bId: string
+): BrainState {
+  const state = clone(s);
+  if (aId === bId) return state;
+  const a = state.interests.find((i) => i.id === aId);
+  const b = state.interests.find((i) => i.id === bId);
+  if (!a || !b) return state;
+  const link = (node: Interest, other: string) => {
+    const list = node.manualLinkedIds ?? [];
+    node.manualLinkedIds = list.includes(other)
+      ? list.filter((x) => x !== other)
+      : [...list, other];
+  };
+  link(a, bId);
+  link(b, aId);
+  return state;
+}
+
+export function mergeInterests(
+  s: BrainState,
+  keepId: string,
+  removeId: string
+): BrainState {
+  const state = clone(s);
+  const keep = state.interests.find((i) => i.id === keepId);
+  const remove = state.interests.find((i) => i.id === removeId);
+  if (!keep || !remove || keepId === removeId) return state;
+  keep.enthusiasm = Math.max(keep.enthusiasm, remove.enthusiasm);
+  keep.timeInvestedHrs += remove.timeInvestedHrs;
+  keep.relatedSkillIds = [...new Set([...keep.relatedSkillIds, ...remove.relatedSkillIds])];
+  keep.relatedProblemIds = [...new Set([...keep.relatedProblemIds, ...remove.relatedProblemIds])];
+  const manual = [...(keep.manualLinkedIds ?? []), ...(remove.manualLinkedIds ?? [])]
+    .filter((id) => id !== keepId && id !== removeId);
+  keep.manualLinkedIds = [...new Set(manual)];
+  for (const other of state.interests) {
+    if (other.id === keepId || other.id === removeId) continue;
+    other.manualLinkedIds = other.manualLinkedIds
+      ? other.manualLinkedIds.map((id) => (id === removeId ? keepId : id)).filter((id) => id !== removeId)
+      : undefined;
+    if (other.manualLinkedIds?.includes(keepId) && !keep.manualLinkedIds!.includes(other.id)) {
+      keep.manualLinkedIds!.push(other.id);
+    }
+  }
+  state.interests = state.interests.filter((i) => i.id !== removeId);
+  return state;
+}
+
+export function toggleInterestSkill(
+  s: BrainState,
+  interestId: string,
+  skillId: string
+): BrainState {
+  const state = clone(s);
+  const target = state.interests.find((i) => i.id === interestId);
+  if (!target) return state;
+  if (target.relatedSkillIds.includes(skillId)) {
+    target.relatedSkillIds = target.relatedSkillIds.filter((x) => x !== skillId);
+  } else {
+    target.relatedSkillIds.push(skillId);
+  }
+  return state;
+}
+
+export function toggleInterestProblem(
+  s: BrainState,
+  interestId: string,
+  problemId: string
+): BrainState {
+  const state = clone(s);
+  const target = state.interests.find((i) => i.id === interestId);
+  if (!target) return state;
+  if (target.relatedProblemIds.includes(problemId)) {
+    target.relatedProblemIds = target.relatedProblemIds.filter((x) => x !== problemId);
+  } else {
+    target.relatedProblemIds.push(problemId);
+  }
+  return state;
+}
+
+export function deleteInterest(s: BrainState, id: string): BrainState {
+  const state = clone(s);
+  state.interests = state.interests.filter((i) => i.id !== id);
+  return state;
+}
+
+export function addSkill(
+  s: BrainState,
+  input: { name: string; type: "evergreen" | "technical"; level: number; proof: string[] }
+): R {
+  const state = clone(s);
+  const existing = state.skills.find((i) => i.name.trim() === input.name.trim());
+  if (existing) return { state, id: existing.id };
+
+  const skill: Skill = {
+    id: uid("skl"),
+    name: input.name.trim(),
+    type: input.type,
+    level: input.level,
+    linkedProblemIds: [],
+    proof: input.proof,
+    history: [{ date: nowIso(), level: input.level }],
+    createdAt: nowIso(),
+  };
+  state.skills.push(skill);
+  return { state, id: skill.id };
+}
+
+export function updateSkill(
+  s: BrainState,
+  id: string,
+  patch: Partial<Omit<Skill, "history">>
+): BrainState {
+  const state = clone(s);
+  const target = state.skills.find((x) => x.id === id);
+  if (!target) return state;
+  if (patch.level !== undefined && patch.level !== target.level) {
+    target.history = [...target.history, { date: nowIso(), level: patch.level }];
+  }
+  target.proof = patch.proof ?? target.proof;
+  target.name = patch.name ?? target.name;
+  target.type = patch.type ?? target.type;
+  if (patch.level !== undefined) target.level = patch.level;
+  return state;
+}
+
+export function linkSkillProblem(
+  s: BrainState,
+  skillId: string,
+  problemId: string
+): BrainState {
+  const state = clone(s);
+  const target = state.skills.find((x) => x.id === skillId);
+  if (target && !target.linkedProblemIds.includes(problemId)) {
+    target.linkedProblemIds.push(problemId);
+  }
+  return state;
+}
+
+export function unlinkSkillProblem(
+  s: BrainState,
+  skillId: string,
+  problemId: string
+): BrainState {
+  const state = clone(s);
+  const target = state.skills.find((x) => x.id === skillId);
+  if (target) target.linkedProblemIds = target.linkedProblemIds.filter((p) => p !== problemId);
+  return state;
+}
+
+export function deleteSkill(s: BrainState, id: string): BrainState {
+  const state = clone(s);
+  state.skills = state.skills.filter((x) => x.id !== id);
+  return state;
+}
+
+export function mergeSkills(s: BrainState, keepId: string, removeId: string): BrainState {
+  const state = clone(s);
+  const keep = state.skills.find((x) => x.id === keepId);
+  const remove = state.skills.find((x) => x.id === removeId);
+  if (!keep || !remove || keepId === removeId) return state;
+  keep.level = Math.max(keep.level, remove.level);
+  keep.linkedProblemIds = [
+    ...new Set([...keep.linkedProblemIds, ...remove.linkedProblemIds]),
+  ];
+  keep.proof = [...new Set([...keep.proof, ...remove.proof])];
+  keep.history = [...keep.history, ...remove.history].sort((a, b) =>
+    a.date.localeCompare(b.date)
+  );
+  for (const interest of state.interests) {
+    interest.relatedSkillIds = interest.relatedSkillIds.map((sid) =>
+      sid === removeId ? keepId : sid
+    );
+  }
+  state.message.evidenceSkillIds = state.message.evidenceSkillIds.map((sid) =>
+    sid === removeId ? keepId : sid
+  );
+  state.skills = state.skills.filter((x) => x.id !== removeId);
+  return state;
+}
+
+export function addProblem(
+  s: BrainState,
+  input: { title: string; area: string; personalStory: string }
+): R {
+  const state = clone(s);
+  const problem: Problem = {
+    id: uid("prb"),
+    title: input.title,
+    area: input.area,
+    personalStory: input.personalStory,
+    status: "active",
+    lessons: [],
+    createdAt: nowIso(),
+  };
+  state.problems.push(problem);
+  return { state, id: problem.id };
+}
+
+export function updateProblem(
+  s: BrainState,
+  id: string,
+  patch: Partial<Omit<Problem, "id">>
+): BrainState {
+  const state = clone(s);
+  const target = state.problems.find((p) => p.id === id);
+  if (target) Object.assign(target, patch);
+  return state;
+}
+
+export function deleteProblem(s: BrainState, id: string): BrainState {
+  const state = clone(s);
+  state.problems = state.problems.filter((p) => p.id !== id);
+  state.solutions = state.solutions.filter((x) => x.problemId !== id);
+  state.message.evidenceProblemIds = state.message.evidenceProblemIds.filter((x) => x !== id);
+  return state;
+}
+
+export function addLesson(s: BrainState, problemId: string, lesson: string): BrainState {
+  const state = clone(s);
+  const target = state.problems.find((p) => p.id === problemId);
+  if (target && lesson.trim() && !target.lessons.includes(lesson.trim())) {
+    target.lessons.push(lesson.trim());
+  }
+  return state;
+}
+
+export function addProblemAttempt(s: BrainState, problemId: string, text: string): BrainState {
+  const state = clone(s);
+  const target = state.problems.find((p) => p.id === problemId);
+  if (target && text.trim()) {
+    const attempts = target.attempts ?? [];
+    attempts.push({ id: uid("att"), text: text.trim(), date: nowIso() });
+    target.attempts = attempts;
+  }
+  return state;
+}
+
+export function mergeProblems(s: BrainState, keepId: string, removeId: string): BrainState {
+  const state = clone(s);
+  const keep = state.problems.find((p) => p.id === keepId);
+  const remove = state.problems.find((p) => p.id === removeId);
+  if (!keep || !remove || keepId === removeId) return state;
+  keep.lessons = [...new Set([...keep.lessons, ...remove.lessons])];
+  keep.attempts = [...(keep.attempts ?? []), ...(remove.attempts ?? [])];
+  if (!keep.personalStory && remove.personalStory) keep.personalStory = remove.personalStory;
+  const sol = state.solutions.find((x) => x.problemId === removeId);
+  if (sol && !keep.solutionId) {
+    sol.problemId = keepId;
+    keep.solutionId = sol.id;
+    keep.status = remove.status;
+    keep.solvedAt = remove.solvedAt;
+  }
+  for (const skill of state.skills) {
+    skill.linkedProblemIds = skill.linkedProblemIds.map((pid) =>
+      pid === removeId ? keepId : pid
+    );
+  }
+  for (const interest of state.interests) {
+    interest.relatedProblemIds = interest.relatedProblemIds.map((pid) =>
+      pid === removeId ? keepId : pid
+    );
+  }
+  state.message.evidenceProblemIds = state.message.evidenceProblemIds.map((pid) =>
+    pid === removeId ? keepId : pid
+  );
+  for (const c of state.contentItems) {
+    if (c.sourceProblemId === removeId) c.sourceProblemId = keepId;
+  }
+  state.solutions = state.solutions.filter((x) => x.problemId !== removeId);
+  state.problems = state.problems.filter((p) => p.id !== removeId);
+  return state;
+}
+
+export function solveProblem(
+  s: BrainState,
+  problemId: string,
+  input: {
+    lessons: string[];
+    approach: string;
+    resources: string[];
+    learnedSkillIds: string[];
+  }
+): BrainState {
+  let state = clone(s);
+  const problem = state.problems.find((p) => p.id === problemId);
+  if (!problem) return state;
+  problem.status = "solved";
+  problem.solvedAt = nowIso();
+  problem.lessons = [
+    ...new Set([...problem.lessons, ...input.lessons.map((l) => l.trim())].filter(Boolean)),
+  ];
+  const solution: Solution = {
+    id: uid("sol"),
+    problemId,
+    approach: input.approach,
+    resources: input.resources,
+    learnedSkillIds: input.learnedSkillIds,
+  };
+  state.solutions.push(solution);
+  problem.solutionId = solution.id;
+  for (const skillId of input.learnedSkillIds) {
+    state = linkSkillProblem(state, skillId, problemId);
+  }
+  const event: IdentityEvent = {
+    id: uid("evt"),
+    date: nowIso(),
+    title: `حليت مشكلة: ${problem.title}`,
+    kind: "milestone",
+  };
+  state.identityTimeline.push(event);
+  return state;
+}
+
+export function reactivateProblem(s: BrainState, problemId: string): BrainState {
+  const state = clone(s);
+  const p = state.problems.find((x) => x.id === problemId);
+  if (p) {
+    p.status = p.status === "solved" ? "solving" : "active";
+    p.solvedAt = undefined;
+  }
+  return state;
+}
+
+export function addContent(
+  s: BrainState,
+  input: {
+    title: string;
+    format: ContentFormat;
+    platform: string;
+    status: ContentItem["status"];
+    sourceProblemId?: string;
+    body?: string;
+  }
+): R {
+  const state = clone(s);
+  const item: ContentItem = {
+    id: uid("ctn"),
+    title: input.title,
+    format: input.format,
+    platform: input.platform,
+    status: input.status,
+    sourceProblemId: input.sourceProblemId,
+    body: input.body,
+    createdAt: nowIso(),
+    publishedAt:
+      input.status === "published" ? nowIso() : undefined,
+  };
+  state.contentItems.push(item);
+  return { state, id: item.id };
+}
+
+export function updateContent(
+  s: BrainState,
+  id: string,
+  patch: Partial<Omit<ContentItem, "id">>
+): BrainState {
+  const state = clone(s);
+  const target = state.contentItems.find((c) => c.id === id);
+  if (!target) return state;
+  if (patch.status === "published" && target.status !== "published") {
+    patch.publishedAt = nowIso();
+  }
+  Object.assign(target, patch);
+  return state;
+}
+
+export function deleteContent(s: BrainState, id: string): BrainState {
+  const state = clone(s);
+  state.contentItems = state.contentItems.filter((c) => c.id !== id);
+  state.message.evidenceContentIds = state.message.evidenceContentIds.filter(
+    (x) => x !== id
+  );
+  return state;
+}
+
+export function addGoal(
+  s: BrainState,
+  input: {
+    title: string;
+    type: Goal["type"];
+    targetDate?: string;
+    linkedMessageId?: string;
+    roleId?: string;
+    why?: string;
+    milestones?: { title: string; date?: string }[];
+  }
+): R {
+  const state = clone(s);
+  const goal: Goal = {
+    id: uid("goal"),
+    title: input.title,
+    why: input.why,
+    type: input.type,
+    linkedMessageId: input.linkedMessageId,
+    roleId: input.roleId,
+    targetDate: input.targetDate,
+    createdAt: nowIso(),
+    milestones: (input.milestones ?? []).map((m) => ({
+      id: uid("mil"),
+      title: m.title,
+      date: m.date,
+      done: false,
+    })),
+    checkins: [],
+  };
+  state.goals.push(goal);
+  return { state, id: goal.id };
+}
+
+export function updateGoal(s: BrainState, id: string, patch: Partial<Goal>): BrainState {
+  const state = clone(s);
+  const target = state.goals.find((g) => g.id === id);
+  if (!target) return { ...state } as BrainState;
+  Object.assign(target, patch);
+  return state;
+}
+
+export function deleteGoal(s: BrainState, id: string): BrainState {
+  const state = clone(s);
+  state.goals = state.goals.filter((g) => g.id !== id);
+  return state;
+}
+
+export function addMilestone(
+  s: BrainState,
+  goalId: string,
+  title: string,
+  date?: string
+): BrainState {
+  const state = clone(s);
+  const goal = state.goals.find((g) => g.id === goalId);
+  if (goal && title.trim()) {
+    goal.milestones.push({
+      id: uid("mil"),
+      title: title.trim(),
+      date,
+      done: false,
+    });
+  }
+  return state;
+}
+
+export function toggleMilestone(s: BrainState, goalId: string, milestoneId: string): BrainState {
+  const state = clone(s);
+  const goal = state.goals.find((g) => g.id === goalId);
+  const milestone = goal?.milestones.find((m) => m.id === milestoneId);
+  if (milestone) milestone.done = !milestone.done;
+  if (milestone?.done && goal) {
+    const event: IdentityEvent = {
+      id: uid("evt"),
+      date: nowIso(),
+      title: `حققت معلم: ${milestone.title}`,
+      kind: "milestone",
+    };
+    state.identityTimeline.push(event);
+  }
+  return state;
+}
+
+export function deleteMilestone(s: BrainState, goalId: string, milestoneId: string): BrainState {
+  const state = clone(s);
+  const goal = state.goals.find((g) => g.id === goalId);
+  if (goal) goal.milestones = goal.milestones.filter((m) => m.id !== milestoneId);
+  return state;
+}
+
+export function checkinGoal(
+  s: BrainState,
+  goalId: string,
+  input: { weekStart: string; status: CheckinStatus; reflection: string }
+): BrainState {
+  const state = clone(s);
+  const goal = state.goals.find((g) => g.id === goalId);
+  if (!goal) return state;
+  const existing = goal.checkins.findIndex(
+    (c) => c.weekStart === input.weekStart
+  );
+  const entry: GoalCheckin = {
+    weekStart: input.weekStart,
+    status: input.status,
+    reflection: input.reflection,
+  };
+  if (existing >= 0) goal.checkins[existing] = entry;
+  else goal.checkins.push(entry);
+  return state;
+}
+
+export function saveDraft(s: BrainState, text: string): BrainState {
+  const state = clone(s);
+  const prev = state.message;
+  if (text.trim() && text !== prev.draft) {
+    prev.history.push({
+      id: uid("snap"),
+      draft: text,
+      clarity: clarityScore(state),
+      savedAt: nowIso(),
+    });
+  }
+  prev.draft = text;
+  return state;
+}
+
+export function updateMessageTitle(s: BrainState, title: string): BrainState {
+  const state = clone(s);
+  state.message.title = title;
+  return state;
+}
+
+export function refineDraft(s: BrainState, text: string): BrainState {
+  const state = clone(s);
+  state.message.history.push({
+    id: uid("snap"),
+    draft: state.message.draft,
+    clarity: clarityScore(state),
+    savedAt: nowIso(),
+  });
+  state.message.draft = text;
+  return state;
+}
+
+export function addPillar(s: BrainState, input: { title: string; description: string }): R {
+  const state = clone(s);
+  const pillar: MessagePillar = {
+    id: uid("pil"),
+    title: input.title,
+    description: input.description,
+  };
+  state.message.pillars.push(pillar);
+  return { state, id: pillar.id };
+}
+
+export function updatePillar(
+  s: BrainState,
+  id: string,
+  patch: Partial<MessagePillar>
+): BrainState {
+  const state = clone(s);
+  const target = state.message.pillars.find((p) => p.id === id);
+  if (target) Object.assign(target, patch);
+  return state;
+}
+
+export function removePillar(s: BrainState, id: string): BrainState {
+  const state = clone(s);
+  state.message.pillars = state.message.pillars.filter((p) => p.id !== id);
+  return state;
+}
+
+export function reorderPillar(s: BrainState, id: string, dir: -1 | 1): BrainState {
+  const state = clone(s);
+  const pills = state.message.pillars;
+  const i = pills.findIndex((p) => p.id === id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= pills.length) return state;
+  [pills[i], pills[j]] = [pills[j], pills[i]];
+  return state;
+}
+
+export function toggleEvidence(
+  s: BrainState,
+  kind: "problem" | "content" | "skill",
+  id: string
+): BrainState {
+  const state = clone(s);
+  const msg = state.message;
+  if (kind === "problem") {
+    msg.evidenceProblemIds =
+      msg.evidenceProblemIds.includes(id)
+        ? msg.evidenceProblemIds.filter((x) => x !== id)
+        : [...msg.evidenceProblemIds, id];
+  } else if (kind === "content") {
+    msg.evidenceContentIds =
+      msg.evidenceContentIds.includes(id)
+        ? msg.evidenceContentIds.filter((x) => x !== id)
+        : [...msg.evidenceContentIds, id];
+  } else {
+    msg.evidenceSkillIds =
+      msg.evidenceSkillIds.includes(id)
+        ? msg.evidenceSkillIds.filter((x) => x !== id)
+        : [...msg.evidenceSkillIds, id];
+  }
+  return state;
+}
+
+export function promoteCluster(
+  s: BrainState,
+  cluster: IntersectionCluster
+): BrainState {
+  const state = clone(s);
+  const suggestion = intersectionSuggestion(cluster, state);
+  const label = intersectionLabel(cluster, state);
+  if (!state.message.draft.trim()) {
+    state.message.draft = `رسالتي: ${suggestion}`;
+    state.message.history.push({
+      id: uid("snap"),
+      draft: state.message.draft,
+      clarity: clarityScore(state),
+      savedAt: nowIso(),
+    });
+  }
+  const pillarTitle = label;
+  if (!state.message.pillars.some((p) => p.title === pillarTitle)) {
+    state.message.pillars.push({
+      id: uid("pil"),
+      title: pillarTitle,
+      description: suggestion,
+    });
+  }
+  return state;
+}
+
+export function updateUser(
+  s: BrainState,
+  patch: Partial<Pick<import("@/lib/types").User, "name" | "messageDraft">>
+): BrainState {
+  const state = clone(s);
+  if (patch.name !== undefined) state.user.name = patch.name;
+  if (patch.messageDraft !== undefined) state.user.messageDraft = patch.messageDraft;
+  return state;
+}
+
+export function updatePersona(
+  s: BrainState,
+  side: "current" | "target",
+  patch: { text?: string; traits?: string[] }
+): BrainState {
+  const state = clone(s);
+  const persona = side === "current" ? state.user.currentPersona : state.user.targetPersona;
+  if (patch.text !== undefined) persona.text = patch.text;
+  if (patch.traits !== undefined) persona.traits = patch.traits;
+  return state;
+}
+
+export function traitToGoal(s: BrainState, trait: string): R {
+  const state = clone(s);
+  const goal: Goal = {
+    id: uid("goal"),
+    title: `أصبح ${trait}`,
+    type: "identity",
+    createdAt: nowIso(),
+    milestones: [],
+    checkins: [],
+  };
+  state.goals.push(goal);
+  return { state, id: goal.id };
+}
+
+export function addIdentityEvent(
+  s: BrainState,
+  input: { title: string; kind?: IdentityEvent["kind"]; date?: string }
+): BrainState {
+  const state = clone(s);
+  state.identityTimeline.push({
+    id: uid("evt"),
+    date: input.date ?? nowIso(),
+    title: input.title,
+    kind: input.kind ?? "first",
+  });
+  return state;
+}
+
+export function deleteIdentityEvent(s: BrainState, id: string): BrainState {
+  const state = clone(s);
+  state.identityTimeline = state.identityTimeline.filter((e) => e.id !== id);
+  return state;
+}
+
+export function addNote(
+  s: BrainState,
+  input: {
+    title: string;
+    content: string;
+    tags: string[];
+    interestIds: string[];
+    problemIds: string[];
+    skillIds: string[];
+  }
+): R {
+  const state = clone(s);
+  const note: Note = {
+    id: uid("nte"),
+    title: input.title,
+    content: input.content,
+    tags: input.tags,
+    interestIds: input.interestIds,
+    problemIds: input.problemIds,
+    skillIds: input.skillIds,
+    createdAt: nowIso(),
+    updatedAt: nowIso(),
+  };
+  state.notes.push(note);
+  return { state, id: note.id };
+}
+
+export function updateNote(s: BrainState, id: string, patch: Partial<Note>): BrainState {
+  const state = clone(s);
+  const target = state.notes.find((n) => n.id === id);
+  if (target) {
+    Object.assign(target, patch, { updatedAt: nowIso() });
+  }
+  return state;
+}
+
+export function deleteNote(s: BrainState, id: string): BrainState {
+  const state = clone(s);
+  state.notes = state.notes.filter((n) => n.id !== id);
+  return state;
+}
+
+export function addWeeklyReview(
+  s: BrainState,
+  input: {
+    wins: string[];
+    struggles: string[];
+    lessons: string[];
+    selfDiscovery: string;
+    nextWeekFocus: string;
+    mood?: number;
+    goalsCheckIn?: GoalReviewCheckin[];
+  }
+): R {
+  const state = clone(s);
+  const review = {
+    id: uid("rev"),
+    weekStart: isoToDay(nowIso()),
+    wins: input.wins,
+    struggles: input.struggles,
+    lessons: input.lessons,
+    selfDiscovery: input.selfDiscovery,
+    nextWeekFocus: input.nextWeekFocus,
+    mood: input.mood,
+    goalsCheckIn: input.goalsCheckIn,
+    createdAt: nowIso(),
+  };
+  state.weeklyReviews.push(review);
+  state.reviewDraft = null;
+  return { state, id: review.id };
+}
+
+export function saveReviewDraft(
+  s: BrainState,
+  draft: WeeklyReviewDraft
+): BrainState {
+  const state = clone(s);
+  state.reviewDraft = draft;
+  return state;
+}
+
+export function clearReviewDraft(s: BrainState): BrainState {
+  const state = clone(s);
+  state.reviewDraft = null;
+  return state;
+}
+
+export function captureIdentitySnapshot(
+  s: BrainState,
+  source: "manual" | "auto" = "manual"
+): R {
+  const state = clone(s);
+  const snapshot = {
+    id: uid("snap"),
+    date: nowIso(),
+    source,
+    current: {
+      text: state.user.currentPersona.text,
+      traits: [...state.user.currentPersona.traits],
+    },
+    target: {
+      text: state.user.targetPersona.text,
+      traits: [...state.user.targetPersona.traits],
+    },
+  };
+  state.identitySnapshots = [...state.identitySnapshots, snapshot].slice(-6);
+  return { state, id: snapshot.id };
+}
+
+export function setUser(s: BrainState, patch: Partial<BrainState["user"]>): BrainState {
+  const state = clone(s);
+  Object.assign(state.user, patch);
+  return state;
+}
+
+export function completeOnboarding(
+  s: BrainState,
+  input: {
+    name: string;
+    interestIds: string[];
+    problemTitle: string;
+    problemArea: string;
+    problemStory: string;
+    why: string;
+  }
+): BrainState {
+  const state = clone(s);
+  state.onboarded = true;
+  state.user.name = input.name;
+  state.user.messageDraft = input.why;
+  state.message.draft = input.why;
+  state.message.history.push({
+    id: uid("snap"),
+    draft: input.why,
+    clarity: clarityScore(state),
+    savedAt: nowIso(),
+  });
+  if (input.problemTitle.trim()) {
+    const problem = {
+      id: uid("prb"),
+      title: input.problemTitle,
+      area: input.problemArea || "عام",
+      personalStory: input.problemStory,
+      status: "active" as const,
+      lessons: [] as string[],
+      createdAt: nowIso(),
+    };
+    state.problems.push(problem);
+    for (const interestId of input.interestIds) {
+      const interest = state.interests.find((i) => i.id === interestId);
+      if (interest) interest.relatedProblemIds.push(problem.id);
+    }
+    state.skills.push({
+      id: uid("skl"),
+      name: "تحمّل الغموض",
+      type: "evergreen",
+      level: 2,
+      linkedProblemIds: [problem.id],
+      proof: [`بدأت أعمل على: ${problem.title}`],
+      history: [{ date: nowIso(), level: 2 }],
+      createdAt: nowIso(),
+    });
+  }
+  return state;
+}
+
+export function resetAll(): BrainState {
+  return emptyBrain();
+}
+
+export function seedExamples(s: BrainState): BrainState {
+  return s;
+}
+
+export function parkInterest(
+  s: BrainState,
+  input: {
+    name: string;
+    originalInterestId?: string;
+    category?: string;
+    description: string;
+    whyParked: ParkedItem["whyParked"];
+    pinned?: boolean;
+    importance?: number;
+    reviveConditions?: { type: ReviveCondition["type"]; description: string; targetDate?: string; goalMilestoneId?: string }[];
+    sourceExperimentId?: string;
+  }
+): R {
+  const state = clone(s);
+  const item: ParkedItem = {
+    id: uid("park"),
+    name: input.name,
+    originalInterestId: input.originalInterestId,
+    category: input.category,
+    description: input.description,
+    whyParked: input.whyParked,
+    parkDate: nowIso(),
+    reviveConditions: (input.reviveConditions ?? []).map((c) => ({
+      id: uid("rc"),
+      type: c.type,
+      description: c.description,
+      targetDate: c.targetDate,
+      goalMilestoneId: c.goalMilestoneId,
+    })),
+    status: "incubating",
+    pinned: input.pinned ?? false,
+    importance: Math.max(1, Math.min(10, input.importance ?? 5)),
+    visitCount: 0,
+    lastVisitDate: nowIso(),
+    sourceExperimentId: input.sourceExperimentId,
+  };
+  state.parkedItems.push(item);
+  if (input.originalInterestId) {
+    const interest = state.interests.find((i) => i.id === input.originalInterestId);
+    if (interest) {
+      interest.enthusiasm = Math.max(1, interest.enthusiasm - 2);
+      state.interests = state.interests.filter((i) => i.id !== input.originalInterestId);
+    }
+  }
+  return { state, id: item.id };
+}
+
+export function updateParkedItem(
+  s: BrainState,
+  id: string,
+  patch: Partial<ParkedItem>
+): BrainState {
+  const state = clone(s);
+  const target = state.parkedItems.find((p) => p.id === id);
+  if (target) Object.assign(target, patch);
+  return state;
+}
+
+export function touchParked(s: BrainState, id: string): BrainState {
+  const state = clone(s);
+  const target = state.parkedItems.find((p) => p.id === id);
+  if (target) {
+    target.lastVisitDate = nowIso();
+    target.visitCount += 1;
+  }
+  return state;
+}
+
+export function addReviveCondition(
+  s: BrainState,
+  itemId: string,
+  cond: { type: ReviveCondition["type"]; description: string; targetDate?: string; goalMilestoneId?: string }
+): BrainState {
+  const state = clone(s);
+  const target = state.parkedItems.find((p) => p.id === itemId);
+  if (target && target.reviveConditions.length < 3) {
+    target.reviveConditions.push({
+      id: uid("rc"),
+      type: cond.type,
+      description: cond.description,
+      targetDate: cond.targetDate,
+      goalMilestoneId: cond.goalMilestoneId,
+    });
+  }
+  return state;
+}
+
+export function removeReviveCondition(
+  s: BrainState,
+  itemId: string,
+  condId: string
+): BrainState {
+  const state = clone(s);
+  const target = state.parkedItems.find((p) => p.id === itemId);
+  if (target) target.reviveConditions = target.reviveConditions.filter((c) => c.id !== condId);
+  return state;
+}
+
+export function toggleReviveConditionMet(
+  s: BrainState,
+  itemId: string,
+  condId: string
+): BrainState {
+  const state = clone(s);
+  const target = state.parkedItems.find((p) => p.id === itemId);
+  const cond = target?.reviveConditions.find((c) => c.id === condId);
+  if (cond) cond.met = !cond.met;
+  return state;
+}
+
+export function reviveParked(s: BrainState, id: string): R {
+  let state = clone(s);
+  const item = state.parkedItems.find((p) => p.id === id);
+  if (!item || item.status !== "incubating") return { state };
+  let interestId = item.originalInterestId;
+  if (interestId && state.interests.some((i) => i.id === interestId)) {
+    const interest = state.interests.find((i) => i.id === interestId)!;
+    interest.revivedFromParkedAt = nowIso();
+    interest.enthusiasm = Math.min(10, interest.enthusiasm + 2);
+  } else {
+    const created = addInterest(state, {
+      name: item.name,
+      category: item.category ?? "عاد من الحضانة",
+      color: "#fbbf24",
+      enthusiasm: Math.max(1, Math.min(10, Math.round(item.importance * 0.8))),
+    });
+    state = created.state;
+    interestId = created.id;
+    const interest = state.interests.find((i) => i.id === interestId)!;
+    interest.revivedFromParkedAt = nowIso();
+  }
+  item.status = "revived";
+  item.revivedAt = nowIso();
+  item.revivedInterestId = interestId;
+  item.lastVisitDate = nowIso();
+  item.visitCount += 1;
+  return { state, id: interestId };
+}
+
+export function graduateParked(
+  s: BrainState,
+  id: string,
+  input: { noteText: string; skillName?: string }
+): R {
+  let state = clone(s);
+  const item = state.parkedItems.find((p) => p.id === id);
+  if (!item || item.status !== "incubating") return { state };
+  const note = addNote(state, {
+    title: `${item.name} — شكرًا على أثرك`,
+    content: input.noteText.trim() || `فصول اتعلمتها من ${item.name}:\n-`,
+    tags: ["شكر"],
+    interestIds: item.originalInterestId ? [item.originalInterestId] : [],
+    problemIds: [],
+    skillIds: [],
+  });
+  state = note.state;
+  item.status = "graduated";
+  item.graduatedNoteId = note.id;
+  item.lastVisitDate = nowIso();
+  item.visitCount += 1;
+  if (input.skillName?.trim()) {
+    const skill = addSkill(state, {
+      name: input.skillName.trim(),
+      type: "evergreen",
+      level: 2,
+      proof: [`اتعلمته من ${item.name} وقسطه للراحة`],
+    });
+    state = skill.state;
+    item.graduatedSkillId = skill.id;
+  }
+  return { state, id: note.id };
+}
+
+export function releaseParked(
+  s: BrainState,
+  id: string,
+  farewellNote: string
+): BrainState {
+  const state = clone(s);
+  const target = state.parkedItems.find((p) => p.id === id);
+  if (target && target.status === "incubating") {
+    target.status = "released";
+    target.farewellNote = farewellNote.trim();
+    target.releasedAt = nowIso();
+    target.lastVisitDate = nowIso();
+    target.visitCount += 1;
+  }
+  return state;
+}
+
+export function recoverParked(s: BrainState, id: string): BrainState {
+  const state = clone(s);
+  const target = state.parkedItems.find((p) => p.id === id);
+  if (target && target.status === "released") {
+    target.status = "incubating";
+    target.releasedAt = undefined;
+    target.farewellNote = undefined;
+    target.lastVisitDate = nowIso();
+  }
+  return state;
+}
+
+export function deleteParked(s: BrainState, id: string): BrainState {
+  const state = clone(s);
+  state.parkedItems = state.parkedItems.filter((p) => p.id !== id);
+  return state;
+}
+
+export function confirmIncubatorRitual(s: BrainState, monthKey: string): BrainState {
+  const state = clone(s);
+  if (!state.incubatorRituals.some((r) => r.monthKey === monthKey)) {
+    const ritual: IncubatorRitual = { id: uid("rit"), monthKey, doneAt: nowIso() };
+    state.incubatorRituals.push(ritual);
+  }
+  return state;
+}
+
+export function startExperiment(
+  s: BrainState,
+  input: { interestName: string; hypothesis?: string; durationDays?: number }
+): R {
+  const state = clone(s);
+  const active = state.experiments.filter((e) => !e.verdict).length;
+  if (active >= MAX_ACTIVE_EXPERIMENTS) return { state };
+  const exp: Experiment = {
+    id: uid("exp"),
+    interestName: input.interestName.trim(),
+    hypothesis: input.hypothesis?.trim() || "لو جربته 30 يوم هعرف لو هو ليّا ولا لأ.",
+    startDate: nowIso(),
+    durationDays: input.durationDays ?? 30,
+    dailyLogs: [],
+    checkpoints: {},
+  };
+  state.experiments.push(exp);
+  return { state, id: exp.id };
+}
+
+export function logExperiment(
+  s: BrainState,
+  expId: string,
+  input: { minutes: number; energy: number; note?: string }
+): BrainState {
+  const state = clone(s);
+  const exp = state.experiments.find((e) => e.id === expId);
+  if (!exp || exp.verdict) return state;
+  const day = new Date().toISOString().slice(0, 10);
+  const existing = exp.dailyLogs.find((l) => l.date === day);
+  if (existing) {
+    existing.minutes = input.minutes;
+    existing.energy = input.energy;
+    if (input.note !== undefined) existing.note = input.note || undefined;
+  } else {
+    exp.dailyLogs.push({ id: uid("lg"), date: day, minutes: input.minutes, energy: input.energy, note: input.note || undefined });
+  }
+  return state;
+}
+
+export function saveCheckpoint(
+  s: BrainState,
+  expId: string,
+  day: 10 | 20 | 30,
+  evalData: CheckpointEval
+): BrainState {
+  const state = clone(s);
+  const exp = state.experiments.find((e) => e.id === expId);
+  if (!exp || exp.verdict) return state;
+  exp.checkpoints = { ...exp.checkpoints, [`day${day}`]: evalData };
+  return state;
+}
+
+export function decideExperiment(
+  s: BrainState,
+  expId: string,
+  verdict: Experiment["verdict"],
+  opts?: { skillName?: string }
+): R {
+  let state = clone(s);
+  const exp = state.experiments.find((e) => e.id === expId);
+  if (!exp) return { state };
+  const stats = experimentStatsLocal(exp);
+  let outcomeId: string | undefined;
+  if (verdict === "promote") {
+    const created = addInterest(state, {
+      name: exp.interestName,
+      category: "من المختبر",
+      color: "#8b5cf6",
+      enthusiasm: Math.max(1, Math.min(10, Math.round(stats.avgEnergy * 2))),
+    });
+    state = created.state;
+    outcomeId = created.id;
+    const interest = state.interests.find((i) => i.id === created.id)!;
+    interest.timeInvestedHrs = Math.round((stats.totalMinutes / 60) * 10) / 10;
+    exp.createdInterestId = created.id;
+    if (opts?.skillName?.trim()) {
+      const skill = addSkill(state, {
+        name: opts.skillName.trim(),
+        type: "evergreen",
+        level: 2,
+        proof: [`تجربة ٣٠ يوم في المختبر (${Math.round(stats.totalMinutes)} دقيقة)`],
+      });
+      state = skill.state;
+      interest.relatedSkillIds.push(skill.id!);
+    }
+  } else if (verdict === "park") {
+    const parked = parkInterest(state, {
+      name: exp.interestName,
+      description: `قرار مبني على بيانات مش مزاج — تجربة فعلية ٣٠ يوم (${Math.round(stats.totalMinutes)} دقيقة، متوسط طاقة ${Math.round(stats.avgEnergy * 10) / 10}/5) بتقول إنها تهدى في الحضانة.`,
+      whyParked: "done",
+      sourceExperimentId: exp.id,
+      importance: Math.max(1, Math.min(10, Math.round(stats.avgEnergy * 1.5))),
+    });
+    state = parked.state;
+    outcomeId = parked.id;
+    exp.parkedItemId = parked.id;
+  }
+  exp.verdict = verdict;
+  exp.decidedAt = nowIso();
+  return { state, id: outcomeId };
+}
+
+function experimentStatsLocal(exp: Experiment): { totalMinutes: number; avgEnergy: number } {
+  const logs = exp.dailyLogs;
+  const totalMinutes = logs.reduce((s, l) => s + l.minutes, 0);
+  const avgEnergy = logs.length ? logs.reduce((s, l) => s + l.energy, 0) / logs.length : 0;
+  return { totalMinutes, avgEnergy };
+}
+
+export function setExperimentFarewell(
+  s: BrainState,
+  expId: string,
+  farewell: string
+): BrainState {
+  const state = clone(s);
+  const exp = state.experiments.find((e) => e.id === expId);
+  if (exp) exp.farewellNote = farewell.trim();
+  return state;
+}
+
+export function saveLabReport(s: BrainState, expId: string): R {
+  let state = clone(s);
+  const exp = state.experiments.find((e) => e.id === expId);
+  if (!exp) return { state };
+  const stats = experimentStatsLocal(exp);
+  const report = [
+    `تجربة ٣٠ يوم: ${exp.interestName}`,
+    `الفرضية: ${exp.hypothesis}`,
+    `الدقائق الكلية: ${Math.round(stats.totalMinutes)} · متوسط الطاقة: ${Math.round(stats.avgEnergy * 10) / 10}/5`,
+    ...([10, 20, 30] as const)
+      .map((d) => {
+        const c = exp.checkpoints[`day${d}`];
+        if (!c) return "";
+        return `يوم ${d}: فضول=${c.stillCurious ? "✓" : "✗"} · حفر=${c.toleratedGrind}/5 · تعلم=${c.learnedFast}/5 · رابط رسائلي=${c.seeMessageLink ? "✓" : "✗"}${c.note ? ` — ${c.note}` : ""}`;
+      })
+      .filter(Boolean),
+    `القرار: ${exp.verdict ?? "لسه مكتمل"}`,
+  ].join("\n\n");
+  const note = addNote(state, {
+    title: `تقرير المختبر: ${exp.interestName}`,
+    content: report,
+    tags: ["تقرير", "مختبر"],
+    interestIds: exp.createdInterestId ? [exp.createdInterestId] : [],
+    problemIds: [],
+    skillIds: [],
+  });
+  state = note.state;
+  exp.reportNoteId = note.id;
+  return { state, id: note.id };
+}
+
+export function saveLifeWheelSnapshot(
+  s: BrainState,
+  input: { values: Record<string, number>; reviewId?: string; note?: string }
+): R {
+  const state = clone(s);
+  const values: Record<string, number> = {};
+  for (const role of state.roles) {
+    const v = input.values[role.id];
+    values[role.id] = v === undefined ? 5 : Math.max(0, Math.min(10, Math.round(v)));
+  }
+  const snap: LifeWheelSnapshot = {
+    id: uid("wheel"),
+    at: nowIso(),
+    reviewId: input.reviewId,
+    values,
+    note: input.note?.trim() || undefined,
+  };
+  state.lifeWheel.push(snap);
+  return { state, id: snap.id };
+}
+
+export function updateRole(
+  s: BrainState,
+  id: string,
+  patch: Partial<Pick<LifeRole, "name" | "emoji">>
+): BrainState {
+  const state = clone(s);
+  const target = state.roles.find((r) => r.id === id);
+  if (!target) return state;
+  if (patch.name !== undefined) target.name = patch.name.trim();
+  if (patch.emoji !== undefined) target.emoji = patch.emoji;
+  return state;
+}
+
+export function addRole(s: BrainState, input: { name: string; emoji?: string }): R {
+  const state = clone(s);
+  const role: LifeRole = {
+    id: uid("role"),
+    name: input.name.trim(),
+    emoji: input.emoji?.trim() || "⭐",
+  };
+  state.roles.push(role);
+  return { state, id: role.id };
+}
+
+export function deleteRole(s: BrainState, id: string): BrainState {
+  const state = clone(s);
+  state.roles = state.roles.filter((r) => r.id !== id);
+  return state;
+}
+
+export function resetRoles(s: BrainState): BrainState {
+  const state = clone(s);
+  state.roles = DEFAULT_LIFE_ROLES.map((r) => ({
+    id: uid("role"),
+    name: r.name,
+    emoji: r.emoji,
+    isDefault: true,
+  }));
+  return state;
+}
+
+export function openValueDuel(s: BrainState, date?: string): R {
+  const state = clone(s);
+  const day = (date ?? new Date().toISOString().slice(0, 10)).slice(0, 10);
+  const existing = state.valueDuels.find((d) => d.date === day);
+  if (existing) return { state, id: existing.id };
+  if (state.values.length < 2) return { state };
+  const leastFought = [...state.values].sort((a, b) => a.duels - b.duels);
+  const entropy = day.split("").reduce((acc, c) => acc + c.charCodeAt(0), 0);
+  const a = leastFought[entropy % leastFought.length];
+  const rest = leastFought.filter((v) => v.id !== a.id);
+  const b = rest[(entropy >> 3) % rest.length];
+  if (!a || !b) return { state };
+  const duel: ValueDuel = {
+    id: uid("duel"),
+    date: day,
+    a: a.id,
+    b: b.id,
+  };
+  state.valueDuels.push(duel);
+  return { state, id: duel.id };
+}
+
+export function resolveValueDuel(s: BrainState, duelId: string, pick: "a" | "b"): BrainState {
+  const state = clone(s);
+  const duel = state.valueDuels.find((d) => d.id === duelId);
+  if (!duel || duel.pick || duel.skipped) return state;
+  duel.pick = pick;
+  const winnerId = pick === "a" ? duel.a : duel.b;
+  const loserId = pick === "a" ? duel.b : duel.a;
+  const winner = state.values.find((v) => v.id === winnerId);
+  const loser = state.values.find((v) => v.id === loserId);
+  if (winner) {
+    winner.weight += 2;
+    winner.duels += 1;
+  }
+  if (loser) {
+    loser.weight = Math.max(0, loser.weight - 1);
+    loser.duels += 1;
+  }
+  return state;
+}
+
+export function skipValueDuel(s: BrainState, duelId: string): BrainState {
+  const state = clone(s);
+  const duel = state.valueDuels.find((d) => d.id === duelId);
+  if (!duel || duel.pick || duel.skipped) return state;
+  duel.skipped = true;
+  return state;
+}
+
+export function generateWeekSlice(s: BrainState, weekKey: string): R {
+  const state = clone(s);
+  const existingActive = state.focus.filter((f) => f.weekKey === weekKey);
+  if (existingActive.length > 0) return { state, id: undefined };
+  const candidates = weekCandidates(state, weekKey);
+  if (!candidates.length) return { state, id: undefined };
+  for (const c of candidates.slice(0, 5)) {
+    state.focus.push({
+      id: uid("foc"),
+      weekKey,
+      title: c.title,
+      source: c.source,
+      sourceId: c.sourceId,
+      committed: false,
+      days: [],
+    });
+  }
+  return { state, id: candidates.length ? state.focus[state.focus.length - 1].id : undefined };
+}
+
+function weekCandidates(
+  s: BrainState,
+  weekKey: string
+): { title: string; source: FocusSource; sourceId?: string }[] {
+  const out: { title: string; source: FocusSource; sourceId?: string }[] = [];
+  const latestReview = [...s.weeklyReviews].sort((a, b) => b.weekStart.localeCompare(a.weekStart))[0];
+  if (latestReview) {
+    if (latestReview.nextWeekFocus.trim()) {
+      out.push({ title: latestReview.nextWeekFocus.trim(), source: "review", sourceId: latestReview.id });
+    }
+    const weird = latestReview.struggles[0];
+    if (weird) out.push({ title: `عالج المطب: ${weird}`, source: "review", sourceId: latestReview.id });
+  }
+  const prevWeek = [...s.weeklyReviews].sort((a, b) => b.weekStart.localeCompare(a.weekStart)).find((r) => r.weekStart < weekKey);
+  for (const g of s.goals.filter((x) => !x.archived)) {
+    const recent = g.checkins
+      .filter((c) => c.weekStart < weekKey)
+      .sort((a, b) => b.weekStart.localeCompare(a.weekStart))[0];
+    if (recent && (recent.status === "missed" || recent.status === "partial")) {
+      out.push({ title: `حدّد مصير هدف: ${g.title}`, source: "goal", sourceId: g.id });
+    }
+  }
+  if (prevWeek) {
+    const focusGuys = s.lifeWheel
+      .filter((sn) => (sn.reviewId ?? "") === prevWeek.id)
+      .sort((a, b) => b.at.localeCompare(a.at))[0];
+    if (focusGuys) {
+      const roleId = Object.entries(focusGuys.values).sort((a, b) => b[1] - a[1])[0]?.[0];
+      const role = s.roles.find((r) => r.id === roleId);
+      if (role) out.push({ title: `روق خانة «${role.name}» ${role.emoji}`, source: "wheel", sourceId: role.id });
+    }
+  }
+  const activeExp = s.experiments.filter((e) => !e.verdict)[0];
+  if (activeExp) out.push({ title: `جلسة مختبر: ${activeExp.interestName}`, source: "lab", sourceId: activeExp.id });
+  if (!out.length) out.push({ title: "حدد هدف الأسبوع من المراجعة الأسبوعية", source: "compass" });
+  return out;
+}
+
+export function addFocus(
+  s: BrainState,
+  weekKey: string,
+  title: string,
+  source: FocusSource,
+  sourceId?: string
+): R {
+  const state = clone(s);
+  const dup = state.focus.find(
+    (f) =>
+      f.weekKey === weekKey &&
+      f.source === source &&
+      (sourceId ? f.sourceId === sourceId : f.title === title)
+  );
+  if (dup) return { state, id: dup.id };
+  state.focus.push({
+    id: uid("foc"),
+    weekKey,
+    title,
+    source,
+    sourceId,
+    committed: false,
+    days: [],
+  });
+  return { state, id: state.focus[state.focus.length - 1].id };
+}
+
+export function reorderFocus(s: BrainState, weekKey: string, id: string, dir: -1 | 1): BrainState {
+  const state = clone(s);
+  const items = state.focus.filter((f) => f.weekKey === weekKey && !f.dismissed);
+  const idx = items.findIndex((f) => f.id === id);
+  const to = idx + dir;
+  if (idx < 0 || to < 0 || to >= items.length) return state;
+  const [moved] = state.focus.splice(state.focus.findIndex((f) => f.id === id), 1);
+  const target = items[to];
+  state.focus.splice(state.focus.findIndex((f) => f.id === target.id), 0, moved);
+  return state;
+}
+
+export function commitFocus(s: BrainState, id: string, committed: boolean): BrainState {
+  const state = clone(s);
+  const item = state.focus.find((f) => f.id === id);
+  if (item) item.committed = committed;
+  return state;
+}
+
+export function toggleFocusDay(s: BrainState, id: string, date: string): BrainState {
+  const state = clone(s);
+  const item = state.focus.find((f) => f.id === id);
+  if (!item) return state;
+  item.days = item.days.includes(date)
+    ? item.days.filter((d) => d !== date)
+    : [...item.days, date].sort();
+  return state;
+}
+
+export function dismissFocus(s: BrainState, id: string): BrainState {
+  const state = clone(s);
+  const item = state.focus.find((f) => f.id === id);
+  if (item) item.dismissed = true;
+  return state;
+}
+
+export function reviveFocus(s: BrainState, id: string): BrainState {
+  const state = clone(s);
+  const item = state.focus.find((f) => f.id === id);
+  if (item) item.dismissed = false;
+  return state;
+}
+
+export function completeWeekWrap(s: BrainState, weekKey: string, nextFocus: string): R {
+  const state = clone(s);
+  const day = state.reviewDraft && state.reviewDraft.weekStart === weekKey ? state.reviewDraft : null;
+  const latestReview = [...state.weeklyReviews].sort((a, b) => b.weekStart.localeCompare(a.weekStart))[0];
+  if (!day && latestReview && latestReview.weekStart === weekKey) return { state, id: undefined };
+  const draft: WeeklyReviewDraft = day ?? {
+    weekStart: weekKey,
+    step: 3,
+    wins: [],
+    struggles: [],
+    lessons: [],
+    self: "",
+    next: "",
+    goalsCheckIn: state.goals.filter((g) => !g.archived).map((g) => ({ goalId: g.id, status: "done" as const })),
+  };
+  draft.next = nextFocus;
+  draft.step = Math.max(draft.step, 4);
+  state.reviewDraft = draft;
+  return { state, id: draft.weekStart };
+}
+
+// ──────────────────────────────────────────
+// BOOK ACTIONS
+// ──────────────────────────────────────────
+
+export function addBook(
+  s: BrainState,
+  input: {
+    title: string;
+    author: string;
+    status: import("@/lib/types").BookStatus;
+    coverEmoji?: string;
+    problemIds?: string[];
+    interestIds?: string[];
+    keyTakeaways?: string[];
+    rating?: number;
+    notes?: string;
+  }
+): R {
+  const state = clone(s);
+  const book: import("@/lib/types").Book = {
+    id: uid("book"),
+    title: input.title.trim(),
+    author: input.author.trim(),
+    status: input.status,
+    coverEmoji: input.coverEmoji || "📚",
+    problemIds: input.problemIds ?? [],
+    interestIds: input.interestIds ?? [],
+    keyTakeaways: input.keyTakeaways ?? [],
+    rating: input.rating,
+    notes: input.notes,
+    startedAt: input.status === "reading" ? nowIso() : undefined,
+    finishedAt: input.status === "done" ? nowIso() : undefined,
+    createdAt: nowIso(),
+  };
+  state.books = [...(state.books || []), book];
+  return { state, id: book.id };
+}
+
+export function updateBook(
+  s: BrainState,
+  id: string,
+  patch: Partial<Omit<import("@/lib/types").Book, "id" | "createdAt">>
+): R {
+  const state = clone(s);
+  state.books = (state.books || []).map((b) =>
+    b.id === id ? { ...b, ...patch } : b
+  );
+  return { state };
+}
+
+export function deleteBook(s: BrainState, id: string): R {
+  const state = clone(s);
+  state.books = (state.books || []).filter((b) => b.id !== id);
+  return { state };
+}
+export function promoteAiIntersection(
+  s: BrainState,
+  title: string,
+  explanation: string
+): BrainState {
+  const state = clone(s);
+  if (!state.message.draft.trim()) {
+    state.message.draft = "??????: " + explanation;
+    state.message.history.push({
+      id: uid("snap"),
+      draft: state.message.draft,
+      clarity: clarityScore(state),
+      savedAt: nowIso(),
+    });
+  }
+  if (!state.message.pillars.some((p) => p.title === title)) {
+    state.message.pillars.push({
+      id: uid("pil"),
+      title: title,
+      description: explanation,
+    });
+  }
+  return state;
+}
+
+export function saveJournalEntry(s: BrainState, date: string, content: string): BrainState {
+  const state = clone(s);
+  const existing = state.journal.find(j => j.date === date);
+  if (existing) {
+    existing.content = content;
+    existing.updatedAt = nowIso();
+  } else {
+    state.journal.push({
+      id: uid("jrn"),
+      date,
+      content,
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+    });
+  }
+  return state;
+}
+
+export function saveClaritySession(s: BrainState, answers: Record<string, string>): BrainState {
+  const state = clone(s);
+  if (!state.claritySessions) state.claritySessions = [];
+  state.claritySessions.push({
+    id: uid("clr"),
+    createdAt: nowIso(),
+    answers,
+  });
+  return state;
+}
