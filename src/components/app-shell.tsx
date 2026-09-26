@@ -653,11 +653,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/5 bg-[#0d0d12]/85 backdrop-blur-xl lg:hidden">
             <div className="flex overflow-x-auto no-scrollbar">
-              {MOBILE_PRIMARY.filter(i => isEnabled(i.href) || i.href === '/app' || i.href === '/profile').map((item) => {
-const active = isAppRoot(item.href)
-          ? pathname.startsWith(item.href)
-          : pathname.startsWith(item.href);
-        const Icon = item.icon;
+              {(() => {
+                let items = MOBILE_PRIMARY.filter(i => isEnabled(i.href) || i.href === '/app' || i.href === '/profile');
+                let currentItem = null;
+                for (const g of NAV_GROUPS) {
+                  for (const i of g.items) {
+                    const isActive = isAppRoot(i.href) ? pathname === i.href : pathname.startsWith(i.href);
+                    if (isActive) {
+                      currentItem = i;
+                      break;
+                    }
+                  }
+                  if (currentItem) break;
+                }
+                if (currentItem && !items.some(i => i.href === currentItem.href)) {
+                  if (items.length >= 5) items.pop();
+                  let shortLabel = currentItem.label;
+                  if (shortLabel.includes("(")) shortLabel = shortLabel.split("(")[0].trim();
+                  else if (shortLabel.split(" ").length > 1) shortLabel = shortLabel.split(" ")[0];
+                  
+                  items.push({
+                    href: currentItem.href,
+                    label: shortLabel,
+                    icon: currentItem.icon as any,
+                  });
+                }
+                return items;
+              })().map((item) => {
+                const active = isAppRoot(item.href) ? pathname === item.href : pathname.startsWith(item.href);
+                const Icon = item.icon;
                 return (
                   <Link
                     key={item.href}
@@ -687,9 +711,9 @@ const active = isAppRoot(item.href)
       <AnimatePresence>
         {menuOpen && (
           <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
-            <DialogContent className="top-4 max-w-sm translate-y-0" showCloseButton={false}>
+            <DialogContent className="top-4 bottom-4 flex max-h-[90dvh] max-w-sm translate-y-0 flex-col p-4" showCloseButton={false}>
               <DialogTitle className="sr-only">قائمة التنقل</DialogTitle>
-              <div className="flex items-center justify-between">
+              <div className="flex shrink-0 items-center justify-between pb-2">
                 <Logo />
                 <button
                   onClick={() => setMenuOpen(false)}
@@ -699,13 +723,11 @@ const active = isAppRoot(item.href)
                   <X className="size-4" />
                 </button>
               </div>
-              <div className="mt-4 overflow-y-auto">
+              <div className="mt-2 flex-1 overflow-y-auto pr-1 thin-scrollbar">
                 <NavLinks onNavigate={() => setMenuOpen(false)} />
               </div>
-              <div className="mt-5">
+              <div className="mt-4 shrink-0 space-y-3 border-t border-white/5 pt-4">
                 <ClarityMeter />
-              </div>
-              <div className="mt-3">
                 <UserMenu />
               </div>
             </DialogContent>
