@@ -88,7 +88,7 @@ export function emptyBrain(): BrainState {
     valueDuels: [],
     focus: [], journal: [], claritySessions: [],
     notifications: [],
-    settings: { enableNotifications: true, enableSmartNudges: true },
+    settings: { enableNotifications: true, enableSmartNudges: true, sections: {} },
     swot: { strengths: [], weaknesses: [], opportunities: [], threats: [] },
   };
 }

@@ -428,4 +428,5 @@ export interface AppNotification {
 export interface AppSettings {
   enableNotifications: boolean;
   enableSmartNudges: boolean;
+  sections?: Record<string, boolean>;
 }

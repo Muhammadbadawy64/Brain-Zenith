@@ -486,9 +486,23 @@ function UserMenu({ collapsed = false }: { collapsed?: boolean }) {
 
 function NavLinks({ collapsed = false, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
+  const { state } = useBrain();
+
+  const isEnabled = (href: string) => {
+    const key = href.slice(1);
+    if (!state.settings?.sections) return true;
+    if (state.settings.sections[key] === false) return false;
+    return true;
+  };
+
+  const visibleGroups = NAV_GROUPS.map(g => ({
+    ...g,
+    items: g.items.filter(i => isEnabled(i.href) || i.href === '/app' || i.href === '/profile')
+  })).filter(g => g.items.length > 0);
+
   return (
     <nav className="flex flex-col gap-5">
-      {NAV_GROUPS.map((group) => (
+      {visibleGroups.map((group) => (
         <div key={group.group} className={cn(collapsed && "grid place-items-center")}>
           {!collapsed && (
             <div className="px-3 pb-1.5 text-[0.65rem] font-bold tracking-wider text-zinc-600">
@@ -555,6 +569,14 @@ function NavLinks({ collapsed = false, onNavigate }: { collapsed?: boolean; onNa
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const pathname = usePathname();
+  const { state } = useBrain();
+
+  const isEnabled = (href: string) => {
+    const key = href.slice(1);
+    if (!state.settings?.sections) return true;
+    if (state.settings.sections[key] === false) return false;
+    return true;
+  };
 
   const [collapsed, setCollapsed] = useState(() => {
     if (typeof window === "undefined") return false;
@@ -631,7 +653,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/5 bg-[#0d0d12]/85 backdrop-blur-xl lg:hidden">
             <div className="flex overflow-x-auto no-scrollbar">
-              {MOBILE_PRIMARY.map((item) => {
+              {MOBILE_PRIMARY.filter(i => isEnabled(i.href) || i.href === '/app' || i.href === '/profile').map((item) => {
 const active = isAppRoot(item.href)
           ? pathname.startsWith(item.href)
           : pathname.startsWith(item.href);
