@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 import { BrainState } from "@/lib/types";
-import { DB_KEY, loadBrain, saveBrain, migrate } from "@/lib/db";
+import { DB_KEY, loadBrain, saveBrain, migrate, getDbKey } from "@/lib/db";
 import * as actionsLib from "@/lib/actions";
 
 import { useAuth } from "@/components/auth-provider";
@@ -68,7 +68,7 @@ export function BrainProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let active = true;
     async function init() {
-      const localState = loadBrain();
+      const localState = loadBrain(user?.id);
       if (user && !cloudDisabled) {
         const sb = createClient();
         if (sb) {
@@ -92,7 +92,13 @@ export function BrainProvider({ children }: { children: React.ReactNode }) {
           }
         }
       }
-      if (active) setState(localState);
+      if (active) {
+    if (user && localState.user.id !== user.id) {
+      localState.user.id = user.id;
+      localState.user.name = user.name;
+    }
+    setState(localState);
+  }
     }
     init();
     return () => { active = false; };
@@ -101,7 +107,7 @@ export function BrainProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!state) return;
     stateRef.current = state;
-    saveBrain(state); // local backup
+    saveBrain(state, user?.id); // local backup
 
     if (user && !cloudDisabled) {
       const sb = createClient();
@@ -126,13 +132,13 @@ export function BrainProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
-      if (e.key === DB_KEY) {
-        setState(loadBrain());
+      if (e.key === getDbKey(user?.id)) {
+        setState(loadBrain(user?.id));
       }
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, []);
+  }, [user?.id]);
 
   const apply = useCallback((fn: (s: BrainState) => unknown, id?: string) => {
     setState((current) => {

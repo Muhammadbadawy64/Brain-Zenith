@@ -1,6 +1,7 @@
 import { BrainState, STORAGE_VERSION } from "@/lib/types";
 
 export const DB_KEY = "brainos.db.v1";
+export function getDbKey(userId?: string): string { return userId ? `${DB_KEY}_${userId}` : DB_KEY; }
 
 export function uid(prefix = "id"): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
@@ -270,10 +271,10 @@ export function migrate(raw: unknown): BrainState {
   return loaded as BrainState;
 }
 
-export function loadBrain(): BrainState {
+export function loadBrain(userId?: string): BrainState {
   if (typeof window === "undefined") return emptyBrain();
   try {
-    const raw = window.localStorage.getItem(DB_KEY);
+    const raw = window.localStorage.getItem(getDbKey(userId));
     if (!raw) return emptyBrain();
     return migrate(JSON.parse(raw));
   } catch {
@@ -281,18 +282,18 @@ export function loadBrain(): BrainState {
   }
 }
 
-export function saveBrain(state: BrainState): void {
+export function saveBrain(state: BrainState, userId?: string): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(DB_KEY, JSON.stringify(state));
+    window.localStorage.setItem(getDbKey(userId), JSON.stringify(state));
   } catch {
     // Storage full or unavailable — keep in memory.
   }
 }
 
-export function clearBrain(): void {
+export function clearBrain(userId?: string): void {
   if (typeof window === "undefined") return;
-  window.localStorage.removeItem(DB_KEY);
+  window.localStorage.removeItem(getDbKey(userId));
 }
 
 export const INTEREST_CATALOG: { name: string; category: string; color: string }[] = [
