@@ -1,11 +1,108 @@
 const fs = require('fs');
-let code = fs.readFileSync('src/components/app-shell.tsx', 'utf8');
 
-// Fix 1: Add key to Link
-code = code.replace(/<Link\s+href=\{item\.href\}\s+onClick=\{onNavigate\}/g, '<Link key={item.href} href={item.href} onClick={onNavigate}');
+const path = 'src/components/app-shell.tsx';
+let content = fs.readFileSync(path, 'utf8');
 
-// Fix 2: Sidebar width (change w-20 to w-24)
-code = code.replace(/collapsed \? \"w-20\" : \"w-64\"/g, 'collapsed ? \"w-24\" : \"w-64\"');
+const target = `export function ShellRouter({ children }: { children: React.ReactNode }) {
+  const { user, pending } = useAuth();
+  const pathname = usePathname();
+  const router = useRouter();
 
-fs.writeFileSync('src/components/app-shell.tsx', code, 'utf8');
-console.log('Fixed React key error and sidebar width');
+  const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));
+  const isApp =
+    !isPublic && APP_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));
+  const isOnboarding = pathname.startsWith("/onboarding");
+
+  if (pending) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-[#0D0D12]">
+        <div className="grid size-14 animate-pulse-glow place-items-center rounded-2xl bg-brain-gradient text-white shadow-[0_10px_30px_-8px_rgba(217,70,239,0.8)]">
+          <BrainCircuit className="size-7" />
+        </div>
+      </div>
+    );
+  }
+
+  if (isOnboarding) {
+    if (!user) {
+      router.replace("/login?next=%2Fonboarding");
+      return null;
+    }
+    return <>{children}</>;
+  }
+
+  if (isApp) {
+    if (!user) {
+      router.replace(\`/login?next=\${encodeURIComponent(pathname)}\`);
+      return null;
+    }
+    if (!user.onboardingCompleted) {
+      router.replace("/onboarding");
+      return null;
+    }
+    return <AppShell>{children}</AppShell>;
+  }
+
+  // Landing, auth pages, privacy/terms.
+  return <>{children}</>;
+}`;
+
+const replacement = `export function ShellRouter({ children }: { children: React.ReactNode }) {
+  const { user, pending } = useAuth();
+  const pathname = usePathname();
+  const router = useRouter();
+
+  const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));
+  const isApp =
+    !isPublic && APP_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));
+  const isOnboarding = pathname.startsWith("/onboarding");
+
+  useEffect(() => {
+    if (pending) return;
+    if (isOnboarding && !user) {
+      router.replace("/login?next=%2Fonboarding");
+    } else if (isApp && !user) {
+      router.replace(\`/login?next=\${encodeURIComponent(pathname)}\`);
+    } else if (isApp && user && !user.onboardingCompleted) {
+      router.replace("/onboarding");
+    }
+  }, [pending, user, isApp, isOnboarding, pathname, router]);
+
+  if (pending) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-[#0D0D12]">
+        <div className="grid size-14 animate-pulse-glow place-items-center rounded-2xl bg-brain-gradient text-white shadow-[0_10px_30px_-8px_rgba(217,70,239,0.8)]">
+          <BrainCircuit className="size-7" />
+        </div>
+      </div>
+    );
+  }
+
+  if (isOnboarding) {
+    if (!user) return null;
+    return <>{children}</>;
+  }
+
+  if (isApp) {
+    if (!user || !user.onboardingCompleted) return null;
+    return <AppShell>{children}</AppShell>;
+  }
+
+  // Landing, auth pages, privacy/terms.
+  return <>{children}</>;
+}`;
+
+// Normalize line endings to avoid \r\n vs \n issues
+const normalize = s => s.replace(/\r\n/g, '\n').trim();
+
+content = normalize(content);
+const targetNorm = normalize(target);
+const replNorm = normalize(replacement);
+
+if (content.includes(targetNorm)) {
+  content = content.replace(targetNorm, replNorm);
+  fs.writeFileSync(path, content, 'utf8');
+  console.log("Success");
+} else {
+  console.log("Could not find target string.");
+}

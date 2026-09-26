@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -757,6 +757,17 @@ export function ShellRouter({ children }: { children: React.ReactNode }) {
     !isPublic && APP_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));
   const isOnboarding = pathname.startsWith("/onboarding");
 
+  useEffect(() => {
+    if (pending) return;
+    if (isOnboarding && !user) {
+      router.replace("/login?next=%2Fonboarding");
+    } else if (isApp && !user) {
+      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    } else if (isApp && user && !user.onboardingCompleted) {
+      router.replace("/onboarding");
+    }
+  }, [pending, user, isApp, isOnboarding, pathname, router]);
+
   if (pending) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-[#0D0D12]">
@@ -768,22 +779,12 @@ export function ShellRouter({ children }: { children: React.ReactNode }) {
   }
 
   if (isOnboarding) {
-    if (!user) {
-      router.replace("/login?next=%2Fonboarding");
-      return null;
-    }
+    if (!user) return null;
     return <>{children}</>;
   }
 
   if (isApp) {
-    if (!user) {
-      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
-      return null;
-    }
-    if (!user.onboardingCompleted) {
-      router.replace("/onboarding");
-      return null;
-    }
+    if (!user || !user.onboardingCompleted) return null;
     return <AppShell>{children}</AppShell>;
   }
 
