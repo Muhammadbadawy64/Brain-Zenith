@@ -30,12 +30,21 @@ export const metadata: Metadata = {
   description:
     "نظام شخصي للمتعدد الشغف: يساعدك تكتشف تقاطع اهتماماتك، تحوّل مشاكلك لرسالة، وتبني شخصيتك خطوة بخطوة.",
   manifest: "/manifest.json",
+  icons: {
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+    ],
+    apple: [
+      { url: "/apple-icon", type: "image/png" },
+    ],
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
     title: "Brain Zenith",
   },
 };
+
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
