@@ -70,7 +70,7 @@ function Inner() {
     toast.success(calledByReset ? "كلمة سرك اتغيرت — تفضل 😊" : `أهلًا بيك تاني في Brain Zenith 👋`);
     const next = params.get("next");
     const target = user && !user.onboardingCompleted ? "/onboarding" : next || "/app";
-    router.replace(target);
+    setTimeout(() => { router.replace(target); }, 100);
   });
 
   const onGoogle = async () => {
