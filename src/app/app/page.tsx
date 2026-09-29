@@ -185,7 +185,7 @@ export default function Dashboard() {
       return activities[ws];
     };
     for (const r of state.weeklyReviews) getWeek(r.weekStart).review = true;
-    for (const g of state.goals) for (const c of g.checkins) getWeek(c.weekStart).goal = true;
+    for (const g of state.goals) for (const c of g.checkins) getWeek(startOfWeek(new Date(c.date + "T00:00:00"))).goal = true;
     for (const p of state.problems) if (p.status === "solved" && p.solvedAt) getWeek(startOfWeek(new Date(p.solvedAt + "T00:00:00"))).problem = true;
     for (const f of state.focus) if (f.source === "growth" && f.days.length > 0) getWeek(f.weekKey).growth = true;
     return activities;

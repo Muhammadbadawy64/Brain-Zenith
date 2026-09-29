@@ -592,21 +592,28 @@ export function deleteMilestone(s: BrainState, goalId: string, milestoneId: stri
 export function checkinGoal(
   s: BrainState,
   goalId: string,
-  input: { weekStart: string; status: CheckinStatus; reflection: string }
+  input: { date: string; status: CheckinStatus | null; reflection: string }
 ): BrainState {
   const state = clone(s);
   const goal = state.goals.find((g) => g.id === goalId);
   if (!goal) return state;
   const existing = goal.checkins.findIndex(
-    (c) => c.weekStart === input.weekStart
+    (c) => c.date === input.date
   );
-  const entry: GoalCheckin = {
-    weekStart: input.weekStart,
-    status: input.status,
-    reflection: input.reflection,
-  };
-  if (existing >= 0) goal.checkins[existing] = entry;
-  else goal.checkins.push(entry);
+  
+  if (input.status === null) {
+    if (existing >= 0) {
+      goal.checkins.splice(existing, 1);
+    }
+  } else {
+    const entry: GoalCheckin = {
+      date: input.date,
+      status: input.status,
+      reflection: input.reflection,
+    };
+    if (existing >= 0) goal.checkins[existing] = entry;
+    else goal.checkins.push(entry);
+  }
   return state;
 }
 
@@ -1487,9 +1494,9 @@ function weekCandidates(
   }
   const prevWeek = [...s.weeklyReviews].sort((a, b) => b.weekStart.localeCompare(a.weekStart)).find((r) => r.weekStart < weekKey);
   for (const g of s.goals.filter((x) => !x.archived)) {
-    const recent = g.checkins
-      .filter((c) => c.weekStart < weekKey)
-      .sort((a, b) => b.weekStart.localeCompare(a.weekStart))[0];
+const recent = g.checkins
+      .filter((c) => c.date < weekKey)
+      .sort((a, b) => b.date.localeCompare(a.date))[0];
     if (recent && (recent.status === "missed" || recent.status === "partial")) {
       out.push({ title: `حدّد مصير هدف: ${g.title}`, source: "goal", sourceId: g.id });
     }
@@ -1752,5 +1759,5 @@ export function setSettings(s: BrainState, patch: Partial<AppSettings>): BrainSt
   state.settings = { ...state.settings, ...patch };
   return state;
 }
-export function toggleValue(s: BrainState, valueName: string): BrainState { const state = clone(s); let v = state.values.find((x) => x.name === valueName); if (v) { v.weight = v.weight >= 100 ? 0 : 100; } else { state.values.push({ id: uid('val'), name: valueName, weight: 100, duels: 0 }); } return state; }
+export function toggleValue(s: BrainState, valueName: string): BrainState { const state = clone(s); const v = state.values.find((x) => x.name === valueName); if (v) { v.weight = v.weight >= 100 ? 0 : 100; } else { state.values.push({ id: uid('val'), name: valueName, weight: 100, duels: 0 }); } return state; }
 export function updateSwot(s: BrainState, category: 'strengths' | 'weaknesses' | 'opportunities' | 'threats', items: string[]): BrainState { const state = clone(s); if (!state.swot) { state.swot = { strengths: [], weaknesses: [], opportunities: [], threats: [] }; } state.swot[category] = items; return state; }

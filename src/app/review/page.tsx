@@ -97,7 +97,7 @@ export default function WeeklyReviewPage() {
     const stalled: string[] = [];
     for (const g of state.goals) {
       for (const c of g.checkins) {
-        if (c.weekStart !== week) continue;
+        if (c.date < week || c.date > weekEnd) continue;
         if (c.status === "done") doneGoals.push(`أنهيت: ${g.title}`);
         else stalled.push(`فتّر في: ${g.title}`);
       }

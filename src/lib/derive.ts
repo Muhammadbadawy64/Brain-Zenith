@@ -1,5 +1,5 @@
 import { BrainState, Experiment, Interest, IntersectionCluster, LifeWheelSnapshot, ParkedItem, Problem, WeeklyReview } from "@/lib/types";
-import { startOfWeek, addDays, monthKey } from "@/lib/db";
+import { startOfWeek, addDays, monthKey, toLocalDay } from "@/lib/db";
 
 export interface ClarityPart {
   key: string;
@@ -389,24 +389,24 @@ export function streakLength(checkins: string[]): number {
 }
 
 export function goalStreak(
-  checkins: { weekStart: string; status: string }[]
+  checkins: { date: string; status: string }[]
 ): number {
   if (!checkins.length) return 0;
-  const byWeek = new Map(checkins.map((c) => [c.weekStart, c.status]));
-  const weeks = [...byWeek.keys()].sort().reverse();
-  const current = startOfWeek(new Date());
+  const byDate = new Map(checkins.map((c) => [c.date, c.status]));
+  const cursor = new Date();
+  cursor.setHours(0, 0, 0, 0);
   let streak = 0;
-  let cursor = current;
-  if (!weeks.includes(cursor)) {
-    const last = new Date(cursor + "T00:00:00");
-    last.setDate(last.getDate() - 7);
-    cursor = startOfWeek(last);
+
+  const todayStr = toLocalDay(cursor);
+  if (!byDate.has(todayStr) || byDate.get(todayStr) === "missed") {
+    cursor.setDate(cursor.getDate() - 1);
   }
-  while (byWeek.has(cursor) && byWeek.get(cursor) !== "missed") {
+
+  let curStr = toLocalDay(cursor);
+  while (byDate.has(curStr) && byDate.get(curStr) !== "missed") {
     streak += 1;
-    const prev = new Date(cursor + "T00:00:00");
-    prev.setDate(prev.getDate() - 7);
-    cursor = startOfWeek(prev);
+    cursor.setDate(cursor.getDate() - 1);
+    curStr = toLocalDay(cursor);
   }
   return streak;
 }

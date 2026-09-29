@@ -191,7 +191,7 @@ export interface GoalMilestone {
 }
 
 export interface GoalCheckin {
-  weekStart: string;
+  date: string;
   status: CheckinStatus;
   reflection: string;
 }

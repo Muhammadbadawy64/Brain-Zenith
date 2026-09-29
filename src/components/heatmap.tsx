@@ -109,13 +109,15 @@ export function WeekStrip({
 export function HeatGrid({
   checkins,
   weeks = 18,
+  onSquareClick,
 }: {
-  checkins: { weekStart: string; status: CheckinStatus }[];
+  checkins: { date: string; status: CheckinStatus }[];
   weeks?: number;
+  onSquareClick?: (date: string, currentStatus: CheckinStatus | null) => void;
 }) {
   const grid = useMemo(() => {
-    const byWeek = new Map(checkins.map((c) => [c.weekStart, c.status]));
-    const result: { week: string; days: (CheckinStatus | null)[] }[] = [];
+    const byDate = new Map(checkins.map((c) => [c.date, c.status]));
+    const result: { week: string; days: { date: string; status: CheckinStatus | null }[] }[] = [];
     const end = new Date();
     end.setHours(0, 0, 0, 0);
     for (let i = weeks - 1; i >= 0; i--) {
@@ -124,7 +126,7 @@ export function HeatGrid({
         week: ws,
         days: Array.from({ length: 7 }, (_, d) => {
           const day = addDays(ws, d);
-          return day > today() ? null : (byWeek.get(ws) ?? null);
+          return { date: day, status: day > today() ? null : (byDate.get(day) ?? null) };
         }),
       });
     }
@@ -135,19 +137,24 @@ export function HeatGrid({
     <div className="flex gap-1.5 sm:gap-2 overflow-x-auto thin-scrollbar pb-2 w-full" dir="ltr">
       {grid.map((week) => (
         <div key={week.week} className="flex flex-col gap-1.5 sm:gap-2 flex-1 min-w-[0.75rem]">
-          {week.days.map((status, i) => (
-            <span
-              key={i}
-              title={WEEKDAYS[i]}
-              className={cn(
-                "w-full h-2.5 sm:h-3.5 md:h-4 rounded-[3px] sm:rounded-sm transition",
-                !status && "bg-white/[0.04]",
-                status === "done" && "bg-violet-500",
-                status === "partial" && "bg-violet-500/50",
-                status === "missed" && "bg-amber-500/60"
-              )}
-            />
-          ))}
+          {week.days.map(({ date, status }, i) => {
+            const isClickable = onSquareClick && date <= today();
+            return (
+              <span
+                key={i}
+                title={`${date} - ${WEEKDAYS[i]}`}
+                onClick={isClickable ? () => onSquareClick(date, status) : undefined}
+                className={cn(
+                  "w-full h-2.5 sm:h-3.5 md:h-4 rounded-[3px] sm:rounded-sm transition",
+                  !status && "bg-white/[0.04]",
+                  status === "done" && "bg-violet-500",
+                  status === "partial" && "bg-violet-500/50",
+                  status === "missed" && "bg-amber-500/60",
+                  isClickable && "cursor-pointer hover:scale-110 hover:ring-1 hover:ring-white/20"
+                )}
+              />
+            );
+          })}
         </div>
       ))}
     </div>

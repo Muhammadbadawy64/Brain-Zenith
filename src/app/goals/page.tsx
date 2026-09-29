@@ -22,9 +22,8 @@ import {
 } from "lucide-react";
 import { useBrain } from "@/components/store";
 import { Goal, GoalType, CheckinStatus } from "@/lib/types";
-import { startOfWeek, today } from "@/lib/db";
+import { today } from "@/lib/db";
 import { goalStreak } from "@/lib/derive";
-import { CHECKIN_LABELS } from "@/components/heatmap";
 import { HeatGrid } from "@/components/heatmap";
 import {
   GlassCard,
@@ -101,22 +100,16 @@ const TEMPLATE_MILESTONES: Record<GoalType, string[]> = {
   habit: ["أعمله يوم واحد", "7 أيام متتالية", "30 يوم متتالية"],
 };
 
-const CHECKIN_COLORS: Record<CheckinStatus, string> = {
-  done: "bg-emerald-500/90",
-  partial: "bg-amber-500",
-  missed: "bg-rose-500/80",
-};
-
 const STREAK_COPY = (n: number) =>
   n === 0
     ? ""
     : n === 1
-      ? "أسبوع بداية 🔥"
+      ? "يوم بداية 🔥"
       : n === 2
-        ? "أسبوعين — ماشي صح"
+        ? "يومين — ماشي صح"
         : n === 3
-          ? "٣ أسابيع — الإيقاع اترسم"
-          : `سلسلة ${n} أسابيع — صعب توقفه`;
+          ? "٣ أيام — الإيقاع اترسم"
+          : `سلسلة ${n} أيام — صعب توقفه`;
 
 export default function GoalsPage() {
   const { state, actions } = useBrain();
@@ -139,7 +132,6 @@ export default function GoalsPage() {
     return init;
   });
 
-  const week = startOfWeek(new Date());
   const td = today();
 
   const activeGoals = useMemo(
@@ -253,7 +245,6 @@ export default function GoalsPage() {
                       <GoalCard
                         key={goal.id}
                         goal={goal}
-                        week={week}
                         td={td}
                         onDelete={() => setDeleteGoal(goal)}
                         onArchive={() => actions.updateGoal(goal.id, { archived: true })}
@@ -448,13 +439,11 @@ export default function GoalsPage() {
 
 function GoalCard({
   goal,
-  week,
   td,
   onDelete,
   onArchive,
 }: {
   goal: Goal;
-  week: string;
   td: string;
   onDelete: () => void;
   onArchive: () => void;
@@ -463,7 +452,6 @@ function GoalCard({
   const meta = TYPE_META[goal.type];
   const Icon = meta.icon;
   const doneMilestones = goal.milestones.filter((m) => m.done).length;
-  const cc = goal.checkins.find((c) => c.weekStart === week);
   const streak = goalStreak(goal.checkins);
   const overdue = goal.milestones.filter((m) => m.date && m.date < td && !m.done).length;
 
@@ -567,33 +555,22 @@ function GoalCard({
         )}
 
         <div className="rounded-xl border border-white/8 bg-white/[0.02] p-3">
-          <div className="mb-2 text-[0.65rem] font-bold text-zinc-500">تسجيل أسبوعي — {fmtDay(week)}</div>
-          <div className="flex gap-1.5">
-            {(Object.keys(CHECKIN_COLORS) as CheckinStatus[]).map((status) => (
-              <button
-                key={status}
-                onClick={() => {
-                  if (cc?.status === status) return;
-                  actions.checkinGoal(goal.id, { weekStart: week, status, reflection: cc?.reflection ?? "" });
-                  if (status === "done") celebrate("streak");
-                }}
-                className={cn(
-                  "flex-1 rounded-lg border px-2 py-1.5 text-xs font-bold transition",
-                  cc?.status === status
-                    ? cn("border-transparent text-white", CHECKIN_COLORS[status])
-                    : "border-white/10 text-zinc-400 hover:border-violet-400/40"
-                )}
-              >
-                {CHECKIN_LABELS[status]}
-              </button>
-            ))}
+          <div className="mb-2 text-[0.65rem] font-bold text-zinc-500">سجل إنجازاتك اليومية</div>
+          <div className="mt-1">
+            <HeatGrid 
+              checkins={goal.checkins} 
+              onSquareClick={(date, currentStatus) => {
+                let nextStatus: CheckinStatus | null = null;
+                if (currentStatus === null) nextStatus = "done";
+                else if (currentStatus === "done") nextStatus = "partial";
+                else if (currentStatus === "partial") nextStatus = "missed";
+                else nextStatus = null;
+                
+                actions.checkinGoal(goal.id, { date, status: nextStatus, reflection: "" });
+                if (nextStatus === "done") celebrate("streak");
+              }}
+            />
           </div>
-          {cc?.reflection && <p className="mt-2 text-xs leading-relaxed text-zinc-400">✍️ {cc.reflection}</p>}
-          {goal.checkins.length > 0 && (
-            <div className="mt-3">
-              <HeatGrid checkins={goal.checkins} />
-            </div>
-          )}
         </div>
       </GlassCard>
     </motion.div>
