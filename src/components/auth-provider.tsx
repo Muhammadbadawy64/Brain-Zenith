@@ -42,8 +42,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const signUpEmail = useCallback((i: { name: string; email: string; password: string; gender?: "male" | "female"; birthdate?: string }) => auth.signUpEmail(i), []);
-  const signInEmail = useCallback((i: { email: string; password: string }) => auth.signInEmail(i), []);
+  const signUpEmail = useCallback(async (i: { name: string; email: string; password: string; gender?: "male" | "female"; birthdate?: string }) => { const res = await auth.signUpEmail(i); if (res.user) { setUser(res.user); } return res; }, []);
+  const signInEmail = useCallback(async (i: { email: string; password: string }) => { const res = await auth.signInEmail(i); if (res.user) { setUser(res.user); } return res; }, []);
   const signInGoogle = useCallback(() => auth.signInGoogle(), []);
   const signOut = useCallback(async () => {
     await auth.signOut();
