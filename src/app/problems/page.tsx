@@ -7,7 +7,6 @@ import {
   Puzzle,
   Plus,
   ArrowLeft,
-  ArrowRight,
   CheckCircle2,
   Lightbulb,
   Wand2,
@@ -128,7 +127,6 @@ export default function ProblemsPage() {
   const [areaFilter, setAreaFilter] = useState("all");
   const [mode, setMode] = useState<{ kind: "new" } | { kind: "edit"; id: string } | null>(null);
   const [form, setForm] = useState<ProblemForm>({ title: "", area: "", story: "", approach: "" });
-  const [step, setStep] = useState(0);
   const [solveTarget, setSolveTarget] = useState<Problem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Problem | null>(null);
   const [extractTarget, setExtractTarget] = useState<Problem | null>(null);
@@ -208,7 +206,6 @@ export default function ProblemsPage() {
 
   const openNew = () => {
     setForm({ title: "", area: "", story: "", approach: "" });
-    setStep(0);
     setMode({ kind: "new" });
   };
 
@@ -219,7 +216,6 @@ export default function ProblemsPage() {
       story: p.personalStory,
       approach: state.solutions.find((s) => s.id === p.solutionId)?.approach ?? "",
     });
-    setStep(0);
     setMode({ kind: "edit", id: p.id });
   };
 
@@ -242,7 +238,6 @@ export default function ProblemsPage() {
       }
     }
     setMode(null);
-    setStep(0);
     celebrate("message");
   };
 
@@ -255,7 +250,6 @@ export default function ProblemsPage() {
     });
     if (newId) actions.mergeProblems(duplicate.id, newId);
     setMode(null);
-    setStep(0);
     celebrate("message");
   };
 
@@ -363,13 +357,6 @@ export default function ProblemsPage() {
       actions.updateProblem(from.id, { status: to });
     }
   };
-
-  const stepsNew = [
-    "إيه المشكلة؟",
-    "ليه بتوجعك؟",
-    "جربت إيه؟",
-    "مراجعة",
-  ];
 
   return (
     <div className="flex flex-col gap-6">
@@ -724,160 +711,113 @@ export default function ProblemsPage() {
         </GlassCard>
       )}
 
-      {/* Add / edit dialog — step-by-step wizard */}
+      {/* Add / edit dialog — full view, everything in one scrollable window */}
       <Dialog open={mode !== null} onOpenChange={(o) => !o && setMode(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md max-h-[calc(100dvh-3rem)] overflow-hidden">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold">
               {mode?.kind === "new" ? "سجّل مشكلة — شغّل الرسالة" : "عدّل المشكلة"}
             </DialogTitle>
             <DialogDescription>
-              {mode?.kind === "new" && (
-                <div className="mt-2 flex gap-1.5">
-                  {stepsNew.map((s, i) => (
-                    <span
-                      key={s}
-                      className={cn(
-                        "h-1 flex-1 rounded-full transition",
-                        i <= step ? "bg-brain-gradient" : "bg-white/10"
-                      )}
-                    />
-                  ))}
-                </div>
-              )}
+              كل التفاصيل في نافذة واحدة — لو المحتوى أطول من الشاشة اسحب العجلة.
             </DialogDescription>
           </DialogHeader>
 
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={step}
-              initial={{ opacity: 0, x: 12 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -12 }}
-              className="flex flex-col gap-3"
-            >
-              {step === 0 && (
-                <>
-                  <div>
-                    <Label className="text-xs text-zinc-500">
-                      الخطوة {step + 1}/{stepsNew.length} — إيه المشكلة بإيجاز؟
-                    </Label>
-                    <Input
-                      autoFocus
-                      placeholder="مثلاً: بتشتت بين كذا شغف وبلاقيش نفسي"
-                      value={form.title}
-                      onChange={(e) => setForm({ ...form, title: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <Label className="text-xs text-zinc-500">التصنيف/المجال</Label>
-                    <Input
-                      placeholder="مثلاً: الهوية المهنية"
-                      value={form.area}
-                      onChange={(e) => setForm({ ...form, area: e.target.value })}
-                    />
-                  </div>
-                  {duplicate && (
-                    <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2.5">
-                      <div className="flex items-center gap-2 text-xs">
-                        <GitMerge className="size-4 shrink-0 text-amber-300" />
-                        <span>
-                          ددت موجودة:{" "}
-                          <span className="font-bold text-amber-200">{duplicate.title}</span>
-                        </span>
-                      </div>
-                      <Button
-                        size="xs"
-                        onClick={mergeDuplicateInto}
-                        className="gap-1 bg-brain-gradient font-bold text-white hover:opacity-90"
-                      >
-                        <GitMerge className="size-3" />
-                        دمج معاها
-                      </Button>
-                    </div>
-                  )}
-                </>
-              )}
-              {step === 1 && (
-                <div>
-                  <Label className="text-xs text-zinc-500">
-                    الخطوة {step + 1}/{stepsNew.length} — ليه بتوجعك؟ (القصة الشخصية)
-                  </Label>
-                  <Textarea
-                    autoFocus
-                    rows={4}
-                    placeholder="إيه اللي بيخليها مهمة عندك؟ متقلقش من الصراحة — دي خامة رسالتك."
-                    value={form.story}
-                    onChange={(e) => setForm({ ...form, story: e.target.value })}
-                  />
+          <div className="flex min-h-0 max-h-[45vh] flex-col gap-3 overflow-y-auto thin-scrollbar pe-1.5">
+            <div>
+              <Label className="text-xs text-zinc-500">إيه المشكلة بإيجاز؟</Label>
+              <Input
+                autoFocus
+                placeholder="مثلاً: بتشتت بين كذا شغف وبلاقيش نفسي"
+                value={form.title}
+                onChange={(e) => setForm({ ...form, title: e.target.value })}
+              />
+            </div>
+
+            <div>
+              <Label className="text-xs text-zinc-500">التصنيف/المجال</Label>
+              <Input
+                placeholder="مثلاً: الهوية المهنية"
+                value={form.area}
+                onChange={(e) => setForm({ ...form, area: e.target.value })}
+              />
+            </div>
+
+            {duplicate && (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2.5">
+                <div className="flex items-center gap-2 text-xs">
+                  <GitMerge className="size-4 shrink-0 text-amber-300" />
+                  <span>
+                    ددت موجودة: <span className="font-bold text-amber-200">{duplicate.title}</span>
+                  </span>
                 </div>
-              )}
-              {step === 2 && (
-                <div>
-                  <Label className="text-xs text-zinc-500">
-                    الخطوة {step + 1}/{stepsNew.length} — إيه اللي جربته قبل كده؟ (دي «محاولة أولى»)
-                  </Label>
-                  <Textarea
-                    autoFocus
-                    rows={3}
-                    placeholder="أفكارك أو محاولاتك اللي فشلت أو نجحت"
-                    value={form.approach}
-                    onChange={(e) => setForm({ ...form, approach: e.target.value })}
-                  />
-                </div>
-              )}
-              {step === 3 && (
-                <div className="flex flex-col gap-2 text-sm">
-                  <Label className="text-xs text-zinc-500">المراجعة النهائية</Label>
-                  <div className="rounded-xl border border-white/8 bg-white/[0.02] p-3">
-                    <div className="text-base font-black">{form.title || "بدون عنوان"}</div>
-                    <Badge variant="outline" className="mt-1 text-[0.65rem]">
-                      {form.area || "عام"}
-                    </Badge>
-                    {form.story && <p className="mt-2 text-xs leading-relaxed text-zinc-400">{form.story}</p>}
-                    {form.approach && (
-                      <p className="mt-2 text-xs leading-relaxed text-zinc-500">
-                        <span className="font-bold text-amber-300">محاولة أولى: </span>
-                        {form.approach}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              )}
-            </motion.div>
-          </AnimatePresence>
+                <Button
+                  size="xs"
+                  onClick={mergeDuplicateInto}
+                  className="gap-1 bg-brain-gradient font-bold text-white hover:opacity-90"
+                >
+                  <GitMerge className="size-3" />
+                  دمج معاها
+                </Button>
+              </div>
+            )}
+
+            <div>
+              <Label className="text-xs text-zinc-500">ليه بتوجعك؟ (القصة الشخصية)</Label>
+              <Textarea
+                rows={4}
+                placeholder="إيه اللي بيخليها مهمة عندك؟ متقلقش من الصراحة — دي خامة رسالتك."
+                value={form.story}
+                onChange={(e) => setForm({ ...form, story: e.target.value })}
+              />
+            </div>
+
+            <div>
+              <Label className="text-xs text-zinc-500">
+                إيه اللي جربته قبل كده؟ (دي «محاولة أولى»)
+              </Label>
+              <Textarea
+                rows={3}
+                placeholder="أفكارك أو محاولاتك اللي فشلت أو نجحت"
+                value={form.approach}
+                onChange={(e) => setForm({ ...form, approach: e.target.value })}
+              />
+            </div>
+
+            <div className="flex flex-col gap-2 text-sm">
+              <Label className="text-xs text-zinc-500">المراجعة النهائية</Label>
+              <div className="rounded-xl border border-white/8 bg-white/[0.02] p-3">
+                <div className="text-base font-black">{form.title || "بدون عنوان"}</div>
+                <Badge variant="outline" className="mt-1 text-[0.65rem]">
+                  {form.area || "عام"}
+                </Badge>
+                {form.story && (
+                  <p className="mt-2 text-xs leading-relaxed text-zinc-400">{form.story}</p>
+                )}
+                {form.approach && (
+                  <p className="mt-2 text-xs leading-relaxed text-zinc-500">
+                    <span className="font-bold text-amber-300">محاولة أولى: </span>
+                    {form.approach}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
 
           <DialogFooter className="flex-row-reverse sm:justify-between">
-            <div className="flex gap-2">
-              {step > 0 && (
-                <Button variant="outline" size="sm" onClick={() => setStep((s) => s - 1)}>
-                  <ArrowRight className="size-3.5 rtl:-scale-x-100" />
-                  رجوع
-                </Button>
-              )}
-              {step < stepsNew.length - 1 ? (
-                <Button
-                  size="sm"
-                  className="gap-1 bg-brain-gradient font-bold text-white hover:opacity-90"
-                  disabled={step === 0 && !form.title.trim()}
-                  onClick={() => setStep((s) => s + 1)}
-                >
-                  التالي
-                  <ArrowLeft className="size-3.5 rtl:-scale-x-100" />
-                </Button>
-              ) : (
-                <GradientButton size="sm" onClick={saveForm} disabled={!form.title.trim()}>
-                  {mode?.kind === "edit" ? "حفظ" : "إضافة المشكلة"}
-                </GradientButton>
-              )}
-            </div>
+            <Button variant="outline" size="sm" onClick={() => setMode(null)}>
+              إلغاء
+            </Button>
+            <GradientButton size="sm" onClick={saveForm} disabled={!form.title.trim()}>
+              {mode?.kind === "edit" ? "حفظ" : "إضافة المشكلة"}
+            </GradientButton>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* Solve dialog */}
       <Dialog open={solveTarget !== null} onOpenChange={(o) => !o && setSolveTarget(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md max-h-[calc(100dvh-3rem)] overflow-hidden">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold">احتفل 🎉 — إيه اللي اتعلمته؟</DialogTitle>
             <DialogDescription>
@@ -885,7 +825,7 @@ export default function ProblemsPage() {
             </DialogDescription>
           </DialogHeader>
           {solveTarget && (
-            <div className="flex flex-col gap-3">
+            <div className="flex min-h-0 max-h-[45vh] flex-col gap-3 overflow-y-auto thin-scrollbar pe-1.5">
               <div className="rounded-xl border border-emerald-400/20 bg-emerald-500/10 p-3 text-sm font-bold text-emerald-200">
                 {solveTarget.title}
               </div>
