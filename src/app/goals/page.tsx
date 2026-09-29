@@ -28,7 +28,7 @@ import { useBrain } from "@/components/store";
 import { Goal, GoalType, CheckinStatus } from "@/lib/types";
 import { today } from "@/lib/db";
 import { goalStreak } from "@/lib/derive";
-import { HeatGrid } from "@/components/heatmap";
+import { HeatGrid, CHECKIN_LABELS } from "@/components/heatmap";
 import {
   GlassCard,
   PageHeader,
@@ -565,10 +565,10 @@ function GoalCard({
           <div className="mb-2 flex items-center justify-between text-[0.65rem] font-bold text-zinc-500">
             <span>سجل إنجازاتك اليومية</span>
             <div className="flex items-center gap-1">
-              <Button size="icon-sm" variant="ghost" onClick={() => setShowHistory(!showHistory)} aria-label={showHistory ? 'إخفاء السجل' : 'عرض السجل'}>
+              <Button size="icon-sm" variant="ghost" onClick={() => setShowHistory(!showHistory)} aria-label={showHistory ? 'إخفاء السجل' : 'عرض السجل'} title={showHistory ? 'إخفاء السجل' : 'عرض السجل'}>
                 {showHistory ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
               </Button>
-              <Button size="icon-sm" variant="ghost" onClick={() => setShowCalendar(true)} aria-label="التقويم الشهري">
+              <Button size="icon-sm" variant="ghost" onClick={() => setShowCalendar(true)} aria-label="التقويم الشهري" title="التقويم الشهري">
                 <CalendarDays className="size-3.5" />
               </Button>
             </div>
@@ -654,16 +654,17 @@ function MonthlyGoalCalendar({
   td: string;
 }) {
   const { actions } = useBrain();
-  const [currentMonth, setCurrentMonth] = useState(() => new Date(td));
+const [currentMonth, setCurrentMonth] = useState(() => new Date(td));
 
   const daysInMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 0).getDate();
   const firstDayOfMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1).getDay(); // 0 is Sunday
-  
+  const leadingEmpty = (firstDayOfMonth + 1) % 7; // Egyptian week: Saturday = 0
+
   const prevMonth = () => setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1, 1));
   const nextMonth = () => setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1));
 
   const monthLabel = currentMonth.toLocaleDateString("ar-EG", { month: "long", year: "numeric" });
-  const weekDays = ["?", "?", "?", "?", "?", "?", "?"];
+  const weekDays = ["سبت", "أحد", "إثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة"];
 
   return (
     <div className="flex flex-col gap-4">
@@ -680,22 +681,24 @@ function MonthlyGoalCalendar({
         {weekDays.map((d, i) => <div key={i}>{d}</div>)}
       </div>
       <div className="grid grid-cols-7 gap-1">
-        {Array.from({ length: firstDayOfMonth }).map((_, i) => (
+        {Array.from({ length: leadingEmpty }).map((_, i) => (
           <div key={`empty-${i}`} className="h-8" />
         ))}
         {Array.from({ length: daysInMonth }).map((_, i) => {
           const day = i + 1;
           const dateStr = `${currentMonth.getFullYear()}-${String(currentMonth.getMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-          const checkin = goal.checkins[dateStr];
+          const checkin = goal.checkins.find(c => c.date === dateStr);
+          const isFuture = dateStr > td;
           
-          let bgColor = "bg-white/[0.02] border-white/5";
-          if (checkin?.status === "done") bgColor = "bg-emerald-500 border-emerald-400";
-          else if (checkin?.status === "partial") bgColor = "bg-amber-500 border-amber-400";
-          else if (checkin?.status === "missed") bgColor = "bg-rose-500 border-rose-400";
+          let bgColor = "bg-white/[0.04] border-white/5 text-zinc-500 hover:bg-white/[0.06]";
+          if (checkin?.status === "done") bgColor = "bg-violet-500 border-violet-400/60 text-white hover:bg-violet-400";
+          else if (checkin?.status === "partial") bgColor = "bg-violet-500/50 border-violet-400/40 text-white hover:bg-violet-500/60";
+          else if (checkin?.status === "missed") bgColor = "bg-amber-500/60 border-amber-400/50 text-white hover:bg-amber-500/70";
 
           return (
             <button
               key={day}
+              disabled={isFuture}
               onClick={() => {
                 let nextStatus: CheckinStatus | null = null;
                 if (!checkin?.status) nextStatus = "done";
@@ -707,16 +710,31 @@ function MonthlyGoalCalendar({
                 if (nextStatus === "done") celebrate("streak");
               }}
               className={cn(
-                "flex h-8 items-center justify-center rounded-md border transition-all text-xs font-feature-latin font-bold",
+                "flex h-8 items-center justify-center rounded-md border text-xs font-feature-latin font-bold transition-all",
                 bgColor,
-                !checkin?.status && "hover:bg-white/[0.06]",
-                checkin?.status ? "text-white" : "text-zinc-500"
+                isFuture && "cursor-not-allowed opacity-40 hover:bg-white/[0.04]",
+                dateStr === td && !checkin && "ring-1 ring-white/30",
+                !isFuture && !checkin && "cursor-pointer"
               )}
+              title={isFuture ? "الأيام الجاية لسه" : `${dateStr}${checkin ? ` — ${CHECKIN_LABELS[checkin.status]}` : ""}`}
             >
               {day}
             </button>
           );
         })}
+      </div>
+      <div className="flex flex-wrap items-center justify-center gap-3 text-[0.65rem] text-zinc-400">
+        {(Object.keys(CHECKIN_LABELS) as CheckinStatus[]).map((s) => (
+          <span key={s} className="flex items-center gap-1">
+            <span className={cn(
+              "size-2.5 rounded-sm",
+              s === "done" && "bg-violet-500",
+              s === "partial" && "bg-violet-500/50",
+              s === "missed" && "bg-amber-500/60"
+            )} />
+            {CHECKIN_LABELS[s]}
+          </span>
+        ))}
       </div>
     </div>
   );
