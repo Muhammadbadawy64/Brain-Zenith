@@ -19,6 +19,10 @@ import {
   ChevronDown,
   ChevronUp,
   Sparkles,
+  Eye,
+  EyeOff,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { useBrain } from "@/components/store";
 import { Goal, GoalType, CheckinStatus } from "@/lib/types";
@@ -455,6 +459,9 @@ function GoalCard({
   const streak = goalStreak(goal.checkins);
   const overdue = goal.milestones.filter((m) => m.date && m.date < td && !m.done).length;
 
+  const [showHistory, setShowHistory] = useState(true);
+  const [showCalendar, setShowCalendar] = useState(false);
+
   return (
     <motion.div layout initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
       <GlassCard hover className="flex h-full flex-col gap-4 p-5">
@@ -555,24 +562,48 @@ function GoalCard({
         )}
 
         <div className="rounded-xl border border-white/8 bg-white/[0.02] p-3">
-          <div className="mb-2 text-[0.65rem] font-bold text-zinc-500">سجل إنجازاتك اليومية</div>
-          <div className="mt-1">
-            <HeatGrid 
-              checkins={goal.checkins} 
-              onSquareClick={(date, currentStatus) => {
-                let nextStatus: CheckinStatus | null = null;
-                if (currentStatus === null) nextStatus = "done";
-                else if (currentStatus === "done") nextStatus = "partial";
-                else if (currentStatus === "partial") nextStatus = "missed";
-                else nextStatus = null;
-                
-                actions.checkinGoal(goal.id, { date, status: nextStatus, reflection: "" });
-                if (nextStatus === "done") celebrate("streak");
-              }}
-            />
+          <div className="mb-2 flex items-center justify-between text-[0.65rem] font-bold text-zinc-500">
+            <span>سجل إنجازاتك اليومية</span>
+            <div className="flex items-center gap-1">
+              <Button size="icon-sm" variant="ghost" onClick={() => setShowHistory(!showHistory)} aria-label={showHistory ? 'إخفاء السجل' : 'عرض السجل'}>
+                {showHistory ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+              </Button>
+              <Button size="icon-sm" variant="ghost" onClick={() => setShowCalendar(true)} aria-label="التقويم الشهري">
+                <CalendarDays className="size-3.5" />
+              </Button>
+            </div>
           </div>
+          {showHistory && (
+            <div className="mt-1">
+              <HeatGrid 
+                checkins={goal.checkins} 
+                onSquareClick={(date, currentStatus) => {
+                  let nextStatus: CheckinStatus | null = null;
+                  if (currentStatus === null) nextStatus = "done";
+                  else if (currentStatus === "done") nextStatus = "partial";
+                  else if (currentStatus === "partial") nextStatus = "missed";
+                  else nextStatus = null;
+                  
+                  actions.checkinGoal(goal.id, { date, status: nextStatus, reflection: "" });
+                  if (nextStatus === "done") celebrate("streak");
+                }}
+              />
+            </div>
+          )}
         </div>
       </GlassCard>
+
+      <Dialog open={showCalendar} onOpenChange={setShowCalendar}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CalendarDays className="size-5 text-violet-400" />
+              التقويم الشهري: {goal.title}
+            </DialogTitle>
+          </DialogHeader>
+          <MonthlyGoalCalendar goal={goal} td={td} />
+        </DialogContent>
+      </Dialog>
     </motion.div>
   );
 }
@@ -614,3 +645,80 @@ function MilestoneAdd({ goalId }: { goalId: string }) {
     </div>
   );
 }
+
+function MonthlyGoalCalendar({
+  goal,
+  td,
+}: {
+  goal: Goal;
+  td: string;
+}) {
+  const { actions } = useBrain();
+  const [currentMonth, setCurrentMonth] = useState(() => new Date(td));
+
+  const daysInMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 0).getDate();
+  const firstDayOfMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1).getDay(); // 0 is Sunday
+  
+  const prevMonth = () => setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1, 1));
+  const nextMonth = () => setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1));
+
+  const monthLabel = currentMonth.toLocaleDateString("ar-EG", { month: "long", year: "numeric" });
+  const weekDays = ["?", "?", "?", "?", "?", "?", "?"];
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <Button variant="ghost" size="icon-sm" onClick={nextMonth}>
+          <ChevronRight className="size-4" />
+        </Button>
+        <span className="font-bold text-zinc-200">{monthLabel}</span>
+        <Button variant="ghost" size="icon-sm" onClick={prevMonth}>
+          <ChevronLeft className="size-4" />
+        </Button>
+      </div>
+      <div className="grid grid-cols-7 gap-1 text-center text-xs font-bold text-zinc-500 mb-1">
+        {weekDays.map((d, i) => <div key={i}>{d}</div>)}
+      </div>
+      <div className="grid grid-cols-7 gap-1">
+        {Array.from({ length: firstDayOfMonth }).map((_, i) => (
+          <div key={`empty-${i}`} className="h-8" />
+        ))}
+        {Array.from({ length: daysInMonth }).map((_, i) => {
+          const day = i + 1;
+          const dateStr = `${currentMonth.getFullYear()}-${String(currentMonth.getMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+          const checkin = goal.checkins[dateStr];
+          
+          let bgColor = "bg-white/[0.02] border-white/5";
+          if (checkin?.status === "done") bgColor = "bg-emerald-500 border-emerald-400";
+          else if (checkin?.status === "partial") bgColor = "bg-amber-500 border-amber-400";
+          else if (checkin?.status === "missed") bgColor = "bg-rose-500 border-rose-400";
+
+          return (
+            <button
+              key={day}
+              onClick={() => {
+                let nextStatus: CheckinStatus | null = null;
+                if (!checkin?.status) nextStatus = "done";
+                else if (checkin.status === "done") nextStatus = "partial";
+                else if (checkin.status === "partial") nextStatus = "missed";
+                else nextStatus = null;
+                
+                actions.checkinGoal(goal.id, { date: dateStr, status: nextStatus, reflection: "" });
+                if (nextStatus === "done") celebrate("streak");
+              }}
+              className={cn(
+                "flex h-8 items-center justify-center rounded-md border transition-all text-xs font-feature-latin font-bold",
+                bgColor,
+                !checkin?.status && "hover:bg-white/[0.06]",
+                checkin?.status ? "text-white" : "text-zinc-500"
+              )}
+            >
+              {day}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
