@@ -54,7 +54,7 @@ import { createClient } from "@/lib/supabase/client";
 
 export default function ProfilePage() {
   const { state, actions } = useBrain();
-  const { user: authUser, signOut } = useAuth();
+  const { user: authUser, signOut, updateProfile } = useAuth();
   const router = useRouter();
   const [tab, setTab] = useState<"profile" | "account" | "features" | "data">("profile");
 
@@ -104,6 +104,7 @@ export default function ProfilePage() {
     if (authUser) {
       const sb = createClient();
       if (sb) await sb.from("user_states").delete().eq("user_id", authUser.id);
+      await updateProfile({ onboardingCompleted: false });
     }
     window.location.href = "/";
   };
