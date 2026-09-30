@@ -31,6 +31,7 @@ export default function Onboarding() {
   const [gender, setGender] = useState<"male" | "female" | undefined>(user?.gender);
   const [birthdate, setBirthdate] = useState(user?.birthdate ?? "");
   const [selected, setSelected] = useState<string[]>([]);
+  const [customInterest, setCustomInterest] = useState("");
   const [problemTitle, setProblemTitle] = useState("");
   const [problemArea, setProblemArea] = useState("عام");
   const [problemStory, setProblemStory] = useState("");
@@ -50,13 +51,7 @@ export default function Onboarding() {
         enthusiasm: 7,
       })!;
     });
-    const shared = ["تنظيم الوقت", "التفكير الإبداعي", "توصيل الأفكار للناس"];
-    for (const s of shared) {
-      const skillId = actions.addSkill({ name: s, type: "evergreen", level: 2, proof: [] })!;
-      for (const interestId of ids) {
-        actions.toggleInterestSkill(interestId, skillId);
-      }
-    }
+    
     actions.completeOnboarding({
       name: name.trim() || "أنا",
       interestIds: ids,
@@ -208,7 +203,9 @@ export default function Onboarding() {
                       اللي بتحس إنهم مسمّييينك. (ده جهازك اللي هيشغّل محرك الشغف)
                     </p>
                   </div>
+                  
                   <div className="flex flex-wrap gap-2">
+                    {/* Render standard catalog */}
                     {INTEREST_CATALOG.map((item) => {
                       const on = selected.includes(item.name);
                       return (
@@ -236,7 +233,53 @@ export default function Onboarding() {
                         </button>
                       );
                     })}
+                    {/* Render custom user-added items */}
+                    {selected.filter(s => !INTEREST_CATALOG.some(c => c.name === s)).map(customName => (
+                        <button
+                          key={customName}
+                          type="button"
+                          onClick={() =>
+                            setSelected((prev) => prev.filter((x) => x !== customName))
+                          }
+                          className="flex items-center gap-2 rounded-full border border-transparent px-4 py-2 text-sm font-bold transition bg-brain-gradient text-white shadow-[0_6px_20px_-8px_rgba(217,70,239,0.8)]"
+                        >
+                          <span className="size-2.5 rounded-full" style={{ background: "#8b5cf6" }} />
+                          {customName}
+                        </button>
+                    ))}
                   </div>
+                  
+                  <div className="mt-4 flex items-center gap-2">
+                    <Input
+                      placeholder="مش لاقي شغفك؟ اكتبه هنا واضغط إنتر..."
+                      value={customInterest}
+                      onChange={(e) => setCustomInterest(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && customInterest.trim()) {
+                          const val = customInterest.trim();
+                          if (!selected.includes(val) && selected.length < 4) {
+                            setSelected((prev) => [...prev, val]);
+                          }
+                          setCustomInterest("");
+                        }
+                      }}
+                      className="bg-white/[0.03] border-white/10"
+                    />
+                    <Button 
+                      variant="outline" 
+                      className="shrink-0"
+                      onClick={() => {
+                        if (customInterest.trim()) {
+                          const val = customInterest.trim();
+                          if (!selected.includes(val) && selected.length < 4) {
+                            setSelected((prev) => [...prev, val]);
+                          }
+                          setCustomInterest("");
+                        }
+                      }}
+                    >إضافة</Button>
+                  </div>
+
                   {selected.length === 4 && (
                     <div className="text-xs text-amber-300">خلصت الأربعة — تقدر تكمل 👌</div>
                   )}
