@@ -46,7 +46,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { ConfirmDialog } from "@/components/confirm";
-import { DB_KEY } from "@/lib/db";
+import { getDbKey } from "@/lib/db";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -70,7 +70,7 @@ export default function ProfilePage() {
   const [dataKB] = useState(() => {
     try {
       if (typeof window === "undefined") return 0;
-      const raw = window.localStorage.getItem(DB_KEY) || "";
+      const raw = window.localStorage.getItem(getDbKey(authUser?.id)) || "";
       return raw ? Math.max(1, Math.round(new Blob([raw]).size / 1024)) : 0;
     } catch {
       return 0;
@@ -87,7 +87,7 @@ export default function ProfilePage() {
   };
 
   const exportData = () => {
-    const raw = window.localStorage.getItem(DB_KEY);
+    const raw = window.localStorage.getItem(getDbKey(authUser?.id));
     if (!raw) return;
     const blob = new Blob([raw], { type: "application/json;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -99,8 +99,8 @@ export default function ProfilePage() {
   };
 
   const clearAllData = () => {
-    window.localStorage.removeItem(DB_KEY);
-    router.push("/");
+    window.localStorage.removeItem(getDbKey(authUser?.id));
+    window.location.href = "/";
   };
 
   const stats: {
