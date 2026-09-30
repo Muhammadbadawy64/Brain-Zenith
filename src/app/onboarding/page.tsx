@@ -23,7 +23,7 @@ const STEPS = [
 
 export default function Onboarding() {
   const router = useRouter();
-  const { actions } = useBrain();
+  const { state, actions } = useBrain();
   const { user, updateProfile } = useAuth();
 
   const [step, setStep] = useState(0);
@@ -37,8 +37,8 @@ export default function Onboarding() {
   const [why, setWhy] = useState("");
 
   useEffect(() => {
-    if (user?.onboardingCompleted) router.replace("/app");
-  }, [user?.onboardingCompleted, router]);
+    if (user?.onboardingCompleted && state.onboarded) router.replace("/app");
+  }, [user?.onboardingCompleted, state.onboarded, router]);
 
   const go = async () => {
     const ids = selected.map((name) => {
