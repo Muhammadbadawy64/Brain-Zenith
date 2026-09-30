@@ -922,7 +922,7 @@ export function completeOnboarding(
   s: BrainState,
   input: {
     name: string;
-    interestIds: string[];
+    interestNames: string[];
     problemTitle: string;
     problemArea: string;
     problemStory: string;
@@ -951,20 +951,32 @@ export function completeOnboarding(
       createdAt: nowIso(),
     };
     state.problems.push(problem);
-    for (const interestId of input.interestIds) {
+
+    const newInterestIds = [];
+    for (const name of input.interestNames) {
+      let interest = state.interests.find(i => i.name.trim() === name.trim());
+      if (!interest) {
+        interest = {
+          id: uid("int"),
+          name: name.trim(),
+          category: "عام",
+          color: "#8b5cf6",
+          enthusiasm: 7,
+          timeInvestedHrs: 0,
+          relatedSkillIds: [],
+          relatedProblemIds: [],
+          projects: [],
+          createdAt: nowIso()
+        };
+        state.interests.push(interest);
+      }
+      newInterestIds.push(interest.id);
+    }
+
+    for (const interestId of newInterestIds) {
       const interest = state.interests.find((i) => i.id === interestId);
       if (interest) interest.relatedProblemIds.push(problem.id);
     }
-    state.skills.push({
-      id: uid("skl"),
-      name: "تحمّل الغموض",
-      type: "evergreen",
-      level: 2,
-      linkedProblemIds: [problem.id],
-      proof: [`بدأت أعمل على: ${problem.title}`],
-      history: [{ date: nowIso(), level: 2 }],
-      createdAt: nowIso(),
-    });
   }
   return state;
 }

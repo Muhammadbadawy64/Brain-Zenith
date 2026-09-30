@@ -54,7 +54,7 @@ export default function Onboarding() {
     
     actions.completeOnboarding({
       name: name.trim() || "أنا",
-      interestIds: ids,
+      interestNames: selected,
       problemTitle: problemTitle.trim() || "التشتت والبدء في كذا حاجة من غير ما أكمل",
       problemArea: problemArea.trim() || "عام",
       problemStory,
