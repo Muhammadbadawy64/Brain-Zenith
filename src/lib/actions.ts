@@ -83,7 +83,7 @@ export function addInterest(
     color: input.color,
     createdAt: nowIso(),
   };
-  state.interests.push(interest);
+  state.interests.push(interest as any);
   return { state, id: interest.id };
 }
 
@@ -965,7 +965,7 @@ export function completeOnboarding(
           timeInvestedHrs: 0,
           relatedSkillIds: [],
           relatedProblemIds: [],
-          projects: [],
+          
           createdAt: nowIso()
         };
         state.interests.push(interest);
