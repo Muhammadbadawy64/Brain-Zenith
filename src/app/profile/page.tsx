@@ -50,6 +50,7 @@ import { getDbKey } from "@/lib/db";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { createClient } from "@/lib/supabase/client";
 
 export default function ProfilePage() {
   const { state, actions } = useBrain();
@@ -98,8 +99,12 @@ export default function ProfilePage() {
     URL.revokeObjectURL(url);
   };
 
-  const clearAllData = () => {
+  const clearAllData = async () => {
     window.localStorage.removeItem(getDbKey(authUser?.id));
+    if (authUser) {
+      const sb = createClient();
+      if (sb) await sb.from("user_states").delete().eq("user_id", authUser.id);
+    }
     window.location.href = "/";
   };
 
