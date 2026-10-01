@@ -70,18 +70,38 @@ export function WeeklyFocusWidget() {
     setShowAdd(false);
   };
 
-  const suggestions = useMemo(() => {
+    const suggestions = useMemo(() => {
     const s = [];
-    const activeProbs = state.problems.filter(p => p.status !== "solved");
-    for (const p of activeProbs.slice(0, 2)) {
-       s.push({ title: `حل: ${p.title}`, source: "problem" as FocusSource });
-    }
-    const goals = state.goals.slice(0, 2);
-    for (const g of goals) {
-       s.push({ title: `تقدم في: ${g.title}`, source: "goal" as FocusSource });
+    if (customSource === "problem") {
+      const activeProbs = state.problems.filter(p => p.status !== "solved");
+      for (const p of activeProbs.slice(0, 4)) {
+         s.push({ title: `حل: ${p.title}`, source: "problem" });
+      }
+    } else if (customSource === "goal") {
+      const activeGoals = state.goals.filter(g => g.status !== "done");
+      for (const g of activeGoals.slice(0, 4)) {
+         s.push({ title: `تقدم في: ${g.title}`, source: "goal" });
+      }
+    } else if (customSource === "growth") {
+      for (const sk of state.skills.slice(0, 4)) {
+         s.push({ title: `تطوير: ${sk.name}`, source: "growth" });
+      }
+    } else if (customSource === "studio") {
+      const activeContent = state.contentItems.filter(c => c.status !== "published");
+      for (const c of activeContent.slice(0, 4)) {
+         s.push({ title: `نشر: ${c.title}`, source: "studio" });
+      }
+    } else if (customSource === "wheel") {
+      if (state.lifeWheel && state.lifeWheel.length > 0) {
+        const latest = state.lifeWheel[state.lifeWheel.length - 1];
+        const sorted = [...latest.scores].sort((a, b) => a.score - b.score);
+        for (const wh of sorted.slice(0, 3)) {
+           s.push({ title: `تحسين: ${wh.area}`, source: "wheel" });
+        }
+      }
     }
     return s;
-  }, [state.problems, state.goals]);
+  }, [state, customSource]);
 
   return (
     <GlassCard className="flex flex-col gap-3 relative overflow-hidden border-emerald-400/20">
