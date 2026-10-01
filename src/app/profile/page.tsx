@@ -651,9 +651,7 @@ export default function ProfilePage() {
         confirmLabel="خروج"
         tone="destructive"
         onConfirm={async () => {
-          await signOut();
-          toast("نشوفك تاني قريب 💜");
-          router.replace("/");
+          await signOut(); toast("نشوفك تاني قريب 💜"); window.location.href = "/";
         }}
       />
     </div>
