@@ -70,15 +70,15 @@ export function WeeklyFocusWidget() {
     setShowAdd(false);
   };
 
-    const suggestions = useMemo(() => {
-    const s = [];
+      const suggestions = useMemo(() => {
+    const s: { title: string; source: FocusSource }[] = [];
     if (customSource === "problem") {
       const activeProbs = state.problems.filter(p => p.status !== "solved");
       for (const p of activeProbs.slice(0, 4)) {
          s.push({ title: `حل: ${p.title}`, source: "problem" });
       }
     } else if (customSource === "goal") {
-      const activeGoals = state.goals.filter(g => g.status !== "done");
+      const activeGoals = state.goals.filter(g => !g.archived);
       for (const g of activeGoals.slice(0, 4)) {
          s.push({ title: `تقدم في: ${g.title}`, source: "goal" });
       }
@@ -94,9 +94,12 @@ export function WeeklyFocusWidget() {
     } else if (customSource === "wheel") {
       if (state.lifeWheel && state.lifeWheel.length > 0) {
         const latest = state.lifeWheel[state.lifeWheel.length - 1];
-        const sorted = [...latest.scores].sort((a, b) => a.score - b.score);
-        for (const wh of sorted.slice(0, 3)) {
-           s.push({ title: `تحسين: ${wh.area}`, source: "wheel" });
+        if (latest.values) {
+          const sorted = Object.entries(latest.values).sort((a, b) => a[1] - b[1]);
+          for (const [roleId] of sorted.slice(0, 3)) {
+             const role = state.roles?.find(r => r.id === roleId);
+             if (role) s.push({ title: `تحسين: ${role.name}`, source: "wheel" });
+          }
         }
       }
     }
