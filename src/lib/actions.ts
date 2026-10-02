@@ -1597,9 +1597,39 @@ export function toggleFocusDay(s: BrainState, id: string, date: string): BrainSt
   const state = clone(s);
   const item = state.focus.find((f) => f.id === id);
   if (!item) return state;
-  item.days = item.days.includes(date)
-    ? item.days.filter((d) => d !== date)
-    : [...item.days, date].sort();
+  const isCurrentlyChecked = item.days.includes(date);
+  
+  if (isCurrentlyChecked) {
+    item.days = item.days.filter((d) => d !== date);
+  } else {
+    item.days = [...item.days, date].sort();
+  }
+
+  if (item.source === "goal" && item.sourceId) {
+    const goal = state.goals.find(g => g.id === item.sourceId);
+    if (goal) {
+      const existing = goal.checkins.findIndex((c) => c.date === date);
+      if (isCurrentlyChecked) {
+        if (existing >= 0) {
+          goal.checkins.splice(existing, 1);
+        }
+      } else {
+        if (existing >= 0) {
+          goal.checkins[existing].status = "done";
+          if (!goal.checkins[existing].reflection) {
+            goal.checkins[existing].reflection = "من الإيقاع الأسبوعي";
+          }
+        } else {
+          goal.checkins.push({
+            date: date,
+            status: "done",
+            reflection: "من الإيقاع الأسبوعي"
+          });
+        }
+      }
+    }
+  }
+
   return state;
 }
 
