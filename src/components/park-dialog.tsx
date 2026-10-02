@@ -124,7 +124,7 @@ export function ParkDialog({
 
           <div>
             <Label>ليه مستني؟</Label>
-            <Select dir="rtl" value={form.why} onValueChange={(v) => setForm({ ...form, why: v as WhyParked })}>
+            <Select value={form.why} onValueChange={(v) => setForm({ ...form, why: v as WhyParked })}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
