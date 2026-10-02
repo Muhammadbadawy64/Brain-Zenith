@@ -18,6 +18,7 @@ import {
   Video,
   GraduationCap,
   Plus,
+  ChevronDown,
   CalendarClock
 } from "lucide-react";
 import { useBrain } from "@/components/store";
@@ -26,8 +27,17 @@ import { weekDays, focusHealth } from "@/lib/derive";
 import { GlassCard, SectionLabel, celebrate, fmtDate } from "@/components/ui-extras";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { FocusSource } from "@/lib/types";
+
+const SUGGESTION_INLINE_LIMIT = 3;
 
 const DAY_LABELS = ["سبت", "أحد", "إثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة"];
 
@@ -62,6 +72,7 @@ export function WeeklyFocusWidget() {
   const [customSource, setCustomSource] = useState<FocusSource>("goal");
   const [showAdd, setShowAdd] = useState(false);
   const [showDismissed, setShowDismissed] = useState(false);
+  const [showMore, setShowMore] = useState(false);
 
   const handleAdd = (title: string, source: FocusSource, sourceId?: string) => {
     if (!title.trim()) return;
@@ -70,38 +81,38 @@ export function WeeklyFocusWidget() {
     setShowAdd(false);
   };
 
-      const suggestions = useMemo(() => {
+      const allSuggestions = useMemo(() => {
     const s: { title: string; source: FocusSource; sourceId?: string }[] = [];
     if (customSource === "problem") {
       const activeProbs = state.problems.filter(p => p.status !== "solved");
-      for (const p of activeProbs.slice(0, 4)) {
-         s.push({ title: `حل: ${p.title}`, source: "problem" });
+      for (const p of activeProbs) {
+         s.push({ title: `حل: ${p.title}`, source: "problem", sourceId: p.id });
       }
     } else if (customSource === "goal") {
       const activeGoals = state.goals.filter(g => !g.archived);
-      for (const g of activeGoals.slice(0, 4)) {
-         s.push({ title: `تقدم في: ${g.title}`, source: "goal" });
+      for (const g of activeGoals) {
+         s.push({ title: `تقدم في: ${g.title}`, source: "goal", sourceId: g.id });
       }
     } else if (customSource === "growth") {
-      for (const sk of state.skills.slice(0, 4)) {
+      for (const sk of state.skills) {
          s.push({ title: `تطوير مهارة: ${sk.name}`, source: "growth", sourceId: sk.id });
       }
     } else if (customSource === "studio") {
       const activeContent = state.contentItems.filter(c => c.status !== "published");
-      for (const c of activeContent.slice(0, 4)) {
-         s.push({ title: `نشر: ${c.title}`, source: "studio" });
+      for (const c of activeContent) {
+         s.push({ title: `نشر: ${c.title}`, source: "studio", sourceId: c.id });
       }
     } else if (customSource === "wheel") {
       if (state.lifeWheel && state.lifeWheel.length > 0) {
         const latest = state.lifeWheel[state.lifeWheel.length - 1];
         if (latest.values) {
           const sorted = Object.entries(latest.values).sort((a, b) => a[1] - b[1]);
-          for (const [roleId] of sorted.slice(0, 3)) {
+          for (const [roleId] of sorted) {
              const role = state.roles?.find(r => r.id === roleId);
              if (!role) continue;
              const linked = state.problems.filter(p => p.status !== "solved" && p.area === role.name);
              if (linked.length > 0) {
-               for (const p of linked.slice(0, 2)) {
+               for (const p of linked) {
                   s.push({ title: `حل مشكلة: ${p.title} (في جانب ${role.name})`, source: "wheel", sourceId: p.id });
                }
              } else {
@@ -113,6 +124,8 @@ export function WeeklyFocusWidget() {
     }
     return s;
   }, [state, customSource]);
+  const suggestions = allSuggestions.slice(0, SUGGESTION_INLINE_LIMIT);
+  const hasMore = allSuggestions.length > SUGGESTION_INLINE_LIMIT;
 
   return (
     <GlassCard className="flex flex-col gap-3 relative overflow-hidden border-emerald-400/20">
@@ -181,6 +194,14 @@ export function WeeklyFocusWidget() {
                     </button>
                   ))}
                </div>
+               {hasMore && (
+                 <button
+                   onClick={() => setShowMore(true)}
+                   className="mt-1.5 flex w-full items-center justify-center gap-1 rounded-md border border-white/10 bg-white/[0.02] px-2 py-1.5 text-[0.65rem] font-bold text-emerald-200 transition hover:bg-white/10"
+                 >
+                   <ChevronDown className="size-3" /> عرض المزيد ({allSuggestions.length})
+                 </button>
+               )}
              </div>
           )}
 
@@ -300,6 +321,35 @@ export function WeeklyFocusWidget() {
           )}
         </AnimatePresence>
       </div>
+
+      <Dialog open={showMore} onOpenChange={setShowMore}>
+        <DialogContent className="max-h-[calc(100dvh-3rem)] max-w-md gap-2 overflow-hidden">
+          <DialogHeader>
+            <DialogTitle>كل مقترحات «{SOURCE_META[customSource]?.label}»</DialogTitle>
+            <DialogDescription>
+              اضغط على أي عنصر لإضافته للخطة الأسبوعية — هيضاف فورًا وتقدر تبدأ خطواته.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="thin-scrollbar max-h-[45vh] space-y-1 overflow-y-auto p-1">
+            {allSuggestions.length === 0 ? (
+              <p className="py-6 text-center text-xs text-zinc-500">مفيش عناصر متاحة في الفئة دي حاليًا.</p>
+            ) : (
+              allSuggestions.map((s, i) => (
+                <button
+                  key={i}
+                  onClick={() => {
+                    handleAdd(s.title, s.source, s.sourceId);
+                    setShowMore(false);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg border border-white/8 bg-white/[0.02] px-3 py-2 text-right text-xs text-zinc-200 transition hover:border-emerald-400/30 hover:bg-white/[0.06] hover:text-white"
+                >
+                  <Plus className="size-3 shrink-0 text-emerald-400/70" /> {s.title}
+                </button>
+              ))
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
 
     </GlassCard>
   );
