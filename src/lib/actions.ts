@@ -1361,7 +1361,12 @@ export function saveLabReport(s: BrainState, expId: string): R {
 
 export function saveLifeWheelSnapshot(
   s: BrainState,
-  input: { values: Record<string, number>; reviewId?: string; note?: string }
+  input: {
+    values: Record<string, number>;
+    reviewId?: string;
+    note?: string;
+    problems?: Record<string, string>;
+  }
 ): R {
   const state = clone(s);
   const values: Record<string, number> = {};
@@ -1377,6 +1382,19 @@ export function saveLifeWheelSnapshot(
     note: input.note?.trim() || undefined,
   };
   state.lifeWheel.push(snap);
+  for (const role of state.roles) {
+    const text = (input.problems?.[role.id] ?? "").trim();
+    if (!text) continue;
+    state.problems.push({
+      id: uid("prb"),
+      title: text,
+      area: role.name,
+      personalStory: "",
+      status: "active",
+      lessons: [],
+      createdAt: nowIso(),
+    });
+  }
   return { state, id: snap.id };
 }
 

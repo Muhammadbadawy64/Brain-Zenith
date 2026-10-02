@@ -7,6 +7,7 @@ import { lifeWheelInsights, roleSparks } from "@/lib/derive";
 import { GlassCard, SectionLabel, GradientButton, celebrate, Sparkline } from "@/components/ui-extras";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
+import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 const WHEEL_COLORS = [
@@ -53,6 +54,7 @@ export function LifeWheel({ reviewId, compact = false }: { reviewId?: string; co
   });
   const [selected, setSelected] = useState(state.roles[0]?.id ?? "");
   const [note, setNote] = useState("");
+  const [problems, setProblems] = useState<Record<string, string>>({});
 
   const insights = useMemo(() => lifeWheelInsights(state), [state]);
   const latestSaved = state.lifeWheel.find((s) => s.id === savedAt);
@@ -70,10 +72,11 @@ export function LifeWheel({ reviewId, compact = false }: { reviewId?: string; co
   };
 
   const save = () => {
-    const id = actions.saveLifeWheelSnapshot({ values, reviewId, note });
+    const id = actions.saveLifeWheelSnapshot({ values, reviewId, note, problems });
     if (id) {
       setSavedAt(id);
       setNote("");
+      setProblems({});
       celebrate("streak");
     }
   };
@@ -174,6 +177,22 @@ export function LifeWheel({ reviewId, compact = false }: { reviewId?: string; co
                   className="mt-2"
                 />
               </div>
+            </div>
+          )}
+          {selectedRole && (
+            <div className="w-full">
+              <label className="mb-1 block text-[0.62rem] font-bold text-zinc-500">
+                أكبر مشكلة / عنق الزجاجة في «{selectedRole.name}» (اختياري)
+              </label>
+              <Textarea
+                rows={2}
+                value={problems[selectedRole.id] ?? ""}
+                onChange={(e) =>
+                  setProblems((prev) => ({ ...prev, [selectedRole.id]: e.target.value }))
+                }
+                placeholder={`إيه أكتر حاجة معقّدة في جانب «${selectedRole.name}»؟`}
+                className="min-h-16 resize-none text-sm"
+              />
             </div>
           )}
           <div className="flex w-full flex-wrap items-center justify-between gap-2 pt-1">

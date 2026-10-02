@@ -14,9 +14,9 @@ import {
   X,
   Target,
   Puzzle,
-  Flower2,
   PieChart,
   Video,
+  GraduationCap,
   Plus,
   CalendarClock
 } from "lucide-react";
@@ -34,7 +34,7 @@ const DAY_LABELS = ["سبت", "أحد", "إثنين", "ثلاثاء", "أربع�
 const SOURCE_META: Record<string, { label: string; tone: string; icon: any }> = {
   goal: { label: "هدف", tone: "bg-amber-500/15 text-amber-200 border-amber-400/20", icon: Target },
   problem: { label: "مشكلة", tone: "bg-rose-500/15 text-rose-200 border-rose-400/20", icon: Puzzle },
-  growth: { label: "تطور شخصي", tone: "bg-fuchsia-500/15 text-fuchsia-200 border-fuchsia-400/20", icon: Flower2 },
+  growth: { label: "المهارات", tone: "bg-fuchsia-500/15 text-fuchsia-200 border-fuchsia-400/20", icon: GraduationCap },
   wheel: { label: "عجلة الحياة", tone: "bg-emerald-500/15 text-emerald-200 border-emerald-400/20", icon: PieChart },
   studio: { label: "الاستوديو", tone: "bg-violet-500/15 text-violet-200 border-violet-400/20", icon: Video },
   review: { label: "مراجعة", tone: "bg-sky-500/15 text-sky-200 border-sky-400/20", icon: Compass },
@@ -63,15 +63,15 @@ export function WeeklyFocusWidget() {
   const [showAdd, setShowAdd] = useState(false);
   const [showDismissed, setShowDismissed] = useState(false);
 
-  const handleAdd = (title: string, source: FocusSource) => {
+  const handleAdd = (title: string, source: FocusSource, sourceId?: string) => {
     if (!title.trim()) return;
-    actions.addFocus(weekStart, title.trim(), source);
+    actions.addFocus(weekStart, title.trim(), source, sourceId);
     setCustomTitle("");
     setShowAdd(false);
   };
 
       const suggestions = useMemo(() => {
-    const s: { title: string; source: FocusSource }[] = [];
+    const s: { title: string; source: FocusSource; sourceId?: string }[] = [];
     if (customSource === "problem") {
       const activeProbs = state.problems.filter(p => p.status !== "solved");
       for (const p of activeProbs.slice(0, 4)) {
@@ -84,7 +84,7 @@ export function WeeklyFocusWidget() {
       }
     } else if (customSource === "growth") {
       for (const sk of state.skills.slice(0, 4)) {
-         s.push({ title: `تطوير: ${sk.name}`, source: "growth" });
+         s.push({ title: `تطوير مهارة: ${sk.name}`, source: "growth", sourceId: sk.id });
       }
     } else if (customSource === "studio") {
       const activeContent = state.contentItems.filter(c => c.status !== "published");
@@ -98,7 +98,15 @@ export function WeeklyFocusWidget() {
           const sorted = Object.entries(latest.values).sort((a, b) => a[1] - b[1]);
           for (const [roleId] of sorted.slice(0, 3)) {
              const role = state.roles?.find(r => r.id === roleId);
-             if (role) s.push({ title: `تحسين: ${role.name}`, source: "wheel" });
+             if (!role) continue;
+             const linked = state.problems.filter(p => p.status !== "solved" && p.area === role.name);
+             if (linked.length > 0) {
+               for (const p of linked.slice(0, 2)) {
+                  s.push({ title: `حل مشكلة: ${p.title} (في جانب ${role.name})`, source: "wheel", sourceId: p.id });
+               }
+             } else {
+               s.push({ title: `تحسين: ${role.name}`, source: "wheel" });
+             }
           }
         }
       }
@@ -168,7 +176,7 @@ export function WeeklyFocusWidget() {
                <div className="text-[0.6rem] font-bold text-zinc-500 mb-1.5">مقترحات من لوحتك (اضغط للإضافة):</div>
                <div className="flex flex-col gap-1">
                   {suggestions.map((s, i) => (
-                    <button key={i} onClick={() => handleAdd(s.title, s.source)} className="text-right text-xs text-zinc-300 hover:text-white bg-white/5 hover:bg-white/10 rounded-md px-2 py-1.5 transition flex items-center gap-2">
+                    <button key={i} onClick={() => handleAdd(s.title, s.source, s.sourceId)} className="text-right text-xs text-zinc-300 hover:text-white bg-white/5 hover:bg-white/10 rounded-md px-2 py-1.5 transition flex items-center gap-2">
                       <Plus className="size-3 text-emerald-400/70" /> {s.title}
                     </button>
                   ))}
