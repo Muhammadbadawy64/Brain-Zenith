@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import {
   Clapperboard,
   Plus,
-  Sparkles,
   ArrowLeft,
   ArrowRight,
   Trash2,
@@ -12,9 +11,7 @@ import {
   Lightbulb,
   CalendarClock,
   Gauge,
-  Gem,
-  Network,
-  Quote, Loader2, BrainCircuit,
+  History,
 } from "lucide-react";
 import {
   DndContext,
@@ -29,7 +26,6 @@ import {
 } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
 import { useBrain } from "@/components/store";
-import { contentIdeasForProblem, findIntersections, topValues, intersectionLabel } from "@/lib/derive";
 import { ContentItem, ContentStatus, ContentFormat } from "@/lib/types";
 import {
   GlassCard,
@@ -61,8 +57,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { AiIdeationPanel } from "@/components/studio/ai-ideation";
-import { IdeaBank } from "@/components/studio/idea-bank";
+import { IdeaBankModal } from "@/components/studio/idea-bank";
 import { PillarsMatrix } from "@/components/studio/pillars-matrix";
 import { Inspirations } from "@/components/studio/inspirations";
 
@@ -70,7 +65,6 @@ const PIPELINE: { status: ContentStatus; label: string; color: string }[] = [
   { status: "idea", label: "فكرة", color: "#a8a29e" },
   { status: "drafting", label: "بيتكتب", color: "#8b5cf6" },
   { status: "scheduled", label: "مجداول", color: "#fbbf24" },
-  { status: "published", label: "منشور", color: "#34d399" },
 ];
 
 const FORMAT_LABELS: Record<ContentFormat, string> = {
@@ -231,6 +225,8 @@ function ContentCardPreview({ item }: { item: ContentItem }) {
 export default function StudioPage() {
   const { state, actions } = useBrain();
   const [addOpen, setAddOpen] = useState(false);
+  const [bankOpen, setBankOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ContentItem | null>(null);
   const [scheduleTarget, setScheduleTarget] = useState<ContentItem | null>(null);
   const [scheduleDate, setScheduleDate] = useState("");
@@ -248,81 +244,18 @@ export default function StudioPage() {
   });
 
   const solved = state.problems.filter((p) => p.status === "solved");
-  const ideas = useMemo(
+  const published = useMemo(
     () =>
-      solved.flatMap((p) =>
-        contentIdeasForProblem(p).map((idea) => ({ ...idea, problem: p }))
-      ),
-    [solved]
+      state.contentItems
+        .filter((c) => c.status === "published")
+        .sort((a, b) => ((a.publishedAt ?? "") < (b.publishedAt ?? "") ? 1 : -1)),
+    [state.contentItems]
   );
 
   const byStatus = (status: ContentStatus) =>
     state.contentItems.filter((c) => c.status === status);
 
-  type EngineTopic = {
-    id: string;
-    title: string;
-    hint: string;
-    from: "pillar" | "value" | "cluster";
-  };
-
-  const engineTopics = useMemo<EngineTopic[]>(() => {
-    const topics: EngineTopic[] = [];
-    for (const p of state.message.pillars.slice(0, 3)) {
-      topics.push({
-        id: `e-p-${p.id}-1`,
-        title: `افتتاحية ركيزة «${p.title}»`,
-        hint: "سطر افتتاحي يقدّم وجهة نظر الحتة دي من رسالتك",
-        from: "pillar",
-      });
-      topics.push({
-        id: `e-p-${p.id}-2`,
-        title: `ليه «${p.title}» بيحرّكك — ودليل عشته بنفسك`,
-        hint: "بين ركيزة رسالة وحدث حقيقي من حياتك",
-        from: "pillar",
-      });
-    }
-    for (const v of topValues(state, 3)) {
-      topics.push({
-        id: `e-v-${v.id}`,
-        title: `قيمتي الجذرية «${v.name}» — بتتَّخذ قراراتي إزاي`,
-        hint: "قيمة من لوحة القيم بتتحول لقصة أو خيط",
-        from: "value",
-      });
-    }
-    for (const cl of findIntersections(state).slice(0, 2)) {
-      topics.push({
-        id: `e-c-${cl.id}-1`,
-        title: `لما ${intersectionLabel(cl, state)} ييجوا في مساحة واحدة`,
-        hint: "تقاطع اهتمامات = محتوى محدش غطّاه",
-        from: "cluster",
-      });
-      topics.push({
-        id: `e-c-${cl.id}-2`,
-        title: `العقبة اللي بتقف بين ${intersectionLabel(cl, state)}`,
-        hint: "بتهدد مهمة واحدة، وعشان كده تستاهل حكي",
-        from: "cluster",
-      });
-    }
-    return topics;
-  }, [state]);
-
-  const ENGINE_FROM = {
-    pillar: { icon: Quote, Loader2, BrainCircuit, label: "ركيزة رسالتك", cls: "text-fuchsia-300 bg-fuchsia-500/10" },
-    value: { icon: Gem, label: "قيمة جذرية", cls: "text-amber-300 bg-amber-500/10" },
-    cluster: { icon: Network, label: "تقاطع اهتمامات", cls: "text-emerald-300 bg-emerald-500/10" },
-  } as const;
-
-  const addEngineIdea = (t: EngineTopic) => {
-    actions.addContent({
-      title: t.title,
-      format: "post",
-      platform: "محرك الموضوعات",
-      status: "idea",
-      body: `${ENGINE_FROM[t.from].label}: ${t.hint}`,
-    });
-    celebrate("message");
-  };
+  const hasActiveContent = state.contentItems.some((c) => c.status !== "published");
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } })
@@ -367,7 +300,7 @@ export default function StudioPage() {
     });
     setF({ title: "", format: "post", platform: "Instagram", status: "idea", sourceProblemId: "", body: "" });
     setAddOpen(false);
-    if (f.status === "published") celebrate("message");
+    celebrate("message");
   };
 
   const openSchedule = (item: ContentItem) => {
@@ -448,14 +381,27 @@ export default function StudioPage() {
         title="الاستوديو (Brand Studio)"
         subtitle="البيبايلاين بتاعك: من مشكلة محلولة → فكرة → محتوى منشور بينوّت رسالتك. كل دليل هنا بيتحط على جدار الرسالة."
         actions={
-          <GradientButton onClick={() => setAddOpen(true)} className="gap-1.5">
-            <Plus className="size-4" />
-            محتوى جديد
-          </GradientButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" onClick={() => setBankOpen(true)} className="gap-1.5">
+              <Lightbulb className="size-4" />
+              بنك الأفكار
+              <span className="font-feature-latin text-[0.62rem] tabular-nums text-zinc-500">
+                {state.ideas.length}
+              </span>
+            </Button>
+            <Button variant="outline" onClick={() => setHistoryOpen(true)} className="gap-1.5">
+              <History className="size-4" />
+              سجل النشر
+            </Button>
+            <GradientButton onClick={() => setAddOpen(true)} className="gap-1.5">
+              <Plus className="size-4" />
+              محتوى جديد
+            </GradientButton>
+          </div>
         }
       />
 
-      {state.contentItems.length === 0 && solved.length === 0 ? (
+      {!hasActiveContent && solved.length === 0 ? (
         <EmptyState
           icon={<Clapperboard className="size-7" />}
           title="ابدأ من مشكلة محلولة"
@@ -520,103 +466,7 @@ export default function StudioPage() {
           </DragOverlay>
         </DndContext>
 
-        <GlassCard className="border-violet-400/20">
-          <div className="mb-2 flex items-center gap-2">
-            <Lightbulb className="size-4 text-violet-300" />
-            <span className="text-sm font-black">محرك الموضوعات — من ركايزك وأدلتك</span>
-          </div>
-          <p className="mb-3 text-xs leading-relaxed text-zinc-500">
-            دماغك عنده خامة متظبطة: ركايز رسالتك + قيمك الجذرية + تقاطعات اهتماماتك. كل واحد هنا
-            بضغطة واحدة بيتحط في أول خانة البيبلاين كفكرة.
-          </p>
-          {engineTopics.length === 0 ? (
-            <p className="text-sm text-zinc-500">
-              أضف ركائز في صفحة الرسالة أو اهتمامات في محرك الشغف وهنا تظهر مقترحاتك.
-            </p>
-          ) : (
-            <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-              {engineTopics.map((t) => {
-                const meta = ENGINE_FROM[t.from];
-                return (
-                  <div
-                    key={t.id}
-                    className="group flex items-center justify-between gap-3 rounded-xl border border-white/8 bg-white/[0.02] p-3 transition hover:border-violet-400/30 hover:bg-white/[0.05]"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className={cn("grid size-5 place-items-center rounded-md", meta.cls)}>
-                          <meta.icon className="size-3" />
-                        </span>
-                        <span className="truncate text-sm font-bold">{t.title}</span>
-                      </div>
-                      <div className="mt-0.5 truncate text-[0.62rem] text-zinc-500">{t.hint}</div>
-                    </div>
-                    <Button size="sm" variant="outline" className="shrink-0" onClick={() => addEngineIdea(t)}>
-                      <Plus className="size-3.5" />
-                      فكرة
-                    </Button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </GlassCard>
-
-
-
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-            <div className="lg:col-span-5">
-              <AiIdeationPanel />
-            </div>
-            <GlassCard className="lg:col-span-3">
-              <div className="mb-3 flex items-center gap-2">
-                <Sparkles className="size-4 text-amber-300" />
-                <span className="text-sm font-black">مولّد الأفكار (من مشاكلك المحلولة)</span>
-              </div>
-              {ideas.length === 0 ? (
-                <p className="text-sm text-zinc-500">
-                  كل مشكلة محلولة بتحوّل لـ 3 زوايا محتوى: قصة، درس، وتصحيح مفهوم خاطئ.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {ideas.map((idea) => (
-                    <div key={idea.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/8 bg-white/[0.02] p-3">
-                      <div className="min-w-0">
-                        <div className="truncate text-sm font-bold">{idea.title}</div>
-                        <div className="text-[0.62rem] text-zinc-500">
-                          {idea.kind === "story" ? "صيغة قصة" : idea.kind === "lesson" ? "صيغة درس" : "تصحيح مفهوم"} · من {idea.problem.title}
-                        </div>
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="shrink-0"
-                        onClick={() => {
-                          actions.addStudioIdea({
-                            title: idea.title,
-                            description: `${idea.kind === "story" ? "صيغة قصة" : idea.kind === "lesson" ? "صيغة درس" : "تصحيح مفهوم"} — من ${idea.problem.title}`,
-                            source: "ai",
-                          });
-                          actions.addContent({
-                            title: idea.title,
-                            format: "post",
-                            platform: "مسودة",
-                            status: "idea",
-                            sourceProblemId: idea.problem.id,
-                          });
-                          celebrate("message");
-                        }}
-                      >
-                        <Plus className="size-3.5" />
-                        فكرة
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </GlassCard>
-
-            <GlassCard className="lg:col-span-2">
+        <GlassCard className="border-violet-400/10">
               <div className="mb-3 flex items-center gap-2">
                 <CalendarDays className="size-4 text-violet-300" />
                 <span className="text-sm font-black">تقويم النشر الشهري — بصمة إطلاق</span>
@@ -663,13 +513,98 @@ export default function StudioPage() {
                 </span>
               </div>
             </GlassCard>
-          </div>
         </>
       )}
 
-      <IdeaBank />
+      <IdeaBankModal open={bankOpen} onOpenChange={setBankOpen} />
       <PillarsMatrix />
       <Inspirations />
+
+      <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
+        <DialogContent className="max-h-[calc(100dvh-3rem)] max-w-lg gap-2 overflow-hidden">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-lg font-bold">
+              <History className="size-5 text-emerald-300" />
+              سجل النشر
+              <span className="font-feature-latin text-xs tabular-nums text-zinc-500">
+                {published.length}
+              </span>
+            </DialogTitle>
+            <DialogDescription>
+              كل المحتوى اللي نُشر من الاستوديو. تابع أداءه أو رجّعه للبيبلاين لو عايزه يشتغل تاني.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="thin-scrollbar min-h-0 max-h-[70vh] space-y-2 overflow-y-auto p-1">
+            {published.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-white/10 p-6 text-center text-sm text-zinc-500">
+                لسه مفيش محتوى منشور. قدّم أول فكرة في البيبلاين وختّم عليها «انشر الآن».
+              </div>
+            ) : (
+              published.map((item) => (
+                <div key={item.id} className="rounded-xl border border-white/8 bg-white/[0.02] p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold leading-snug">{item.title}</div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1">
+                        <Badge variant="outline" className="bg-white/[0.02] text-[0.6rem]">
+                          {FORMAT_LABELS[item.format]}
+                        </Badge>
+                        <Badge variant="outline" className="bg-white/[0.02] text-[0.6rem]">
+                          {item.platform}
+                        </Badge>
+                        {item.publishedAt && (
+                          <span className="font-feature-latin text-[0.62rem] text-zinc-500">
+                            {fmtDay(item.publishedAt)}
+                          </span>
+                        )}
+                      </div>
+                      {item.performanceNote && (
+                        <div className="mt-2 rounded-lg border border-emerald-400/15 bg-emerald-500/[0.04] px-2 py-1.5 text-[0.65rem] leading-relaxed text-emerald-200/90">
+                          <span className="font-black text-emerald-300">الأداء: </span>
+                          {item.performanceNote}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        className="gap-1 text-emerald-300 hover:bg-emerald-500/10"
+                        onClick={() => {
+                          setPerfTarget(item);
+                          setPerfNote(item.performanceNote ?? "");
+                        }}
+                      >
+                        <Gauge className="size-3" />
+                        الأداء
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        className="gap-1"
+                        onClick={() => {
+                          actions.updateContent(item.id, { status: "idea" });
+                          celebrate("message");
+                        }}
+                      >
+                        <ArrowRight className="size-3 rtl:-scale-x-100" />
+                        رجّعه
+                      </Button>
+                      <button
+                        onClick={() => setDeleteTarget(item)}
+                        aria-label="حذف المنشور"
+                        className="rounded-md p-1 text-zinc-600 transition hover:bg-rose-500/10 hover:text-rose-300"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
         <DialogContent className="max-w-sm">
