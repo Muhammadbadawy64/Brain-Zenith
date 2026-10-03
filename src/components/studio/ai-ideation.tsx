@@ -27,7 +27,16 @@ export function AiIdeationPanel() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "حصل مشكلة في توليد الأفكار");
-      setAiIdeas(data.ideas || []);
+      const gen = data.ideas || [];
+      setAiIdeas(gen);
+      if (gen.length > 0) {
+        actions.addStudioIdeas(
+          gen.map((idea: { title: string; hint?: string }) => ({
+            title: idea.title,
+            description: idea.hint,
+          }))
+        );
+      }
     } catch (err: any) {
       setAiError(err.message);
     } finally {

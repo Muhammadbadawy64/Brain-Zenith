@@ -4,6 +4,9 @@ import {
   CheckinStatus,
   ContentFormat,
   ContentItem,
+  ContentPillar,
+  InspirationSource,
+  StudioIdea,
   Goal,
   GoalCheckin,
   GoalReviewCheckin,
@@ -495,6 +498,100 @@ export function deleteContent(s: BrainState, id: string): BrainState {
   state.message.evidenceContentIds = state.message.evidenceContentIds.filter(
     (x) => x !== id
   );
+  return state;
+}
+
+export function addStudioIdea(
+  s: BrainState,
+  input: { title: string; description?: string; source: StudioIdea["source"] }
+): R {
+  const state = clone(s);
+  const title = input.title?.trim();
+  if (!title) return { state };
+  if (!state.ideas) state.ideas = [];
+  if (state.ideas.some((i) => i.title.trim() === title)) return { state };
+  const idea: StudioIdea = {
+    id: uid("idea"),
+    title,
+    description: input.description?.trim() || undefined,
+    source: input.source,
+    createdAt: nowIso(),
+  };
+  state.ideas.push(idea);
+  return { state, id: idea.id };
+}
+
+export function addStudioIdeas(
+  s: BrainState,
+  inputs: { title: string; description?: string }[]
+): R {
+  const state = clone(s);
+  if (!state.ideas) state.ideas = [];
+  const seen = new Set(state.ideas.map((i) => i.title.trim()));
+  for (const input of inputs) {
+    const title = input.title?.trim();
+    if (!title || seen.has(title)) continue;
+    seen.add(title);
+    state.ideas.push({
+      id: uid("idea"),
+      title,
+      description: input.description?.trim() || undefined,
+      source: "ai",
+      createdAt: nowIso(),
+    });
+  }
+  return { state };
+}
+
+export function deleteStudioIdea(s: BrainState, id: string): BrainState {
+  const state = clone(s);
+  state.ideas = state.ideas.filter((i) => i.id !== id);
+  return state;
+}
+
+export function addInspiration(
+  s: BrainState,
+  input: {
+    name: string;
+    type: InspirationSource["type"];
+    url?: string;
+    note?: string;
+  }
+): R {
+  const state = clone(s);
+  const name = input.name?.trim();
+  if (!name) return { state };
+  if (!state.inspirations) state.inspirations = [];
+  const item: InspirationSource = {
+    id: uid("ins"),
+    name,
+    type: input.type,
+    url: input.url?.trim() || undefined,
+    note: input.note?.trim() || undefined,
+    createdAt: nowIso(),
+  };
+  state.inspirations.push(item);
+  return { state, id: item.id };
+}
+
+export function deleteInspiration(s: BrainState, id: string): BrainState {
+  const state = clone(s);
+  state.inspirations = state.inspirations.filter((i) => i.id !== id);
+  return state;
+}
+
+export function updatePillars(s: BrainState, pillars: ContentPillar[]): BrainState {
+  const state = clone(s);
+  state.pillars = pillars.map((p) => ({
+    id: p.id || uid("pil"),
+    name: p.name?.trim() || "عمود",
+    description: p.description?.trim() || undefined,
+    topics: (p.topics ?? []).map((t) => ({
+      id: t.id || uid("ptp"),
+      name: t.name?.trim() || "",
+      subtopics: (t.subtopics ?? []).filter((x) => x.trim()),
+    })),
+  }));
   return state;
 }
 

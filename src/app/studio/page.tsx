@@ -62,6 +62,9 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { AiIdeationPanel } from "@/components/studio/ai-ideation";
+import { IdeaBank } from "@/components/studio/idea-bank";
+import { PillarsMatrix } from "@/components/studio/pillars-matrix";
+import { Inspirations } from "@/components/studio/inspirations";
 
 const PIPELINE: { status: ContentStatus; label: string; color: string }[] = [
   { status: "idea", label: "فكرة", color: "#a8a29e" },
@@ -589,6 +592,11 @@ export default function StudioPage() {
                         variant="outline"
                         className="shrink-0"
                         onClick={() => {
+                          actions.addStudioIdea({
+                            title: idea.title,
+                            description: `${idea.kind === "story" ? "صيغة قصة" : idea.kind === "lesson" ? "صيغة درس" : "تصحيح مفهوم"} — من ${idea.problem.title}`,
+                            source: "ai",
+                          });
                           actions.addContent({
                             title: idea.title,
                             format: "post",
@@ -658,6 +666,10 @@ export default function StudioPage() {
           </div>
         </>
       )}
+
+      <IdeaBank />
+      <PillarsMatrix />
+      <Inspirations />
 
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
         <DialogContent className="max-w-sm">

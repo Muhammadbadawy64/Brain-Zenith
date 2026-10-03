@@ -180,6 +180,30 @@ export interface ContentItem {
   createdAt: string;
 }
 
+export interface StudioIdea {
+  id: string;
+  title: string;
+  description?: string;
+  source: "manual" | "ai";
+  createdAt: string;
+}
+
+export interface ContentPillar {
+  id: string;
+  name: string;
+  description?: string;
+  topics: { id: string; name: string; subtopics: string[] }[];
+}
+
+export interface InspirationSource {
+  id: string;
+  name: string;
+  type: "youtube" | "podcast" | "article" | "other";
+  url?: string;
+  note?: string;
+  createdAt: string;
+}
+
 export type GoalType = "identity" | "skill" | "project" | "habit";
 export type CheckinStatus = "done" | "partial" | "missed";
 
@@ -370,8 +394,11 @@ export interface BrainState {
   skills: Skill[];
   problems: Problem[];
   solutions: Solution[];
-  message: Message;
+message: Message;
   contentItems: ContentItem[];
+  ideas: StudioIdea[];
+  pillars: ContentPillar[];
+  inspirations: InspirationSource[];
   goals: Goal[];
   weeklyReviews: WeeklyReview[];
   notes: Note[];

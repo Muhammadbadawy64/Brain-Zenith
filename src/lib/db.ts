@@ -73,6 +73,9 @@ export function emptyBrain(): BrainState {
       history: [],
     },
     contentItems: [],
+    ideas: [],
+    pillars: [],
+    inspirations: [],
     goals: [],
     weeklyReviews: [],
     notes: [],
@@ -256,6 +259,9 @@ export function migrate(raw: unknown): BrainState {
   loaded.weeklyReviews = loaded.weeklyReviews || [];
   loaded.books = loaded.books || [];
   loaded.swot = loaded.swot || base.swot;
+  loaded.ideas = loaded.ideas || [];
+  loaded.pillars = loaded.pillars || [];
+  loaded.inspirations = loaded.inspirations || [];
 
   loaded.version = STORAGE_VERSION;
   if (Array.isArray(loaded.parkedItems) && loaded.parkedItems.length) {
