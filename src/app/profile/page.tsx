@@ -1,4 +1,5 @@
 "use client";
+import { DeviceNotificationSettings } from "@/components/device-notification-settings";
 
 import { useState } from "react";
 import { motion } from "framer-motion";
@@ -442,6 +443,7 @@ export default function ProfilePage() {
                 onCheckedChange={(v) => actions.setSettings({ enableSmartNudges: !!v })}
               />
             </div>
+            <DeviceNotificationSettings />
           </GlassCard>
 
           <GlassCard className="flex flex-col gap-3">

@@ -50,6 +50,7 @@ import { clarityScore, clarityLevel } from "@/lib/derive";
 import { Progress } from "@/components/ui/progress";
 import { fmtDay } from "@/components/ui-extras";
 import { AppNotificationType } from "@/lib/types";
+import { NotificationEngine } from "@/components/notification-engine";
 
 interface NavItem {
   href: string;
@@ -238,7 +239,7 @@ function NotificationBell({ className }: { className?: string }) {
                   </span>
                   <span className="text-sm font-bold text-zinc-300">لا توجد إشعارات جديدة</span>
                   <span className="text-[0.65rem] text-zinc-500">
-                    هتوصل إشعاراتك لما تحل مشكلة، تنشر محتوى، أو تخلّص مراجعة.
+                    هيوصلك هنا تذكير بالأهداف واليوميات والمراجعة والنشر — وتقدر تفعّل إشعارات الجهاز من الإعدادات.
                   </span>
                 </div>
               ) : (
@@ -278,6 +279,18 @@ function NotificationBell({ className }: { className?: string }) {
                             </span>
                           </span>
                           {!n.read && <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-fuchsia-400" />}
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            aria-label="حذف الإشعار"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              actions.deleteNotification(n.id);
+                            }}
+                            className="grid size-6 shrink-0 place-items-center rounded-md text-zinc-600 transition hover:bg-white/5 hover:text-rose-300"
+                          >
+                            <X className="size-3" />
+                          </span>
                         </button>
                       </li>
                     );
@@ -603,6 +616,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <TooltipProvider>
+      <NotificationEngine />
       <GradientBlobs />
       <div className="mx-auto flex min-h-dvh w-full max-w-7xl">
         <aside

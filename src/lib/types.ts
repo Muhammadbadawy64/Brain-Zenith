@@ -452,10 +452,16 @@ export interface AppNotification {
   read: boolean;
   createdAt: string;
   actionUrl?: string;
+  /** Stable key so the same reminder is never pushed twice (e.g. "goals:2026-10-05"). */
+  key?: string;
 }
 
 export interface AppSettings {
   enableNotifications: boolean;
   enableSmartNudges: boolean;
+  /** Show reminders as real device/system notifications (needs browser permission). */
+  enableDevicePush?: boolean;
+  /** Hour (0-23) after which "you haven't done X today" reminders fire. Default 20. */
+  reminderHour?: number;
   sections?: Record<string, boolean>;
 }

@@ -49,10 +49,14 @@ function pushNotification(
     message: string;
     actionUrl?: string;
     createdAt?: string;
+    key?: string;
   }
 ) {
-  if (!state.settings?.enableNotifications) return;
+  // Old accounts may not have a settings object at all — treat "missing" as ON
+  // (matches the default shown in the Settings toggle).
+  if (state.settings?.enableNotifications === false) return;
   if (!state.notifications) state.notifications = [];
+  if (input.key && state.notifications.some((n) => n.key === input.key)) return;
   state.notifications.unshift({
     id: uid("ntf"),
     type: input.type,
@@ -61,6 +65,7 @@ function pushNotification(
     read: false,
     createdAt: input.createdAt ?? nowIso(),
     actionUrl: input.actionUrl,
+    key: input.key,
   });
   if (state.notifications.length > NOTIFICATION_CAP) {
     state.notifications = state.notifications.slice(0, NOTIFICATION_CAP);
@@ -1909,6 +1914,31 @@ export function addNotification(
 ): BrainState {
   const state = clone(s);
   pushNotification(state, input);
+  return state;
+}
+
+/** Push a batch of time-based reminders; already-delivered keys are skipped. */
+export function syncReminders(
+  s: BrainState,
+  reminders: {
+    key: string;
+    type: AppNotificationType;
+    title: string;
+    message: string;
+    actionUrl?: string;
+  }[]
+): BrainState {
+  const existing = new Set((s.notifications ?? []).map((n) => n.key).filter(Boolean));
+  const fresh = reminders.filter((r) => !existing.has(r.key));
+  if (fresh.length === 0) return s;
+  const state = clone(s);
+  for (const r of fresh) pushNotification(state, r);
+  return state;
+}
+
+export function deleteNotification(s: BrainState, notificationId: string): BrainState {
+  const state = clone(s);
+  state.notifications = (state.notifications ?? []).filter((n) => n.id !== notificationId);
   return state;
 }
 
