@@ -11,6 +11,7 @@ import {
   Sparkles,
   ChevronDown,
   ChevronUp,
+  Trash2,
 } from "lucide-react";
 import { useBrain } from "@/components/store";
 import { PageHeader, GlassCard, GradientButton, SectionLabel, celebrate, fmtDate } from "@/components/ui-extras";
@@ -125,8 +126,17 @@ export default function CompassPage() {
           <div className="flex flex-col gap-4">
             {[...(state.claritySessions || [])].reverse().map((session) => (
               <GlassCard key={session.id} className="flex flex-col gap-4 border-indigo-500/20">
-                <div className="text-xs font-bold text-indigo-300 pb-2 border-b border-white/5">
-                  جلسة يوم {fmtDate(session.createdAt)}
+                <div className="flex justify-between items-center pb-2 border-b border-white/5">
+                  <div className="text-xs font-bold text-indigo-300">
+                    جلسة يوم {fmtDate(session.createdAt)}
+                  </div>
+                  <button 
+                    onClick={() => actions.deleteClaritySession(session.id)}
+                    className="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                    title="حذف الجلسة"
+                  >
+                    <Trash2 className="size-4" />
+                  </button>
                 </div>
                 {session.keyInsights && session.keyInsights.length > 0 && (
                   <div className="flex flex-col gap-2 rounded-xl bg-amber-500/10 border border-amber-500/20 p-4">

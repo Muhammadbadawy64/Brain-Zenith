@@ -1941,3 +1941,10 @@ export function setSettings(s: BrainState, patch: Partial<AppSettings>): BrainSt
 }
 export function toggleValue(s: BrainState, valueName: string): BrainState { const state = clone(s); const v = state.values.find((x) => x.name === valueName); if (v) { v.weight = v.weight >= 100 ? 0 : 100; } else { state.values.push({ id: uid('val'), name: valueName, weight: 100, duels: 0 }); } return state; }
 export function updateSwot(s: BrainState, category: 'strengths' | 'weaknesses' | 'opportunities' | 'threats', items: string[]): BrainState { const state = clone(s); if (!state.swot) { state.swot = { strengths: [], weaknesses: [], opportunities: [], threats: [] }; } state.swot[category] = items; return state; }
+
+  export function deleteClaritySession(s: BrainState, sessionId: string): BrainState {
+    const state = clone(s);
+    if (!state.claritySessions) return state;
+    state.claritySessions = state.claritySessions.filter(session => session.id !== sessionId);
+    return state;
+  }
