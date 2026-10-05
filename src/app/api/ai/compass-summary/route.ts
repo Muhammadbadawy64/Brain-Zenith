@@ -39,7 +39,7 @@ export async function POST(req: Request) {
 
     let content = "";
 
-    if (process.env.GEMINI_API_KEY && !process.env.OPENAI_API_KEY) {
+    if (process.env.GEMINI_API_KEY) {
       const modelsToTry = ["gemini-1.5-flash", "gemini-1.5-flash", "gemini-flash-lite-latest"];
       let lastError: string | undefined;
 
