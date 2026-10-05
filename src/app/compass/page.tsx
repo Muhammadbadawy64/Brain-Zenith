@@ -67,7 +67,7 @@ export default function CompassPage() {
       setStep(10);
     } catch (err) {
       console.error(err);
-      alert("⚠️ عذراً، حدث خطأ أثناء استخلاص المهام بالذكاء الاصطناعي: " + (err.message || err));
+      alert("⚠️ عذراً، حدث خطأ أثناء استخلاص المهام بالذكاء الاصطناعي: " + ((err instanceof Error ? err.message : String(err))));
       actions.saveClaritySession(answers);
       celebrate("streak");
       setStep(10);
