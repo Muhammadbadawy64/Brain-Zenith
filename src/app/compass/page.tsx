@@ -1,10 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import { Compass, Check, ArrowRight, ArrowLeft, History, Plus } from "lucide-react";
+import {
+  Compass,
+  Check,
+  ArrowRight,
+  ArrowLeft,
+  History,
+  Plus,
+  Sparkles,
+  ChevronDown,
+  ChevronUp,
+} from "lucide-react";
 import { useBrain } from "@/components/store";
 import { PageHeader, GlassCard, GradientButton, SectionLabel, celebrate, fmtDate } from "@/components/ui-extras";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 const QUESTIONS = [
   { id: "q1", q: 'أنت عايز إيه "why" في المرحلة اللي أنت فيها دلوقتي؟' },
@@ -23,21 +34,43 @@ export default function CompassPage() {
   
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [step, setStep] = useState(0); // 0 = intro, 1-9 = questions, 10 = summary/history
-  
-  const activeQ = QUESTIONS[step - 1];
+  const [isSummarizing, setIsSummarizing] = useState(false);
+  const activeQ = step >= 1 && step <= 9 ? QUESTIONS[step - 1] : null;
 
   const startSession = () => {
     setAnswers({});
     setStep(1);
   };
 
-  const nextStep = () => {
-    if (step < 9) setStep(step + 1);
-    else {
-      // Save
+  const nextStep = async () => {
+    if (step < 9) {
+      setStep(step + 1);
+      return;
+    }
+
+    setIsSummarizing(true);
+    try {
+      const res = await fetch("/api/ai/compass-summary", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ answers }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "فشل في استخلاص الرؤى");
+
+      actions.saveClaritySession(answers, {
+        actionItems: data.actionItems || [],
+        keyInsights: data.keyInsights || [],
+      });
+      celebrate("streak");
+      setStep(10);
+    } catch (err) {
+      console.error(err);
       actions.saveClaritySession(answers);
       celebrate("streak");
       setStep(10);
+    } finally {
+      setIsSummarizing(false);
     }
   };
 
@@ -95,14 +128,58 @@ export default function CompassPage() {
                 <div className="text-xs font-bold text-indigo-300 pb-2 border-b border-white/5">
                   جلسة يوم {fmtDate(session.createdAt)}
                 </div>
-                <div className="flex flex-col gap-3">
-                  {QUESTIONS.map((q) => (
-                    <div key={q.id} className="flex flex-col gap-1">
-                       <span className="text-xs text-zinc-500">{q.q}</span>
-                       <span className="text-sm text-zinc-200">{session.answers[q.id] || "—"}</span>
+                {session.keyInsights && session.keyInsights.length > 0 && (
+                  <div className="flex flex-col gap-2 rounded-xl bg-amber-500/10 border border-amber-500/20 p-4">
+                    <div className="flex items-center gap-2 text-amber-300 font-bold text-sm mb-1">
+                      <Sparkles className="size-4" />
+                      استنتاجات رئيسية
                     </div>
-                  ))}
-                </div>
+                    <ul className="list-disc list-inside text-sm text-amber-100/90 flex flex-col gap-1.5 marker:text-amber-500/50">
+                      {session.keyInsights.map((insight, idx) => (
+                        <li key={idx} className="leading-relaxed">{insight}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {session.actionItems && session.actionItems.length > 0 && (
+                  <div className="flex flex-col gap-3 py-2">
+                    <div className="text-sm font-bold text-indigo-200">خطوات عملية:</div>
+                    <div className="flex flex-col gap-2">
+                      {session.actionItems.map(item => (
+                        <label key={item.id} className="flex items-start gap-3 cursor-pointer group">
+                          <input
+                            type="checkbox"
+                            checked={item.done}
+                            onChange={() => actions.toggleCompassActionItem(session.id, item.id)}
+                            className="mt-0.5 size-4 rounded-md border-white/20 bg-white/5 text-indigo-500 focus:ring-indigo-500/50 transition-colors"
+                          />
+                          <span className={cn("text-sm transition-colors", item.done ? "text-zinc-500 line-through" : "text-zinc-300 group-hover:text-zinc-100")}>
+                            {item.text}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <details className="group mt-2 [&_summary::-webkit-details-marker]:hidden">
+                  <summary className="flex cursor-pointer items-center justify-between rounded-lg bg-white/5 px-4 py-2.5 text-sm font-bold text-zinc-300 transition hover:bg-white/10">
+                    <span>عرض التفاصيل الكاملة</span>
+                    <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
+                  </summary>
+                  <div className="flex flex-col gap-4 mt-4 px-2">
+                    {QUESTIONS.map((q) => {
+                      if (!session.answers[q.id]) return null;
+                      return (
+                        <div key={q.id} className="flex flex-col gap-1.5">
+                           <span className="text-xs font-bold text-zinc-400">{q.q}</span>
+                           <span className="text-sm text-zinc-200 leading-relaxed whitespace-pre-wrap">{session.answers[q.id]}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </details>
               </GlassCard>
             ))}
           </div>
@@ -120,34 +197,49 @@ export default function CompassPage() {
       </div>
       
       <GlassCard className="flex flex-col gap-6 p-6 sm:p-8 border-indigo-500/30 shadow-lg shadow-indigo-500/5">
-        <div className="flex flex-col gap-2">
-           <SectionLabel className="text-indigo-400 font-feature-latin text-sm">
-             Question {step} of 9
-           </SectionLabel>
-           <h2 className="text-xl font-bold leading-relaxed">{activeQ.q}</h2>
-           {activeQ.hint && <p className="text-xs text-amber-400/80">{activeQ.hint}</p>}
-        </div>
-        
-        <textarea
-          autoFocus
-          value={answers[activeQ.id] || ""}
-          onChange={(e) => setAnswers(prev => ({ ...prev, [activeQ.id]: e.target.value }))}
-          placeholder="اكتب إجابتك هنا بصدق..."
-          className="w-full min-h-[150px] resize-none rounded-xl border border-white/10 bg-black/20 p-4 text-sm leading-relaxed text-zinc-200 placeholder:text-zinc-600 focus:border-indigo-500/50 focus:outline-none"
-        />
+        {activeQ && (
+          <>
+            <div className="flex flex-col gap-2">
+              <SectionLabel className="text-indigo-400 font-feature-latin text-sm">
+                Question {step} of 9
+              </SectionLabel>
+              <h2 className="text-xl font-bold leading-relaxed">{activeQ.q}</h2>
+              {activeQ.hint && <p className="text-xs text-amber-400/80">{activeQ.hint}</p>}
+            </div>
+
+            <textarea
+              autoFocus
+              value={answers[activeQ.id] || ""}
+              onChange={(e) => setAnswers((prev) => ({ ...prev, [activeQ.id]: e.target.value }))}
+              placeholder="اكتب إجابتك هنا بصدق..."
+              className="w-full min-h-[150px] resize-none rounded-xl border border-white/10 bg-black/20 p-4 text-sm leading-relaxed text-zinc-200 placeholder:text-zinc-600 focus:border-indigo-500/50 focus:outline-none"
+            />
+          </>
+        )}
         
         <div className="flex justify-between items-center pt-2">
           <Button variant="ghost" onClick={prevStep} disabled={step === 1} className="gap-2 text-zinc-400">
              <ArrowRight className="size-4" /> السابق
           </Button>
           
-          <GradientButton onClick={nextStep} disabled={!(answers[activeQ.id]?.trim().length > 0)} className="gap-2 min-w-[120px]">
-             {step === 9 ? (
-               <>حفظ <Check className="size-4" /></>
-             ) : (
-               <>التالي <ArrowLeft className="size-4" /></>
-             )}
-          </GradientButton>
+<GradientButton onClick={nextStep} disabled={!(activeQ && answers[activeQ.id]?.trim().length > 0) || isSummarizing} className="gap-2 min-w-[120px]">
+              {step === 9 ? (
+                isSummarizing ? (
+                  <>
+                    <Sparkles className="size-4 animate-pulse" />
+                    استخلاص المهام والرؤى...
+                  </>
+                ) : (
+                  <>
+                    حفظ <Check className="size-4" />
+                  </>
+                )
+              ) : (
+                <>
+                  التالي <ArrowLeft className="size-4" />
+                </>
+              )}
+            </GradientButton>
         </div>
       </GlassCard>
     </div>
