@@ -40,7 +40,7 @@ export async function POST(req: Request) {
     let content = "";
 
     if (process.env.GEMINI_API_KEY) {
-      const modelsToTry = ["gemini-1.5-flash", "gemini-1.5-flash", "gemini-flash-lite-latest"];
+      const modelsToTry = ["gemini-3.8-flash", "gemini-3.8-flash", "gemini-flash-lite-latest"];
       let lastError: string | undefined;
 
       for (const model of modelsToTry) {
@@ -74,7 +74,7 @@ export async function POST(req: Request) {
           Authorization: `Bearer ${apiKey}`,
         },
         body: JSON.stringify({
-          model: "gpt-4o-mini",
+          model: "gpt-5-mini",
           messages: [
             { role: "system", content: systemPrompt },
             { role: "user", content: userPrompt },
