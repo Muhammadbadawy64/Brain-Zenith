@@ -38,6 +38,7 @@ import {
   fmtDay,
 } from "@/components/ui-extras";
 import { ConfirmDialog } from "@/components/confirm";
+
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -460,6 +461,7 @@ function GoalCard({
   const overdue = goal.milestones.filter((m) => m.date && m.date < td && !m.done).length;
 
   const [showHistory, setShowHistory] = useState(true);
+    const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [showCalendar, setShowCalendar] = useState(false);
 
   return (
@@ -577,16 +579,7 @@ function GoalCard({
             <div className="mt-1">
               <HeatGrid 
                 checkins={goal.checkins} 
-                onSquareClick={(date, currentStatus) => {
-                  let nextStatus: CheckinStatus | null = null;
-                  if (currentStatus === null) nextStatus = "done";
-                  else if (currentStatus === "done") nextStatus = "partial";
-                  else if (currentStatus === "partial") nextStatus = "missed";
-                  else nextStatus = null;
-                  
-                  actions.checkinGoal(goal.id, { date, status: nextStatus, reflection: "" });
-                  if (nextStatus === "done") celebrate("streak");
-                }}
+                onSquareClick={(date) => setSelectedDay(date)}
               />
             </div>
           )}
@@ -604,9 +597,67 @@ function GoalCard({
           <MonthlyGoalCalendar goal={goal} td={td} />
         </DialogContent>
       </Dialog>
+    
+      <Dialog open={!!selectedDay} onOpenChange={(open) => !open && setSelectedDay(null)}>
+        <DialogContent className="max-w-xs">
+          <DialogHeader>
+            <DialogTitle className="text-center font-black">
+              تسجيل حالة يوم {selectedDay && fmtDay(selectedDay)}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-2 mt-4">
+            <Button 
+              variant="outline" 
+              className="justify-start gap-3 bg-violet-500/10 hover:bg-violet-500/20 text-violet-300 border-violet-500/20"
+              onClick={() => { 
+                actions.checkinGoal(goal.id, { date: selectedDay!, status: "done", reflection: "" }); 
+                celebrate("streak");
+                setSelectedDay(null); 
+              }}
+            >
+              <div className="size-3 rounded-full bg-violet-500" />
+              <span>تمام (أنجزته)</span>
+            </Button>
+            <Button 
+              variant="outline" 
+              className="justify-start gap-3 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border-amber-500/20"
+              onClick={() => { 
+                actions.checkinGoal(goal.id, { date: selectedDay!, status: "partial", reflection: "" }); 
+                setSelectedDay(null); 
+              }}
+            >
+              <div className="size-3 rounded-full bg-amber-500" />
+              <span>جزئي (عملت جزء منه)</span>
+            </Button>
+            <Button 
+              variant="outline" 
+              className="justify-start gap-3 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border-rose-500/20"
+              onClick={() => { 
+                actions.checkinGoal(goal.id, { date: selectedDay!, status: "missed", reflection: "" }); 
+                setSelectedDay(null); 
+              }}
+            >
+              <div className="size-3 rounded-full bg-rose-500" />
+              <span>فاتني (معملتوش)</span>
+            </Button>
+            <div className="h-px bg-white/5 my-1" />
+            <Button 
+              variant="ghost" 
+              className="text-zinc-500 hover:text-zinc-300"
+              onClick={() => { 
+                actions.checkinGoal(goal.id, { date: selectedDay!, status: null, reflection: "" }); 
+                setSelectedDay(null); 
+              }}
+            >
+              مسح الإدخال
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </motion.div>
   );
 }
+
 
 function MilestoneAdd({ goalId }: { goalId: string }) {
   const { actions } = useBrain();
