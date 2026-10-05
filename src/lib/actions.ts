@@ -1863,14 +1863,37 @@ export function saveJournalEntry(s: BrainState, date: string, content: string): 
   return state;
 }
 
-export function saveClaritySession(s: BrainState, answers: Record<string, string>): BrainState {
+export function saveClaritySession(
+  s: BrainState,
+  answers: Record<string, string>,
+  opts?: {
+    actionItems?: { id: string; text: string; done: boolean }[];
+    keyInsights?: string[];
+  }
+): BrainState {
   const state = clone(s);
   if (!state.claritySessions) state.claritySessions = [];
   state.claritySessions.push({
     id: uid("clr"),
     createdAt: nowIso(),
     answers,
+    actionItems: opts?.actionItems,
+    keyInsights: opts?.keyInsights,
   });
+  return state;
+}
+
+export function toggleCompassActionItem(
+  s: BrainState,
+  sessionId: string,
+  itemId: string
+): BrainState {
+  const state = clone(s);
+  const sess = (state.claritySessions ?? []).find((c) => c.id === sessionId);
+  if (sess && sess.actionItems) {
+    const item = sess.actionItems.find((i) => i.id === itemId);
+    if (item) item.done = !item.done;
+  }
   return state;
 }
 

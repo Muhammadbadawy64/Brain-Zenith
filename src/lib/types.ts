@@ -438,6 +438,8 @@ export interface ClaritySession {
   id: string;
   createdAt: string;
   answers: Record<string, string>;
+  actionItems?: { id: string; text: string; done: boolean }[];
+  keyInsights?: string[];
 }
 
 export type AppNotificationType = "idea" | "warning" | "streak" | "system" | "action";
