@@ -16,7 +16,8 @@
 // Swapping later = add `.env.local` keys, nothing else changes.
 // ---------------------------------------------------------------------------
 
-import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { SupabaseClient } from "@supabase/supabase-js";
+import { createBrowserClient } from "@supabase/ssr";
 
 export type AuthProviderKind = "email" | "google";
 export type AuthMode = "local" | "supabase" | "none";
@@ -266,7 +267,7 @@ function getSupabase(): SupabaseClient | null {
   if (typeof window === "undefined") return null;
   if (AUTH_MODE !== "supabase") return null;
   if (supabaseClient) return supabaseClient;
-  supabaseClient = createClient(
+  supabaseClient = createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     { auth: { persistSession: true, autoRefreshToken: true } }
