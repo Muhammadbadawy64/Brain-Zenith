@@ -608,14 +608,14 @@ function GoalCard({
           <div className="flex flex-col gap-2 mt-4">
             <Button 
               variant="outline" 
-              className="justify-start gap-3 bg-violet-500/10 hover:bg-violet-500/20 text-violet-300 border-violet-500/20"
+              className="justify-start gap-3 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border-emerald-500/20"
               onClick={() => { 
                 actions.checkinGoal(goal.id, { date: selectedDay!, status: "done", reflection: "" }); 
                 celebrate("streak");
                 setSelectedDay(null); 
               }}
             >
-              <div className="size-3 rounded-full bg-violet-500" />
+              <div className="size-3 rounded-full bg-emerald-500" />
               <span>تمام (أنجزته)</span>
             </Button>
             <Button 
@@ -779,9 +779,9 @@ const [currentMonth, setCurrentMonth] = useState(() => new Date(td));
           <span key={s} className="flex items-center gap-1">
             <span className={cn(
               "size-2.5 rounded-sm",
-              s === "done" && "bg-violet-500",
-              s === "partial" && "bg-violet-500/50",
-              s === "missed" && "bg-amber-500/60"
+              s === "done" && "bg-emerald-500",
+              s === "partial" && "bg-amber-500",
+              s === "missed" && "bg-rose-500"
             )} />
             {CHECKIN_LABELS[s]}
           </span>
