@@ -6,7 +6,6 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   Puzzle,
   Plus,
-  ArrowLeft,
   CheckCircle2,
   Lightbulb,
   Wand2,
@@ -17,23 +16,13 @@ import {
   Target,
   Send,
   FileText,
+  Play,
+  Trophy,
   AlertTriangle,
 } from "lucide-react";
-import {
-  DndContext,
-  PointerSensor,
-  closestCorners,
-  useDraggable,
-  useDroppable,
-  DragEndEvent,
-  DragOverlay,
-  useSensor,
-  useSensors,
-} from "@dnd-kit/core";
-import { CSS } from "@dnd-kit/utilities";
 import { useBrain } from "@/components/store";
 import { problemPatterns } from "@/lib/derive";
-import { Problem, ProblemStatus } from "@/lib/types";
+import { Problem } from "@/lib/types";
 import {
   GlassCard,
   PageHeader,
@@ -60,65 +49,12 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
-const STATUS_META: Record<ProblemStatus, { label: string; color: string }> = {
-  active: { label: "نشيطة", color: "#a8a29e" },
-  solving: { label: "بتتحل", color: "#fbbf24" },
-  solved: { label: "محلولة", color: "#34d399" },
-};
-
-const STATUS_ORDER: ProblemStatus[] = ["active", "solving", "solved"];
-
 type ProblemForm = {
   title: string;
   area: string;
   story: string;
   approach: string;
 };
-
-function DraggableCard({
-  problem,
-  children,
-}: {
-  problem: Problem;
-  children: React.ReactNode;
-}) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
-    id: problem.id,
-    data: { status: problem.status },
-  });
-  return (
-    <div
-      ref={setNodeRef}
-      style={{ transform: CSS.Translate.toString(transform), opacity: isDragging ? 0.35 : 1 }}
-      {...listeners}
-      {...attributes}
-      className="touch-none"
-    >
-      {children}
-    </div>
-  );
-}
-
-function ColumnDrop({
-  id,
-  children,
-}: {
-  id: ProblemStatus;
-  children: React.ReactNode;
-}) {
-  const { setNodeRef, isOver } = useDroppable({ id: `col-${id}` });
-  return (
-    <div
-      ref={setNodeRef}
-      className={cn(
-        "flex min-h-40 flex-col gap-3 rounded-2xl p-3 ring-1 transition",
-        isOver ? "bg-violet-500/10 ring-violet-400/40" : "bg-white/[0.015] ring-white/5"
-      )}
-    >
-      {children}
-    </div>
-  );
-}
 
 export default function ProblemsPage() {
   const { state, actions } = useBrain();
@@ -133,7 +69,8 @@ export default function ProblemsPage() {
   const [reviveTarget, setReviveTarget] = useState<Problem | null>(null);
   const [attemptFor, setAttemptFor] = useState<string | null>(null);
   const [attemptText, setAttemptText] = useState("");
-  const [activeDrag, setActiveDrag] = useState<Problem | null>(null);
+  const [pickOpen, setPickOpen] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
 
   const [sLessons, setSLessons] = useState<string[]>([]);
   const [sApproach, setSApproach] = useState("");
@@ -162,7 +99,21 @@ export default function ProblemsPage() {
     return list;
   }, [state.problems, query, areaFilter]);
 
-  const byStatus = (status: ProblemStatus) => filtered.filter((p) => p.status === status);
+  const solving = useMemo(
+    () => filtered.filter((p) => p.status === "solving"),
+    [filtered]
+  );
+  const backlog = useMemo(
+    () => state.problems.filter((p) => p.status === "active"),
+    [state.problems]
+  );
+  const archive = useMemo(
+    () =>
+      state.problems
+        .filter((p) => p.status === "solved")
+        .sort((a, b) => (b.solvedAt ?? "").localeCompare(a.solvedAt ?? "")),
+    [state.problems]
+  );
 
   const [nudgeIds, setNudgeIds] = useState<string[]>([]);
   useEffect(() => {
@@ -199,10 +150,6 @@ export default function ProblemsPage() {
         t.includes(p.title.toLowerCase())
     );
   }, [form.title, state.problems, mode]);
-
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } })
-  );
 
   const openNew = () => {
     setForm({ title: "", area: "", story: "", approach: "" });
@@ -333,29 +280,9 @@ export default function ProblemsPage() {
     celebrate("message");
   };
 
-  const onDragStart = (e: DragEndEvent) => {
-    const p = state.problems.find((x) => x.id === String(e.active.id));
-    setActiveDrag(p ?? null);
-  };
-
-  const onDragEnd = (e: DragEndEvent) => {
-    setActiveDrag(null);
-    if (!e.over) return;
-    const from = state.problems.find((x) => x.id === String(e.active.id));
-    if (!from) return;
-    const overId = String(e.over.id);
-    const target = state.problems.find((p) => p.id === overId);
-    const to = overId.startsWith("col-")
-      ? (overId.slice(4) as ProblemStatus)
-      : target?.status;
-    if (!to || to === from.status) return;
-    if (to === "solved") {
-      openSolve(from);
-    } else if (from.status === "solved") {
-      actions.reactivateProblem(from.id);
-    } else {
-      actions.updateProblem(from.id, { status: to });
-    }
+  const startFocusing = (p: Problem) => {
+    actions.updateProblem(p.id, { status: "solving" });
+    setPickOpen(false);
   };
 
   return (
@@ -371,6 +298,31 @@ export default function ProblemsPage() {
           </GradientButton>
         }
       />
+
+      <div className="flex flex-wrap items-center gap-2">
+        <GradientButton onClick={() => setPickOpen(true)} className="gap-1.5">
+          <Plus className="size-4" />
+          اختر مشكلة للتركيز
+          {backlog.length > 0 && (
+            <span className="font-feature-latin rounded-full bg-white/25 px-1.5 text-xs tabular-nums">
+              {backlog.length}
+            </span>
+          )}
+        </GradientButton>
+        <Button
+          variant="outline"
+          className="gap-1.5 border-white/10 bg-white/[0.03] font-bold"
+          onClick={() => setArchiveOpen(true)}
+        >
+          <Trophy className="size-4 text-amber-300" />
+          سجل المشاكل المحلولة
+          {archive.length > 0 && (
+            <span className="font-feature-latin rounded-full bg-white/10 px-1.5 text-xs tabular-nums text-zinc-300">
+              {archive.length}
+            </span>
+          )}
+        </Button>
+      </div>
 
       {recentSolvedNoLesson.length > 0 && (
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
@@ -488,200 +440,143 @@ export default function ProblemsPage() {
             </GradientButton>
           }
         />
+      ) : solving.length === 0 && (query.trim() || areaFilter !== "all") ? (
+        <div className="rounded-2xl border border-dashed border-white/10 p-8 text-center text-sm text-zinc-500">
+          مفيش نتيجة مطابقة للفلتر ده وسط المشاكل اللي تحت التركيز.
+        </div>
+      ) : solving.length === 0 ? (
+        <EmptyState
+          icon={<Target className="size-7" />}
+          title="مفيش حاجة تحت التركيز دلوقتي"
+          description="التركيز على مشكلة واحدة في كل مرة هو اللي بيخلّيك تخلّصها. اختار واحدة من قايمتك وابدأ."
+          action={
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {backlog.length > 0 && (
+                <GradientButton onClick={() => setPickOpen(true)} className="gap-1.5">
+                  <Plus className="size-4" />
+                  اختر مشكلة للتركيز
+                </GradientButton>
+              )}
+              <Button variant="outline" onClick={openNew} className="gap-1.5">
+                <Plus className="size-4" />
+                مشكلة جديدة
+              </Button>
+            </div>
+          }
+        />
       ) : (
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCorners}
-          onDragStart={onDragStart}
-          onDragEnd={onDragEnd}
-        >
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            {STATUS_ORDER.map((status) => {
-              const items = byStatus(status);
-              const meta = STATUS_META[status];
-              return (
-                <div key={status} className="flex flex-col gap-3">
-                  <div className="flex items-center gap-2 px-1">
-                    <span className="size-2.5 rounded-full" style={{ background: meta.color }} />
-                    <span className="text-sm font-black">{meta.label}</span>
-                    <span className="font-feature-latin text-xs tabular-nums text-zinc-500">
-                      {items.length}
-                    </span>
-                  </div>
-                  <ColumnDrop id={status}>
-                    {items.length === 0 && (
-                      <div className="px-2 py-6 text-center text-xs text-zinc-600">
-                        فاضي — اسحب مشكلة هنا أو حط واحدة جديدة
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center gap-2 px-1">
+            <span className="size-2.5 rounded-full bg-amber-400" />
+            <span className="text-sm font-black">تحت التركيز</span>
+            <span className="font-feature-latin text-xs tabular-nums text-zinc-500">
+              {solving.length}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <AnimatePresence>
+              {solving.map((p) => (
+                <motion.div
+                  key={p.id}
+                  layout
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.97 }}
+                >
+                  <GlassCard hover className="flex h-full flex-col gap-2.5 p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <button onClick={() => openEdit(p)} className="text-left">
+                        <div className="text-sm font-bold leading-snug hover:text-violet-200">
+                          {p.title}
+                        </div>
+                        <Badge variant="outline" className="mt-1 bg-white/[0.02] text-[0.65rem]">
+                          {p.area}
+                        </Badge>
+                      </button>
+                      <button
+                        onClick={() => setDeleteTarget(p)}
+                        aria-label="حذف"
+                        className="text-zinc-600 transition hover:text-rose-400"
+                      >
+                        <Trash2 className="size-4" />
+                      </button>
+                    </div>
+                    {p.personalStory && (
+                      <p className="line-clamp-2 text-xs leading-relaxed text-zinc-500">
+                        {p.personalStory}
+                      </p>
+                    )}
+                    {(p.attempts?.length ?? 0) > 0 && (
+                      <div className="text-xs text-amber-300">
+                        🧪 {(p.attempts?.length ?? 0) === 1 ? "محاولة واحدة" : `${p.attempts?.length} محاولات`}
                       </div>
                     )}
-                    <AnimatePresence>
-                      {items.map((p) => (
-                        <motion.div
-                          key={p.id}
-                          layout
-                          initial={{ opacity: 0, y: 8 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, scale: 0.97 }}
+                    {p.lessons.length > 0 && (
+                      <div className="text-xs text-emerald-300">
+                        💎 {p.lessons.length} درس
+                      </div>
+                    )}
+                    <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
+                      <Button
+                        size="xs"
+                        className="gap-1 font-bold text-white bg-emerald-500/90 hover:bg-emerald-500"
+                        onClick={() => openSolve(p)}
+                      >
+                        <CheckCircle2 className="size-3" />
+                        حليتها
+                      </Button>
+                      {attemptFor === p.id ? (
+                        <div className="flex w-full flex-col gap-1.5">
+                          <Input
+                            autoFocus
+                            placeholder="أول خطوة جربتها..."
+                            value={attemptText}
+                            onChange={(e) => setAttemptText(e.target.value)}
+                            onKeyDown={(e) => e.key === "Enter" && recordAttempt(p)}
+                          />
+                          <div className="flex gap-1.5">
+                            <Button size="xs" onClick={() => recordAttempt(p)}>
+                              <Send className="size-3" />
+                              سجّل
+                            </Button>
+                            <Button
+                              size="xs"
+                              variant="ghost"
+                              onClick={() => {
+                                setAttemptFor(null);
+                                setAttemptText("");
+                              }}
+                            >
+                              إلغاء
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          className="gap-1"
+                          onClick={() => setAttemptFor(p.id)}
                         >
-                          <DraggableCard problem={p}>
-                            <GlassCard hover className="flex flex-col gap-2.5 p-4">
-                              <div className="flex items-start justify-between gap-2">
-                                <button onClick={() => openEdit(p)} className="text-left">
-                                  <div className="text-sm font-bold leading-snug hover:text-violet-200">
-                                    {p.title}
-                                  </div>
-                                  <Badge variant="outline" className="mt-1 bg-white/[0.02] text-[0.65rem]">
-                                    {p.area}
-                                  </Badge>
-                                </button>
-                                <button
-                                  onClick={() => setDeleteTarget(p)}
-                                  aria-label="حذف"
-                                  className="text-zinc-600 transition hover:text-rose-400"
-                                >
-                                  <Trash2 className="size-4" />
-                                </button>
-                              </div>
-                              {p.personalStory && (
-                                <p className="line-clamp-2 text-xs leading-relaxed text-zinc-500">
-                                  {p.personalStory}
-                                </p>
-                              )}
-                              {(p.attempts?.length ?? 0) > 0 && (
-                                <div className="text-xs text-amber-300">
-                                  🧪 {(p.attempts?.length ?? 0) === 1 ? "محاولة واحدة" : `${p.attempts?.length} محاولات`}
-                                </div>
-                              )}
-                              {p.lessons.length > 0 && (
-                                <div className="text-xs text-emerald-300">
-                                  💎 {p.lessons.length} درس
-                                </div>
-                              )}
-                              {p.solvedAt && (
-                                <div className="font-feature-latin text-[0.65rem] text-zinc-500">
-                                  اتحلت {fmtDate(p.solvedAt)}
-                                </div>
-                              )}
-                              <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                                {status === "active" && (
-                                  <>
-                                    {attemptFor === p.id ? (
-                                      <div className="flex w-full flex-col gap-1.5">
-                                        <Input
-                                          autoFocus
-                                          placeholder="أول خطوة جربتها..."
-                                          value={attemptText}
-                                          onChange={(e) => setAttemptText(e.target.value)}
-                                          onKeyDown={(e) => e.key === "Enter" && recordAttempt(p)}
-                                        />
-                                        <div className="flex gap-1.5">
-                                          <Button size="xs" onClick={() => recordAttempt(p)}>
-                                            <Send className="size-3" />
-                                            سجّل
-                                          </Button>
-                                          <Button
-                                            size="xs"
-                                            variant="ghost"
-                                            onClick={() => {
-                                              setAttemptFor(null);
-                                              setAttemptText("");
-                                            }}
-                                          >
-                                            إلغاء
-                                          </Button>
-                                        </div>
-                                      </div>
-                                    ) : (
-                                      <Button
-                                        size="xs"
-                                        variant="outline"
-                                        className="gap-1"
-                                        onClick={() => setAttemptFor(p.id)}
-                                      >
-                                        <Target className="size-3" />
-                                        سجّل محاولة
-                                      </Button>
-                                    )}
-                                  </>
-                                )}
-                                {status === "active" && (
-                                  <Button
-                                    size="xs"
-                                    variant="outline"
-                                    onClick={() => actions.updateProblem(p.id, { status: "solving" })}
-                                  >
-                                    <ArrowLeft className="size-3 rtl:-scale-x-100" />
-                                    بدأت أعالجها
-                                  </Button>
-                                )}
-                                {status === "solving" && (
-                                  <>
-                                    <Button
-                                      size="xs"
-                                      className="gap-1 font-bold text-white bg-emerald-500/90 hover:bg-emerald-500"
-                                      onClick={() => openSolve(p)}
-                                    >
-                                      <CheckCircle2 className="size-3" />
-                                      حليتها
-                                    </Button>
-                                    <Button
-                                      size="xs"
-                                      variant="ghost"
-                                      onClick={() => actions.updateProblem(p.id, { status: "active" })}
-                                    >
-                                      <RotateCcw className="size-3" />
-                                    </Button>
-                                  </>
-                                )}
-                                {status === "solved" && (
-                                  <>
-                                    <Button
-                                      size="xs"
-                                      variant="outline"
-                                      className="gap-1 text-violet-300"
-                                      onClick={() => setExtractTarget(p)}
-                                    >
-                                      <Sparkles className="size-3" />
-                                      استخرج مهارة
-                                    </Button>
-                                    <Button
-                                      size="xs"
-                                      variant="outline"
-                                      className="gap-1 text-cyan-300"
-                                      onClick={() => convertToContent(p)}
-                                    >
-                                      <FileText className="size-3" />
-                                      حوّلها لمحتوى
-                                    </Button>
-                                    <Button
-                                      size="xs"
-                                      variant="ghost"
-                                      onClick={() => setReviveTarget(p)}
-                                    >
-                                      <RotateCcw className="size-3" />
-                                    </Button>
-                                  </>
-                                )}
-                              </div>
-                            </GlassCard>
-                          </DraggableCard>
-                        </motion.div>
-                      ))}
-                    </AnimatePresence>
-                  </ColumnDrop>
-                </div>
-              );
-            })}
+                          <Target className="size-3" />
+                          سجّل محاولة
+                        </Button>
+                      )}
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        title="رجّعها للقايمة"
+                        onClick={() => actions.updateProblem(p.id, { status: "active" })}
+                      >
+                        <RotateCcw className="size-3" />
+                      </Button>
+                    </div>
+                  </GlassCard>
+                </motion.div>
+              ))}
+            </AnimatePresence>
           </div>
-          <DragOverlay dropAnimation={null}>
-            {activeDrag && (
-              <GlassCard className="border-violet-400/40 p-4 opacity-90">
-                <div className="text-sm font-black">{activeDrag.title}</div>
-                <div className="text-xs text-zinc-500">{activeDrag.area}</div>
-              </GlassCard>
-            )}
-          </DragOverlay>
-        </DndContext>
+        </div>
       )}
 
       {patterns.length > 0 && (
@@ -710,6 +605,171 @@ export default function ProblemsPage() {
           </div>
         </GlassCard>
       )}
+
+      {/* Focus picker — backlog lives here, out of the main view */}
+      <Dialog open={pickOpen} onOpenChange={setPickOpen}>
+        <DialogContent className="max-h-[calc(100dvh-3rem)] max-w-lg overflow-hidden border border-white/10 bg-[#0d0d12] shadow-[0_0_60px_rgba(0,0,0,0.6)]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-lg font-bold">
+              <span className="grid size-8 place-items-center rounded-lg bg-violet-500/15 text-violet-300">
+                <Target className="size-4" />
+              </span>
+              اختر مشكلة للتركيز
+            </DialogTitle>
+            <DialogDescription>
+              دوس على أي مشكلة هنا وهتنتقل فورًا لحالة «بتتحل» — ركّز في واحدة في كل مرة.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="thin-scrollbar flex max-h-[55vh] min-h-0 flex-col gap-2 overflow-y-auto pe-1.5">
+            {backlog.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-white/10 p-6 text-center text-sm text-zinc-500">
+                مفيش مشاكل في القائمة — كلهم يا محلولة يا تحت التركيز. سجّل واحدة جديدة لما تواجهها.
+              </div>
+            ) : (
+              backlog.map((p) => (
+                <button
+                  key={p.id}
+                  onClick={() => startFocusing(p)}
+                  className="group flex w-full items-start gap-3 rounded-xl border border-white/10 bg-white/[0.02] p-3 text-right transition hover:border-violet-400/40 hover:bg-violet-500/10"
+                >
+                  <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-white/[0.04] text-zinc-400 transition group-hover:bg-violet-500/20 group-hover:text-violet-200">
+                    <Play className="size-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-bold leading-snug">
+                      {p.title}
+                    </span>
+                    <span className="mt-1 flex flex-wrap items-center gap-1.5">
+                      <Badge variant="outline" className="bg-white/[0.02] text-[0.65rem]">
+                        {p.area}
+                      </Badge>
+                      {(p.attempts?.length ?? 0) > 0 && (
+                        <span className="text-[0.65rem] text-amber-300">
+                          🧪 {p.attempts?.length}
+                        </span>
+                      )}
+                    </span>
+                    {p.personalStory && (
+                      <span className="mt-1 line-clamp-1 block text-xs text-zinc-500">
+                        {p.personalStory}
+                      </span>
+                    )}
+                  </span>
+                  <span className="mt-1 shrink-0 rounded-lg border border-violet-400/30 bg-violet-500/15 px-2 py-1 text-[0.65rem] font-bold text-violet-200 opacity-0 transition group-hover:opacity-100">
+                    ابدأ التركيز
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Solved archive — history lives here, out of the main view */}
+      <Dialog open={archiveOpen} onOpenChange={setArchiveOpen}>
+        <DialogContent className="max-h-[calc(100dvh-3rem)] max-w-lg overflow-hidden border border-white/10 bg-[#0d0d12] shadow-[0_0_60px_rgba(0,0,0,0.6)]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-lg font-bold">
+              <span className="grid size-8 place-items-center rounded-lg bg-amber-500/15 text-amber-300">
+                <Trophy className="size-4" />
+              </span>
+              سجل المشاكل المحلولة
+              <span className="font-feature-latin text-xs tabular-nums text-zinc-500">
+                {archive.length}
+              </span>
+            </DialogTitle>
+            <DialogDescription>
+              دليل حقيقي على إنك بتقدري تحلّي — كل درس هنا ممكن يبقى محتوى أو مهارة.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="thin-scrollbar flex max-h-[55vh] min-h-0 flex-col gap-2 overflow-y-auto pe-1.5">
+            {archive.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-white/10 p-6 text-center text-sm text-zinc-500">
+                لسه مفيش مشاكل محلولة — حلّي أول واحدة وهتلاقيها هنا بتاريخها ودروسها.
+              </div>
+            ) : (
+              archive.map((p) => (
+                <div
+                  key={p.id}
+                  className="rounded-xl border border-white/10 bg-white/[0.02] p-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-bold leading-snug">{p.title}</div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <Badge variant="outline" className="bg-white/[0.02] text-[0.65rem]">
+                          {p.area}
+                        </Badge>
+                        {p.solvedAt && (
+                          <span className="font-feature-latin text-[0.65rem] text-zinc-500">
+                            اتحلت {fmtDate(p.solvedAt)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        className="gap-1 text-violet-300"
+                        onClick={() => setExtractTarget(p)}
+                        title="استخرج مهارة"
+                      >
+                        <Sparkles className="size-3" />
+                        مهارة
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        className="gap-1 text-cyan-300"
+                        onClick={() => convertToContent(p)}
+                        title="حوّلها لمحتوى"
+                      >
+                        <FileText className="size-3" />
+                        محتوى
+                      </Button>
+                    </div>
+                  </div>
+                  {p.lessons.length > 0 && (
+                    <ul className="mt-2 flex flex-col gap-1">
+                      {p.lessons.map((lesson, i) => (
+                        <li
+                          key={i}
+                          className="flex gap-1.5 text-xs leading-relaxed text-zinc-400"
+                        >
+                          <span className="shrink-0">💎</span>
+                          <span>{lesson}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="mt-2 flex items-center justify-end gap-1.5">
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      className="gap-1 text-zinc-400"
+                      onClick={() => setReviveTarget(p)}
+                      title="رجّعها للتركيز"
+                    >
+                      <RotateCcw className="size-3" />
+                      رجّعها للعمل
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      className="text-zinc-600 hover:text-rose-400"
+                      onClick={() => setDeleteTarget(p)}
+                      title="حذف"
+                    >
+                      <Trash2 className="size-3" />
+                    </Button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Add / edit dialog — full view, everything in one scrollable window */}
       <Dialog open={mode !== null} onOpenChange={(o) => !o && setMode(null)}>
