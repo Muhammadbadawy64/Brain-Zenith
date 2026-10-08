@@ -235,6 +235,8 @@ export interface Goal {
   roleId?: string;
   targetDate?: string;
   archived?: boolean;
+  achieved?: boolean;
+  achievedAt?: string;
   createdAt: string;
   milestones: GoalMilestone[];
   checkins: GoalCheckin[];

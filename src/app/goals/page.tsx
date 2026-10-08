@@ -23,6 +23,7 @@ import {
   EyeOff,
   ChevronLeft,
   ChevronRight,
+  Trophy,
 } from "lucide-react";
 import { useBrain } from "@/components/store";
 import { Goal, GoalType, CheckinStatus } from "@/lib/types";
@@ -137,10 +138,16 @@ export default function GoalsPage() {
     return init;
   });
 
+  const [achievedOpen, setAchievedOpen] = useState(false);
+
   const td = today();
 
   const activeGoals = useMemo(
-    () => state.goals.filter((g) => !g.archived),
+    () => state.goals.filter((g) => !g.archived && !g.achieved),
+    [state.goals]
+  );
+  const achievedGoals = useMemo(
+    () => state.goals.filter((g) => g.achieved && !g.archived),
     [state.goals]
   );
   const archivedGoals = useMemo(
@@ -193,33 +200,44 @@ export default function GoalsPage() {
         />
       ) : (
         <div className="flex flex-col gap-4">
-          {state.roles.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setRoleFilter("")}
-                className={cn(
-                  "rounded-full border px-3 py-1.5 text-[0.68rem] font-bold transition",
-                  roleFilter === "" ? "border-violet-400/50 bg-violet-500/15 text-white" : "border-white/10 text-zinc-400 hover:text-white"
-                )}
-              >
-                كل الأدوار
-              </button>
-              {state.roles.map((r) => (
+          <div className="flex flex-wrap items-center gap-2">
+            {state.roles.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
-                  key={r.id}
                   type="button"
-                  onClick={() => setRoleFilter(r.id === roleFilter ? "" : r.id)}
+                  onClick={() => setRoleFilter("")}
                   className={cn(
                     "rounded-full border px-3 py-1.5 text-[0.68rem] font-bold transition",
-                    roleFilter === r.id ? "border-violet-400/50 bg-violet-500/15 text-white" : "border-white/10 text-zinc-400 hover:text-white"
+                    roleFilter === "" ? "border-violet-400/50 bg-violet-500/15 text-white" : "border-white/10 text-zinc-400 hover:text-white"
                   )}
                 >
-                  {r.emoji} {r.name}
+                  كل الأدوار
                 </button>
-              ))}
-            </div>
-          )}
+                {state.roles.map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => setRoleFilter(r.id === roleFilter ? "" : r.id)}
+                    className={cn(
+                      "rounded-full border px-3 py-1.5 text-[0.68rem] font-bold transition",
+                      roleFilter === r.id ? "border-violet-400/50 bg-violet-500/15 text-white" : "border-white/10 text-zinc-400 hover:text-white"
+                    )}
+                  >
+                    {r.emoji} {r.name}
+                  </button>
+                ))}
+              </div>
+            )}
+            {achievedGoals.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setAchievedOpen(true)}
+                className="rounded-full border border-amber-400/30 bg-amber-500/10 px-3 py-1.5 text-[0.68rem] font-bold text-amber-300 transition hover:bg-amber-500/20 mr-auto"
+              >
+                الأهداف المحققة 🏆
+              </button>
+            )}
+          </div>
           {TYPE_ORDER.map((type) => {
             const list = activeGoals.filter((g) => g.type === type && (!roleFilter || g.roleId === roleFilter));
             if (!list.length) return null;
@@ -438,6 +456,44 @@ export default function GoalsPage() {
         tone="destructive"
         onConfirm={() => deleteGoal && actions.deleteGoal(deleteGoal.id)}
       />
+
+      <Dialog open={achievedOpen} onOpenChange={setAchievedOpen}>
+        <DialogContent className="max-w-md max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-amber-400">
+              <Trophy className="size-5" />
+              الأهداف المحققة
+            </DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-3 mt-4">
+            {achievedGoals.map(goal => (
+              <div key={goal.id} className="flex flex-col gap-1 rounded-xl border border-white/8 bg-white/[0.02] px-4 py-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-bold text-zinc-200">{goal.title}</span>
+                  <Badge variant="outline" className="text-[0.6rem] border-amber-400/30 text-amber-300">
+                    مكتمل
+                  </Badge>
+                </div>
+                {goal.achievedAt && (
+                  <span className="text-[0.65rem] text-zinc-500 font-feature-latin">
+                    تحقق في: {fmtDay(goal.achievedAt)}
+                  </span>
+                )}
+                <div className="mt-2 flex gap-2">
+                  <Button size="sm" variant="ghost" className="h-7 text-xs text-zinc-400 hover:text-white" onClick={() => actions.updateGoal(goal.id, { achieved: false })}>
+                    استرجاع كهدف نشط
+                  </Button>
+                </div>
+              </div>
+            ))}
+            {achievedGoals.length === 0 && (
+              <div className="text-center text-zinc-500 text-sm py-4">
+                لسه مفيش أهداف محققة، بس قريب إن شاء الله!
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -490,12 +546,23 @@ function GoalCard({
                 <Badge variant="outline" className={cn("bg-white/[0.02] text-[0.62rem]", `border-transparent`)} style={{ color: meta.color, borderColor: `${meta.color}44` }}>
                   {meta.label}
                 </Badge>
-                {goal.targetDate && (
-                  <span className="flex items-center gap-1 font-feature-latin text-[0.65rem] text-zinc-500">
-                    <CalendarDays className="size-3" />
-                    {fmtDay(goal.targetDate)}
-                  </span>
-                )}
+                {goal.targetDate && (() => {
+                  const days = Math.ceil((new Date(goal.targetDate).getTime() - new Date(td).getTime()) / (1000 * 3600 * 24));
+                  const isOverdue = days < 0;
+                  return (
+                    <span className={cn(
+                      "flex items-center gap-1 font-feature-latin text-[0.62rem] px-1.5 py-0.5 rounded-md border",
+                      isOverdue ? "border-rose-400/30 bg-rose-500/10 text-rose-400" : "border-zinc-500/30 bg-zinc-500/10 text-zinc-300"
+                    )}>
+                      <CalendarDays className="size-3" />
+                      {fmtDay(goal.targetDate)}
+                      <span className="opacity-70 mx-1">|</span>
+                      <span className="font-bold">
+                        {isOverdue ? `متأخر ${-days} يوم` : `باقي ${days} يوم`}
+                      </span>
+                    </span>
+                  );
+                })()}
                 {goal.roleId ? (
                   <span className="flex items-center gap-1 text-[0.65rem] text-violet-300">
                     {brainState.roles.find((r) => r.id === goal.roleId)?.emoji}{" "}
@@ -518,6 +585,12 @@ function GoalCard({
             </div>
           </div>
           <div className="flex shrink-0 gap-0.5">
+            <Button size="icon-sm" variant="ghost" aria-label="إنجاز الهدف" title="إنجاز الهدف" onClick={() => {
+              actions.updateGoal(goal.id, { achieved: true, achievedAt: new Date().toISOString() });
+              celebrate("solve");
+            }}>
+              <Trophy className="size-4 text-amber-400" />
+            </Button>
             <Button size="icon-sm" variant="ghost" aria-label="أرشفة" onClick={onArchive}>
               <Archive className="size-4" />
             </Button>
