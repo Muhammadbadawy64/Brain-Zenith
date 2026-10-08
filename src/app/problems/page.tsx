@@ -679,13 +679,13 @@ export default function ProblemsPage() {
               </span>
             </DialogTitle>
             <DialogDescription>
-              دليل حقيقي على إنك بتقدري تحلّي — كل درس هنا ممكن يبقى محتوى أو مهارة.
+              دليل حقيقي على إنك بتقدر تحل — كل درس هنا ممكن يبقى محتوى أو مهارة.
             </DialogDescription>
           </DialogHeader>
           <div className="thin-scrollbar flex max-h-[55vh] min-h-0 flex-col gap-2 overflow-y-auto pe-1.5">
             {archive.length === 0 ? (
               <div className="rounded-xl border border-dashed border-white/10 p-6 text-center text-sm text-zinc-500">
-                لسه مفيش مشاكل محلولة — حلّي أول واحدة وهتلاقيها هنا بتاريخها ودروسها.
+                لسه مفيش مشاكل محلولة — حِل أول واحدة وهتلاقيها هنا بتاريخها ودروسها.
               </div>
             ) : (
               archive.map((p) => (
