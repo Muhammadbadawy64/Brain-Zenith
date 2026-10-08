@@ -742,9 +742,9 @@ const [currentMonth, setCurrentMonth] = useState(() => new Date(td));
           const isFuture = dateStr > td;
           
           let bgColor = "bg-white/[0.04] border-white/5 text-zinc-500 hover:bg-white/[0.06]";
-          if (checkin?.status === "done") bgColor = "bg-violet-500 border-violet-400/60 text-white hover:bg-violet-400";
-          else if (checkin?.status === "partial") bgColor = "bg-violet-500/50 border-violet-400/40 text-white hover:bg-violet-500/60";
-          else if (checkin?.status === "missed") bgColor = "bg-amber-500/60 border-amber-400/50 text-white hover:bg-amber-500/70";
+          if (checkin?.status === "done") bgColor = "bg-emerald-500 border-emerald-400/60 text-white hover:bg-emerald-400";
+          else if (checkin?.status === "partial") bgColor = "bg-amber-500 border-amber-400/40 text-white hover:bg-amber-400";
+          else if (checkin?.status === "missed") bgColor = "bg-rose-500 border-rose-400/50 text-white hover:bg-rose-400";
 
           return (
             <button

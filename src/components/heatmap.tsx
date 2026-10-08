@@ -147,9 +147,9 @@ export function HeatGrid({
                 className={cn(
                   "w-full h-2.5 sm:h-3.5 md:h-4 rounded-[3px] sm:rounded-sm transition",
                   !status && "bg-white/[0.04]",
-                  status === "done" && "bg-violet-500",
-                  status === "partial" && "bg-violet-500/50",
-                  status === "missed" && "bg-amber-500/60",
+                  status === "done" && "bg-emerald-500",
+                  status === "partial" && "bg-amber-500",
+                  status === "missed" && "bg-rose-500",
                   isClickable && "cursor-pointer hover:scale-110 hover:ring-1 hover:ring-white/20"
                 )}
               />
