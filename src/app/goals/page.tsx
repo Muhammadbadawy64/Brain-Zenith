@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import {
   Target,
@@ -461,7 +461,18 @@ function GoalCard({
   const overdue = goal.milestones.filter((m) => m.date && m.date < td && !m.done).length;
 
   const [showHistory, setShowHistory] = useState(true);
-    const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+
+  useEffect(() => {
+    const saved = localStorage.getItem(`goal_hist_${goal.id}`);
+    if (saved !== null) setShowHistory(saved === "true");
+  }, [goal.id]);
+
+  const toggleHistory = () => {
+    const next = !showHistory;
+    setShowHistory(next);
+    localStorage.setItem(`goal_hist_${goal.id}`, String(next));
+  };
   const [showCalendar, setShowCalendar] = useState(false);
 
   return (
@@ -567,7 +578,7 @@ function GoalCard({
           <div className="mb-2 flex items-center justify-between text-[0.65rem] font-bold text-zinc-500">
             <span>سجل إنجازاتك اليومية</span>
             <div className="flex items-center gap-1">
-              <Button size="icon-sm" variant="ghost" onClick={() => setShowHistory(!showHistory)} aria-label={showHistory ? 'إخفاء السجل' : 'عرض السجل'} title={showHistory ? 'إخفاء السجل' : 'عرض السجل'}>
+              <Button size="icon-sm" variant="ghost" onClick={toggleHistory} aria-label={showHistory ? 'إخفاء السجل' : 'عرض السجل'} title={showHistory ? 'إخفاء السجل' : 'عرض السجل'}>
                 {showHistory ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
               </Button>
               <Button size="icon-sm" variant="ghost" onClick={() => setShowCalendar(true)} aria-label="التقويم الشهري" title="التقويم الشهري">
