@@ -509,6 +509,7 @@ export default function ProfilePage() {
                 { id: "message", name: "الرسالة", desc: "جدار الأدلة والرسالة", icon: Wand2 },
                 { id: "problems", name: "بنك المشاكل", desc: "مشاكل وحلول", icon: Puzzle },
                 { id: "goals", name: "الأهداف", desc: "أهدافك وتتبعها", icon: Target },
+                { id: "planner", name: "مخطط الدراسة", desc: "الكورسات وتقويم المذاكرة", icon: CalendarDays },
                 { id: "skills", name: "المهارات", desc: "تطور مهاراتك", icon: TrendingUp },
                 { id: "persona", name: "البيرسونا", desc: "نسختك الحالية والمستهدفة", icon: Sparkles },
                 { id: "values", name: "القيم", desc: "مبادئك وقيمك", icon: Gem },

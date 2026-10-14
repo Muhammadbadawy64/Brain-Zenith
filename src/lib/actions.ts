@@ -1,10 +1,11 @@
-import { uid, nowIso, isoToDay, emptyBrain, MAX_ACTIVE_EXPERIMENTS, DEFAULT_LIFE_ROLES } from "@/lib/db";
+import { uid, nowIso, isoToDay, emptyBrain, addDays, today, MAX_ACTIVE_EXPERIMENTS, DEFAULT_LIFE_ROLES } from "@/lib/db";
 import {
   BrainState,
   CheckinStatus,
   ContentFormat,
   ContentItem,
   ContentPillar,
+  Course,
   InspirationSource,
   StudioIdea,
   Goal,
@@ -14,6 +15,7 @@ import {
   IncubatorRitual,
   IntersectionCluster,
   Interest,
+  Lesson,
   LifeRole,
   LifeWheelSnapshot,
   MessagePillar,
@@ -1978,3 +1980,201 @@ export function updateSwot(s: BrainState, category: 'strengths' | 'weaknesses' |
     state.claritySessions = state.claritySessions.filter(session => session.id !== sessionId);
     return state;
   }
+
+// ──────────────────────────────────────────
+// PLANNER ACTIONS (Study & Course Planner)
+// ──────────────────────────────────────────
+
+/** Max lessons the shift engine will pack onto a single day. */
+const PLANNER_DAY_CAPACITY = 4;
+
+export function addCourse(
+  s: BrainState,
+  input: { title: string; color: string; description?: string }
+): R {
+  const state = clone(s);
+  const title = input.title?.trim();
+  if (!title) return { state };
+  if (!state.courses) state.courses = [];
+  const course: Course = {
+    id: uid("crs"),
+    title,
+    color: input.color || "violet",
+    description: input.description?.trim() || undefined,
+    createdAt: nowIso(),
+  };
+  state.courses.push(course);
+  return { state, id: course.id };
+}
+
+export function updateCourse(
+  s: BrainState,
+  id: string,
+  patch: Partial<Pick<Course, "title" | "color" | "description">>
+): BrainState {
+  const state = clone(s);
+  const course = state.courses.find((c) => c.id === id);
+  if (!course) return state;
+  if (patch.title !== undefined && patch.title.trim()) course.title = patch.title.trim();
+  if (patch.color !== undefined) course.color = patch.color;
+  if (patch.description !== undefined) course.description = patch.description.trim() || undefined;
+  return state;
+}
+
+export function deleteCourse(s: BrainState, id: string): BrainState {
+  const state = clone(s);
+  state.courses = (state.courses ?? []).filter((c) => c.id !== id);
+  state.lessons = (state.lessons ?? []).filter((l) => l.courseId !== id);
+  return state;
+}
+
+export function addCourseLesson(
+  s: BrainState,
+  input: { courseId: string; title: string; scheduledDate?: string | null }
+): R {
+  const state = clone(s);
+  if (!state.courses?.some((c) => c.id === input.courseId)) return { state };
+  const title = input.title?.trim();
+  if (!title) return { state };
+  if (!state.lessons) state.lessons = [];
+  const order =
+    state.lessons
+      .filter((l) => l.courseId === input.courseId)
+      .reduce((max, l) => Math.max(max, l.order), -1) + 1;
+  const lesson: Lesson = {
+    id: uid("lsn"),
+    courseId: input.courseId,
+    title,
+    scheduledDate: input.scheduledDate ?? null,
+    completed: false,
+    order,
+  };
+  state.lessons.push(lesson);
+  return { state, id: lesson.id };
+}
+
+/**
+ * Bulk importer: paste a whole syllabus (one lesson per line).
+ * Empty lines are ignored and duplicate titles inside the same course are skipped.
+ */
+export function addCourseLessons(
+  s: BrainState,
+  input: { courseId: string; titles: string[] }
+): R {
+  const state = clone(s);
+  if (!state.courses?.some((c) => c.id === input.courseId)) return { state };
+  if (!state.lessons) state.lessons = [];
+  let order =
+    state.lessons
+      .filter((l) => l.courseId === input.courseId)
+      .reduce((max, l) => Math.max(max, l.order), -1) + 1;
+  const seen = new Set(
+    state.lessons.filter((l) => l.courseId === input.courseId).map((l) => l.title.trim())
+  );
+  let lastId: string | undefined;
+  for (const raw of input.titles) {
+    const title = raw.trim();
+    if (!title || seen.has(title)) continue;
+    seen.add(title);
+    const lesson: Lesson = {
+      id: uid("lsn"),
+      courseId: input.courseId,
+      title,
+      scheduledDate: null,
+      completed: false,
+      order: order++,
+    };
+    state.lessons.push(lesson);
+    lastId = lesson.id;
+  }
+  return { state, id: lastId };
+}
+
+export function updateCourseLesson(
+  s: BrainState,
+  id: string,
+  patch: Partial<Pick<Lesson, "title" | "courseId">>
+): BrainState {
+  const state = clone(s);
+  const lesson = state.lessons.find((l) => l.id === id);
+  if (!lesson) return state;
+  if (patch.title !== undefined && patch.title.trim()) lesson.title = patch.title.trim();
+  if (patch.courseId !== undefined) lesson.courseId = patch.courseId;
+  return state;
+}
+
+export function deleteCourseLesson(s: BrainState, id: string): BrainState {
+  const state = clone(s);
+  state.lessons = (state.lessons ?? []).filter((l) => l.id !== id);
+  return state;
+}
+
+export function scheduleLesson(s: BrainState, id: string, day: string | null): BrainState {
+  const state = clone(s);
+  const lesson = state.lessons.find((l) => l.id === id);
+  if (lesson) lesson.scheduledDate = day;
+  return state;
+}
+
+export function scheduleLessons(s: BrainState, ids: string[], day: string | null): BrainState {
+  const state = clone(s);
+  const set = new Set(ids);
+  for (const lesson of state.lessons) {
+    if (set.has(lesson.id)) lesson.scheduledDate = day;
+  }
+  return state;
+}
+
+export function toggleLessonComplete(s: BrainState, id: string): R {
+  const state = clone(s);
+  const lesson = state.lessons.find((l) => l.id === id);
+  if (!lesson) return { state };
+  lesson.completed = !lesson.completed;
+  lesson.completedAt = lesson.completed ? nowIso() : undefined;
+  return { state, id: lesson.id };
+}
+
+/**
+ * The cascade / shift engine.
+ * With `scope.fromDay`, every uncompleted lesson sitting on that exact day moves
+ * forward. Without it, every uncompleted lesson scheduled before today moves.
+ * Lessons keep their original order and are packed onto the next days (max 4/day).
+ */
+export function shiftLessons(s: BrainState, scope: { fromDay?: string } = {}): R {
+  const state = clone(s);
+  if (!state.lessons) state.lessons = [];
+  const td = today();
+  const movable = state.lessons
+    .filter(
+      (l) =>
+        !l.completed &&
+        l.scheduledDate !== null &&
+        (scope.fromDay ? l.scheduledDate === scope.fromDay : l.scheduledDate < td)
+    )
+    .sort(
+      (a, b) =>
+        (a.scheduledDate ?? "").localeCompare(b.scheduledDate ?? "") || a.order - b.order
+    );
+  if (!movable.length) return { state };
+
+  const movableIds = new Set(movable.map((l) => l.id));
+  const load = new Map<string, number>();
+  for (const l of state.lessons) {
+    if (l.scheduledDate && !movableIds.has(l.id)) {
+      load.set(l.scheduledDate, (load.get(l.scheduledDate) ?? 0) + 1);
+    }
+  }
+
+  let cursor = scope.fromDay ? addDays(scope.fromDay, 1) : td;
+  let current = load.get(cursor) ?? 0;
+  for (const lesson of movable) {
+    while (current >= PLANNER_DAY_CAPACITY) {
+      cursor = addDays(cursor, 1);
+      current = load.get(cursor) ?? 0;
+    }
+    lesson.scheduledDate = cursor;
+    load.set(cursor, current + 1);
+    current += 1;
+  }
+  return { state, id: movable[0].id };
+}

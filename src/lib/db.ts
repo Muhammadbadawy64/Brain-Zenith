@@ -80,6 +80,8 @@ export function emptyBrain(): BrainState {
     weeklyReviews: [],
     notes: [],
     books: [],
+    courses: [],
+    lessons: [],
     identityTimeline: [],
     identitySnapshots: [],
     reviewDraft: null,
@@ -258,6 +260,8 @@ export function migrate(raw: unknown): BrainState {
   loaded.identitySnapshots = loaded.identitySnapshots || [];
   loaded.weeklyReviews = loaded.weeklyReviews || [];
   loaded.books = loaded.books || [];
+  loaded.courses = loaded.courses || [];
+  loaded.lessons = loaded.lessons || [];
   loaded.swot = loaded.swot || base.swot;
   loaded.ideas = loaded.ideas || [];
   loaded.pillars = loaded.pillars || [];

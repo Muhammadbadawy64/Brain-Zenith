@@ -336,6 +336,27 @@ export interface Book {
   createdAt: string;
 }
 
+export interface Course {
+  id: string;
+  title: string;
+  /** Palette key: emerald | sky | violet | amber | fuchsia | rose */
+  color: string;
+  description?: string;
+  createdAt: string;
+}
+
+export interface Lesson {
+  id: string;
+  courseId: string;
+  title: string;
+  /** ISO date `YYYY-MM-DD`, or null when still in the backlog. */
+  scheduledDate: string | null;
+  completed: boolean;
+  completedAt?: string;
+  /** Position of the lesson inside its course syllabus (0-based). */
+  order: number;
+}
+
 export interface Note {
   id: string;
   title: string;
@@ -405,6 +426,8 @@ message: Message;
   weeklyReviews: WeeklyReview[];
   notes: Note[];
   books: Book[];
+  courses: Course[];
+  lessons: Lesson[];
   identityTimeline: IdentityEvent[];
   identitySnapshots: IdentitySnapshot[];
   reviewDraft: WeeklyReviewDraft | null;

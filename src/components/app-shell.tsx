@@ -32,6 +32,7 @@ import {
   FlaskConical,
   CircleDot,
   Gem,
+  CalendarDays,
   Settings,
   Bell,
   Info,
@@ -86,6 +87,7 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
     group: "النمو",
     items: [
       { href: "/goals", label: "الأهداف", en: "Goals", icon: Target },
+      { href: "/planner", label: "مخطط الدراسة", en: "Study Planner", icon: CalendarDays },
       { href: "/skills", label: "المهارات", en: "Skills", icon: TrendingUp },
       { href: "/persona", label: "التطور", en: "Persona", icon: Sparkles },
       { href: "/values", label: "لوحة القيم", en: "Values", icon: Gem },
@@ -117,7 +119,7 @@ const isAppRoot = (href: string) => href === "/app";
 
 function GradientBlobs() {
   return (
-    <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+    <div aria-hidden className="no-print pointer-events-none fixed inset-0 -z-10 overflow-hidden">
       <div className="absolute -top-32 right-[10%] h-[420px] w-[420px] rounded-full bg-violet-600/25 blur-[130px] animate-blob" />
       <div
         className="absolute top-1/3 -left-24 h-[380px] w-[380px] rounded-full bg-fuchsia-600/20 blur-[130px] animate-blob"
@@ -770,6 +772,7 @@ const APP_PATHS = [
   "/message",
   "/problems",
   "/goals",
+  "/planner",
   "/skills",
   "/persona",
   "/values",

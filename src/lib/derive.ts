@@ -769,3 +769,26 @@ export function focusHealth(brain: BrainState, weekStart: string): { pct: number
   const done = items.reduce((acc, f) => acc + f.days.filter((d) => days.includes(d)).length, 0);
   return { pct: possible ? Math.round((done / possible) * 100) : 0, done, total: possible };
 }
+
+export interface PlannerStats {
+  courses: number;
+  lessons: number;
+  scheduled: number;
+  unscheduled: number;
+  completed: number;
+  progress: number; // 0-100
+}
+
+export function plannerStats(brain: BrainState): PlannerStats {
+  const lessons = brain.lessons ?? [];
+  const total = lessons.length;
+  const completed = lessons.filter((l) => l.completed).length;
+  return {
+    courses: (brain.courses ?? []).length,
+    lessons: total,
+    scheduled: lessons.filter((l) => l.scheduledDate).length,
+    unscheduled: lessons.filter((l) => !l.scheduledDate).length,
+    completed,
+    progress: total ? Math.round((completed / total) * 100) : 0,
+  };
+}
