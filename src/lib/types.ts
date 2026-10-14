@@ -489,4 +489,18 @@ export interface AppSettings {
   /** Hour (0-23) after which "you haven't done X today" reminders fire. Default 20. */
   reminderHour?: number;
   sections?: Record<string, boolean>;
+  // Timing & Modes (Smart Daily Digest)
+  digestMode?: boolean; // true = combined digest, false = individual separate alerts
+  morningDigestHour?: number; // 0-23 (default 8)
+  eveningDigestHour?: number; // 0-23 (default 21)
+  // Granular Module Toggles
+  notifyGoals?: boolean; // Today's goals & habits checkin
+  notifyStudy?: boolean; // Scheduled course lessons for today
+  notifyProblems?: boolean; // Active focus problem reminder
+  notifyIncubator?: boolean; // Stale ideas needing development
+  notifyCompass?: boolean; // Life message & directional compass
+  notifyStudio?: boolean; // Scheduled production/creative tasks
+  notifyReview?: boolean; // Weekly review nudge (Thu/Fri)
+  notifyJournal?: boolean; // Journal
+  notifyLab?: boolean; // Experiments
 }

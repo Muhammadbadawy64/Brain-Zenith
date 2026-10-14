@@ -35,6 +35,7 @@ import {
   CalendarDays,
   Settings,
   Bell,
+  Sun,
   Info,
   Lightbulb,
   AlertTriangle,
@@ -52,6 +53,8 @@ import { Progress } from "@/components/ui/progress";
 import { fmtDay } from "@/components/ui-extras";
 import { AppNotificationType } from "@/lib/types";
 import { NotificationEngine } from "@/components/notification-engine";
+import { TodayBriefDialog } from "@/components/today-brief-dialog";
+import { BRIEF_ACTION } from "@/lib/reminders";
 
 interface NavItem {
   href: string;
@@ -153,7 +156,7 @@ const NOTIFICATION_STYLE: Record<AppNotificationType, string> = {
   action: "bg-sky-500/15 text-sky-300",
 };
 
-function NotificationBell({ className }: { className?: string }) {
+function NotificationBell({ className, onOpenBrief }: { className?: string; onOpenBrief?: () => void }) {
   const { state, actions } = useBrain();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -261,7 +264,10 @@ function NotificationBell({ className }: { className?: string }) {
                         <button
                           onClick={() => {
                             if (!n.read) actions.markAsRead(n.id);
-                            if (n.actionUrl) {
+                            if (n.actionUrl === BRIEF_ACTION) {
+                              setOpen(false);
+                              onOpenBrief?.();
+                            } else if (n.actionUrl) {
                               setOpen(false);
                               router.push(n.actionUrl);
                             }
@@ -314,6 +320,22 @@ function NotificationBell({ className }: { className?: string }) {
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+function BriefButton({ className, onClick }: { className?: string; onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      aria-label="موجز اليوم"
+      title="موجز اليوم"
+      className={cn(
+        "relative grid size-9 shrink-0 place-items-center rounded-lg border border-amber-400/20 bg-amber-500/10 text-amber-300 transition hover:border-amber-400/40 hover:text-amber-200",
+        className
+      )}
+    >
+      <Sun className="size-4" />
+    </button>
   );
 }
 
@@ -583,8 +605,26 @@ function NavLinks({ collapsed = false, onNavigate }: { collapsed?: boolean; onNa
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [briefOpen, setBriefOpen] = useState(
+    () => typeof window !== "undefined" && window.location.search.includes("brief=1")
+  );
   const pathname = usePathname();
   const { state } = useBrain();
+
+  useEffect(() => {
+    const openBrief = () => setBriefOpen(true);
+    window.addEventListener("brain:open-brief", openBrief);
+    if (window.location.search.includes("brief=1")) {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete("brief");
+        window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+      } catch {
+        /* ignore */
+      }
+    }
+    return () => window.removeEventListener("brain:open-brief", openBrief);
+  }, []);
 
   const isEnabled = (href: string) => {
     const key = href.slice(1);
@@ -630,7 +670,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className={cn("flex items-center gap-2", collapsed ? "flex-col" : "justify-between px-1")}>
             <Logo href="/app" collapsed={collapsed} />
             <div className={cn("flex items-center gap-1.5", collapsed && "flex-col")}>
-              <NotificationBell />
+              <BriefButton onClick={() => setBriefOpen(true)} />
+              <NotificationBell onOpenBrief={() => setBriefOpen(true)} />
               <button
                 onClick={toggleCollapsed}
                 aria-label={collapsed ? "وسّع القائمة" : "اطوي القائمة"}
@@ -652,7 +693,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <header className="sticky top-0 z-40 flex items-center justify-between border-b border-white/5 bg-[#0d0d12]/70 px-4 py-3 backdrop-blur-xl lg:hidden">
             <Logo href="/app" />
             <div className="flex items-center gap-2">
-              <NotificationBell />
+              <BriefButton onClick={() => setBriefOpen(true)} />
+              <NotificationBell onOpenBrief={() => setBriefOpen(true)} />
               <button
                 onClick={() => setMenuOpen(true)}
                 aria-label="القائمة"
@@ -750,6 +792,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Dialog>
         )}
       </AnimatePresence>
+
+      <TodayBriefDialog open={briefOpen} onOpenChange={setBriefOpen} />
     </TooltipProvider>
   );
 }

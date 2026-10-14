@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { useBrain } from "@/components/store";
-import { computeReminders, Reminder } from "@/lib/reminders";
+import { computeDueNotifications, BRIEF_ACTION, Reminder } from "@/lib/reminders";
 
 const CHECK_EVERY_MS = 10 * 60 * 1000; // 10 min
 const MAX_DEVICE_PER_RUN = 3;
@@ -74,7 +74,7 @@ export function NotificationEngine() {
       const s = stateRef.current;
       if (!s || s.settings?.enableNotifications === false) return;
       const delivered = new Set((s.notifications ?? []).map((n) => n.key).filter(Boolean));
-      const fresh: Reminder[] = computeReminders(s).filter((r) => !delivered.has(r.key));
+      const fresh: Reminder[] = computeDueNotifications(s).filter((r) => !delivered.has(r.key));
       if (fresh.length === 0) return;
 
       actions.syncReminders(fresh);
@@ -83,12 +83,21 @@ export function NotificationEngine() {
       const appVisible = document.visibilityState === "visible";
 
       fresh.slice(0, MAX_DEVICE_PER_RUN).forEach((r) => {
+        const isBrief = r.actionUrl === BRIEF_ACTION;
         if (wantsDevice && !appVisible) {
-          void showDeviceNotification(r);
+          void showDeviceNotification({ ...r, actionUrl: isBrief ? "/app?brief=1" : r.actionUrl });
         } else if (appVisible) {
           toast(r.title, {
             description: r.message,
-            action: r.actionUrl ? { label: "افتح", onClick: () => router.push(r.actionUrl!) } : undefined,
+            action: r.actionUrl
+              ? {
+                  label: "افتح",
+                  onClick: () => {
+                    if (isBrief) window.dispatchEvent(new Event("brain:open-brief"));
+                    else router.push(r.actionUrl!);
+                  },
+                }
+              : undefined,
           });
         }
       });

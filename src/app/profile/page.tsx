@@ -1,5 +1,6 @@
 "use client";
 import { DeviceNotificationSettings } from "@/components/device-notification-settings";
+import { DigestSettings } from "@/components/digest-settings";
 
 import { useState } from "react";
 import { motion } from "framer-motion";
@@ -444,6 +445,8 @@ export default function ProfilePage() {
               />
             </div>
             <DeviceNotificationSettings />
+            <div className="h-px bg-white/5" />
+            <DigestSettings />
           </GlassCard>
 
           <GlassCard className="flex flex-col gap-3">

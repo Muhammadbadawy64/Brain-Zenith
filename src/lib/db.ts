@@ -94,7 +94,23 @@ export function emptyBrain(): BrainState {
     valueDuels: [],
     focus: [], journal: [], claritySessions: [],
     notifications: [],
-    settings: { enableNotifications: true, enableSmartNudges: true, sections: {} },
+    settings: {
+      enableNotifications: true,
+      enableSmartNudges: true,
+      sections: {},
+      digestMode: true,
+      morningDigestHour: 8,
+      eveningDigestHour: 21,
+      notifyGoals: true,
+      notifyStudy: true,
+      notifyProblems: true,
+      notifyIncubator: true,
+      notifyCompass: true,
+      notifyStudio: true,
+      notifyReview: true,
+      notifyJournal: true,
+      notifyLab: true,
+    },
     swot: { strengths: [], weaknesses: [], opportunities: [], threats: [] },
   };
 }
@@ -268,6 +284,20 @@ export function migrate(raw: unknown): BrainState {
   loaded.inspirations = loaded.inspirations || [];
 
   loaded.version = STORAGE_VERSION;
+  if (loaded.settings) {
+    if (loaded.settings.digestMode === undefined) loaded.settings.digestMode = true;
+    if (loaded.settings.morningDigestHour === undefined) loaded.settings.morningDigestHour = 8;
+    if (loaded.settings.eveningDigestHour === undefined) loaded.settings.eveningDigestHour = 21;
+    if (loaded.settings.notifyGoals === undefined) loaded.settings.notifyGoals = true;
+    if (loaded.settings.notifyStudy === undefined) loaded.settings.notifyStudy = true;
+    if (loaded.settings.notifyProblems === undefined) loaded.settings.notifyProblems = true;
+    if (loaded.settings.notifyIncubator === undefined) loaded.settings.notifyIncubator = true;
+    if (loaded.settings.notifyCompass === undefined) loaded.settings.notifyCompass = true;
+    if (loaded.settings.notifyStudio === undefined) loaded.settings.notifyStudio = true;
+    if (loaded.settings.notifyReview === undefined) loaded.settings.notifyReview = true;
+    if (loaded.settings.notifyJournal === undefined) loaded.settings.notifyJournal = true;
+    if (loaded.settings.notifyLab === undefined) loaded.settings.notifyLab = true;
+  }
   if (Array.isArray(loaded.parkedItems) && loaded.parkedItems.length) {
     const cutoff = new Date();
     cutoff.setDate(cutoff.getDate() - RELEASE_RECOVERY_DAYS);
