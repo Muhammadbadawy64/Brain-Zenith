@@ -118,11 +118,20 @@ export interface SkillHistoryPoint {
   level: number;
 }
 
+export interface SubSkill {
+  id: string;
+  name: string;
+  level: number; // 1-5
+  status: "active" | "planned"; // "active" = مكتسبة حالياً, "planned" = في الخطة ولسه هتعلمها
+}
+
 export interface Skill {
   id: string;
   name: string;
   type: SkillType;
   level: number; // 1-5
+  isUmbrella?: boolean;
+  subSkills?: SubSkill[];
   linkedProblemIds: string[];
   proof: string[];
   history: SkillHistoryPoint[];

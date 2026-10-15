@@ -24,6 +24,7 @@ import {
   Problem,
   ReviveCondition,
   Skill,
+  SubSkill,
   Solution,
   Experiment,
   CheckpointEval,
@@ -205,20 +206,38 @@ export function deleteInterest(s: BrainState, id: string): BrainState {
 
 export function addSkill(
   s: BrainState,
-  input: { name: string; type: "evergreen" | "technical"; level: number; proof: string[] }
+  input: {
+    name: string;
+    type: "evergreen" | "technical";
+    level: number;
+    proof: string[];
+    isUmbrella?: boolean;
+    subSkills?: SubSkill[];
+  }
 ): R {
   const state = clone(s);
   const existing = state.skills.find((i) => i.name.trim() === input.name.trim());
   if (existing) return { state, id: existing.id };
 
+  let level = input.level;
+  if (input.isUmbrella && input.subSkills && input.subSkills.length > 0) {
+    const active = input.subSkills.filter((sub) => sub.status === "active");
+    if (active.length > 0) {
+      const avg = active.reduce((acc, cur) => acc + cur.level, 0) / active.length;
+      level = Math.min(5, Math.max(1, Math.round(avg)));
+    }
+  }
+
   const skill: Skill = {
     id: uid("skl"),
     name: input.name.trim(),
     type: input.type,
-    level: input.level,
+    level,
+    isUmbrella: input.isUmbrella,
+    subSkills: input.subSkills,
     linkedProblemIds: [],
     proof: input.proof,
-    history: [{ date: nowIso(), level: input.level }],
+    history: [{ date: nowIso(), level }],
     createdAt: nowIso(),
   };
   state.skills.push(skill);
@@ -233,14 +252,120 @@ export function updateSkill(
   const state = clone(s);
   const target = state.skills.find((x) => x.id === id);
   if (!target) return state;
-  if (patch.level !== undefined && patch.level !== target.level) {
-    target.history = [...target.history, { date: nowIso(), level: patch.level }];
-  }
+
   target.proof = patch.proof ?? target.proof;
   target.name = patch.name ?? target.name;
   target.type = patch.type ?? target.type;
-  if (patch.level !== undefined) target.level = patch.level;
+  if (patch.isUmbrella !== undefined) target.isUmbrella = patch.isUmbrella;
+  if (patch.subSkills !== undefined) target.subSkills = patch.subSkills;
+
+  if (target.isUmbrella && target.subSkills && target.subSkills.length > 0) {
+    const active = target.subSkills.filter((sub) => sub.status === "active");
+    if (active.length > 0) {
+      const avg = active.reduce((acc, cur) => acc + cur.level, 0) / active.length;
+      const rounded = Math.min(5, Math.max(1, Math.round(avg)));
+      if (rounded !== target.level) {
+        target.history = [...target.history, { date: nowIso(), level: rounded }];
+      }
+      target.level = rounded;
+    }
+  } else if (patch.level !== undefined && patch.level !== target.level) {
+    target.history = [...target.history, { date: nowIso(), level: patch.level }];
+    target.level = patch.level;
+  }
   return state;
+}
+
+export function addSubSkill(
+  s: BrainState,
+  skillId: string,
+  input: { name: string; status: "active" | "planned"; level?: number }
+): BrainState {
+  const state = clone(s);
+  const skill = state.skills.find((x) => x.id === skillId);
+  if (!skill) return state;
+
+  const sub: SubSkill = {
+    id: uid("sub"),
+    name: input.name.trim(),
+    status: input.status,
+    level: input.level ?? 2,
+  };
+
+  skill.isUmbrella = true;
+  skill.subSkills = [...(skill.subSkills || []), sub];
+
+  const active = skill.subSkills.filter((x) => x.status === "active");
+  if (active.length > 0) {
+    const avg = active.reduce((acc, cur) => acc + cur.level, 0) / active.length;
+    const rounded = Math.min(5, Math.max(1, Math.round(avg)));
+    if (rounded !== skill.level) {
+      skill.history = [...skill.history, { date: nowIso(), level: rounded }];
+      skill.level = rounded;
+    }
+  }
+  return state;
+}
+
+export function updateSubSkill(
+  s: BrainState,
+  skillId: string,
+  subSkillId: string,
+  patch: Partial<SubSkill>
+): BrainState {
+  const state = clone(s);
+  const skill = state.skills.find((x) => x.id === skillId);
+  if (!skill || !skill.subSkills) return state;
+
+  const targetSub = skill.subSkills.find((x) => x.id === subSkillId);
+  if (!targetSub) return state;
+
+  if (patch.name !== undefined) targetSub.name = patch.name.trim();
+  if (patch.status !== undefined) targetSub.status = patch.status;
+  if (patch.level !== undefined) targetSub.level = Math.min(5, Math.max(1, patch.level));
+
+  const active = skill.subSkills.filter((x) => x.status === "active");
+  if (active.length > 0) {
+    const avg = active.reduce((acc, cur) => acc + cur.level, 0) / active.length;
+    const rounded = Math.min(5, Math.max(1, Math.round(avg)));
+    if (rounded !== skill.level) {
+      skill.history = [...skill.history, { date: nowIso(), level: rounded }];
+      skill.level = rounded;
+    }
+  }
+  return state;
+}
+
+export function deleteSubSkill(
+  s: BrainState,
+  skillId: string,
+  subSkillId: string
+): BrainState {
+  const state = clone(s);
+  const skill = state.skills.find((x) => x.id === skillId);
+  if (!skill || !skill.subSkills) return state;
+
+  skill.subSkills = skill.subSkills.filter((x) => x.id !== subSkillId);
+
+  const active = skill.subSkills.filter((x) => x.status === "active");
+  if (active.length > 0) {
+    const avg = active.reduce((acc, cur) => acc + cur.level, 0) / active.length;
+    const rounded = Math.min(5, Math.max(1, Math.round(avg)));
+    if (rounded !== skill.level) {
+      skill.history = [...skill.history, { date: nowIso(), level: rounded }];
+      skill.level = rounded;
+    }
+  }
+  return state;
+}
+
+export function promoteSubSkill(
+  s: BrainState,
+  skillId: string,
+  subSkillId: string,
+  level: number = 2
+): BrainState {
+  return updateSubSkill(s, skillId, subSkillId, { status: "active", level });
 }
 
 export function linkSkillProblem(
