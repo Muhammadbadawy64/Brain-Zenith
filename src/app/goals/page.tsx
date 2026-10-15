@@ -1088,29 +1088,52 @@ function MissedPatternsDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const [currentMonth, setCurrentMonth] = useState(() => new Date());
+  const [viewScope, setViewScope] = useState<"month" | "all">("month");
+
   const missedCheckins = useMemo(() => {
     return (goal.checkins || [])
       .filter((c) => c.status === "missed")
       .sort((a, b) => b.date.localeCompare(a.date));
   }, [goal.checkins]);
 
-  const total = missedCheckins.length;
-  const inControlCount = missedCheckins.filter((c) => c.inControl === true).length;
-  const outOfControlCount = missedCheckins.filter((c) => c.inControl === false).length;
-  const unknownControlCount = missedCheckins.filter((c) => c.inControl === undefined).length;
+  const monthPrefix = `${currentMonth.getFullYear()}-${String(currentMonth.getMonth() + 1).padStart(2, "0")}`;
+  const monthLabel = currentMonth.toLocaleDateString("ar-EG", { month: "long", year: "numeric" });
+
+  const activeCheckins = useMemo(() => {
+    if (viewScope === "all") return missedCheckins;
+    return missedCheckins.filter((c) => c.date.startsWith(monthPrefix));
+  }, [missedCheckins, viewScope, monthPrefix]);
+
+  const recordedMonths = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const c of missedCheckins) {
+      const p = c.date.slice(0, 7);
+      map.set(p, (map.get(p) || 0) + 1);
+    }
+    return Array.from(map.entries()).sort((a, b) => b[0].localeCompare(a[0]));
+  }, [missedCheckins]);
+
+  const prevMonth = () => setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1, 1));
+  const nextMonth = () => setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1));
+
+  const total = activeCheckins.length;
+  const inControlCount = activeCheckins.filter((c) => c.inControl === true).length;
+  const outOfControlCount = activeCheckins.filter((c) => c.inControl === false).length;
+  const unknownControlCount = activeCheckins.filter((c) => c.inControl === undefined).length;
 
   const inControlPct = total > 0 ? Math.round((inControlCount / total) * 100) : 0;
   const outOfControlPct = total > 0 ? Math.round((outOfControlCount / total) * 100) : 0;
 
   const tagCounts = useMemo(() => {
     const counts: Record<string, number> = {};
-    for (const c of missedCheckins) {
+    for (const c of activeCheckins) {
       if (c.reasonTag) {
         counts[c.reasonTag] = (counts[c.reasonTag] || 0) + 1;
       }
     }
     return Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  }, [missedCheckins]);
+  }, [activeCheckins]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -1121,120 +1144,214 @@ function MissedPatternsDialog({
             تحليل أسباب الأيام الفائتة: {goal.title}
           </DialogTitle>
           <DialogDescription>
-            تحليل الأنماط لمعرفة هل الأسباب كانت بيدك وفي دايرة تأثيرك أم ظروف قهرية.
+            تحليل الأنماط مقسمة شهرياً لمنع التشتت والزحمة، ومعرفة دايرة تأثيرك.
           </DialogDescription>
         </DialogHeader>
 
-        {total === 0 ? (
+        {missedCheckins.length === 0 ? (
           <div className="py-10 text-center flex flex-col items-center gap-2">
             <Sparkles className="size-8 text-amber-400" />
             <div className="text-sm font-bold text-zinc-200">سجل مثالي! مفيش أي يوم فاتك حتى الآن 🌟</div>
             <div className="text-xs text-zinc-500">استمر على هذا الإيقاع المميز.</div>
           </div>
         ) : (
-          <div className="flex flex-col gap-4 mt-2">
-            {/* Quick stats grid */}
-            <div className="grid grid-cols-3 gap-2">
-              <div className="rounded-xl border border-white/8 bg-white/[0.02] p-2.5 text-center">
-                <span className="text-[0.62rem] text-zinc-500 block">إجمالي الفائت</span>
-                <span className="text-base font-black text-rose-300">{total} يوم</span>
-              </div>
-              <div className="rounded-xl border border-amber-400/20 bg-amber-500/10 p-2.5 text-center">
-                <span className="text-[0.62rem] text-amber-300 block">جوا دايرة تأثيرك</span>
-                <span className="text-base font-black text-amber-200">{inControlCount} <span className="text-[0.65rem] font-normal">({inControlPct}%)</span></span>
-              </div>
-              <div className="rounded-xl border border-sky-400/20 bg-sky-500/10 p-2.5 text-center">
-                <span className="text-[0.62rem] text-sky-300 block">برا دايرة تأثيرك</span>
-                <span className="text-base font-black text-sky-200">{outOfControlCount} <span className="text-[0.65rem] font-normal">({outOfControlPct}%)</span></span>
-              </div>
-            </div>
+          <div className="flex flex-col gap-4 mt-1">
+            {/* Monthly Calendar View Switcher Header */}
+            <div className="flex flex-col gap-2 rounded-xl border border-white/8 bg-white/[0.02] p-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center rounded-lg border border-white/10 bg-white/[0.03] p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setViewScope("month")}
+                    className={cn(
+                      "rounded-md px-2.5 py-1 text-[0.65rem] font-bold transition",
+                      viewScope === "month"
+                        ? "bg-rose-500/20 text-rose-300 shadow-sm"
+                        : "text-zinc-400 hover:text-white"
+                    )}
+                  >
+                    عرض بالتقويم الشهري
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewScope("all")}
+                    className={cn(
+                      "rounded-md px-2.5 py-1 text-[0.65rem] font-bold transition",
+                      viewScope === "all"
+                        ? "bg-rose-500/20 text-rose-300 shadow-sm"
+                        : "text-zinc-400 hover:text-white"
+                    )}
+                  >
+                    كل الشهور ({missedCheckins.length})
+                  </button>
+                </div>
 
-            {/* Circle of Control visual bar */}
-            <div className="rounded-xl border border-white/8 bg-white/[0.02] p-3 flex flex-col gap-2">
-              <div className="flex items-center justify-between text-xs font-bold">
-                <span className="text-amber-300 flex items-center gap-1">
-                  <span>🎯</span>
-                  <span>داخلي (بيدك): {inControlPct}%</span>
-                </span>
-                <span className="text-sky-300 flex items-center gap-1">
-                  <span>خارجي (ظروف): {outOfControlPct}%</span>
-                  <span>🌧️</span>
-                </span>
-              </div>
-              <div className="h-2 w-full rounded-full bg-white/5 flex overflow-hidden">
-                <div style={{ width: `${inControlPct}%` }} className="bg-amber-500 transition-all" />
-                <div style={{ width: `${outOfControlPct}%` }} className="bg-sky-500 transition-all" />
-                {unknownControlCount > 0 && (
-                  <div style={{ width: `${Math.round((unknownControlCount / total) * 100)}%` }} className="bg-zinc-600 transition-all" />
+                {viewScope === "month" && (
+                  <div className="flex items-center gap-1">
+                    <Button variant="ghost" size="icon-sm" onClick={nextMonth} title="الشهر التالي" className="h-7 w-7 text-zinc-400 hover:text-white">
+                      <ChevronRight className="size-3.5" />
+                    </Button>
+                    <span className="text-xs font-bold text-zinc-200 min-w-24 text-center">
+                      {monthLabel}
+                    </span>
+                    <Button variant="ghost" size="icon-sm" onClick={prevMonth} title="الشهر السابق" className="h-7 w-7 text-zinc-400 hover:text-white">
+                      <ChevronLeft className="size-3.5" />
+                    </Button>
+                  </div>
                 )}
               </div>
+
+              {/* Month quick pills if multiple months exist */}
+              {recordedMonths.length > 1 && viewScope === "month" && (
+                <div className="flex items-center gap-1.5 overflow-x-auto pt-1 border-t border-white/5 scrollbar-none">
+                  <span className="text-[0.6rem] text-zinc-500 shrink-0">انتقال سريع:</span>
+                  {recordedMonths.map(([mKey, count]) => {
+                    const [y, m] = mKey.split("-");
+                    const d = new Date(parseInt(y), parseInt(m) - 1, 1);
+                    const label = d.toLocaleDateString("ar-EG", { month: "short", year: "numeric" });
+                    const isSelected = mKey === monthPrefix;
+                    return (
+                      <button
+                        key={mKey}
+                        type="button"
+                        onClick={() => setCurrentMonth(d)}
+                        className={cn(
+                          "rounded-md border px-2 py-0.5 text-[0.62rem] font-bold transition shrink-0 flex items-center gap-1",
+                          isSelected
+                            ? "border-rose-400/50 bg-rose-500/20 text-rose-200"
+                            : "border-white/5 bg-white/[0.02] text-zinc-400 hover:text-white"
+                        )}
+                      >
+                        <span>{label}</span>
+                        <span className="opacity-70 text-[0.55rem]">({count})</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
-            {/* Psychological Insight / Coaching Note */}
-            <div className="rounded-xl border border-violet-400/25 bg-violet-500/10 p-3 flex items-start gap-2.5">
-              <Sparkles className="size-4 text-violet-400 shrink-0 mt-0.5" />
-              <div className="text-xs leading-relaxed text-violet-200">
-                {inControlCount >= outOfControlCount ? (
-                  <span>
-                    <strong>تحليل النمط:</strong> معظم الأيام الفائتة تقع <strong>داخل دائرة تأثيرك</strong> (مثل التسويف أو الإرهاق). هذا مؤشر إيجابي؛ لأن الحل بيدك أنت! جرّب تقليل حجم الخطوة اليومية أو ربطها بوقت محدد.
-                  </span>
-                ) : (
-                  <span>
-                    <strong>تحليل النمط:</strong> معظم الأيام الفائتة كانت ناتجة عن <strong>ظروف قاهرة خارج إرادتك</strong> (مثل المرض أو الطوارئ). لا داعي لجلد الذات؛ الأهم هو الاستئناف فور انتهاء الظرف.
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Tag breakdown */}
-            {tagCounts.length > 0 && (
-              <div>
-                <span className="text-xs font-bold text-zinc-400 mb-1.5 block">الأنماط الأكثر تكراراً:</span>
-                <div className="flex flex-wrap gap-1.5">
-                  {tagCounts.map(([tag, count]) => (
-                    <div key={tag} className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-xs">
-                      <span className="font-bold text-zinc-200">{tag}</span>
-                      <span className="rounded-full bg-rose-500/20 text-rose-300 px-1.5 py-0.2 text-[0.65rem] font-bold">
-                        {count} {count === 1 ? "مرة" : "مرات"}
-                      </span>
-                    </div>
-                  ))}
+            {total === 0 && viewScope === "month" ? (
+              <div className="rounded-xl border border-white/5 bg-white/[0.02] py-8 text-center flex flex-col items-center gap-2">
+                <Sparkles className="size-6 text-emerald-400" />
+                <div className="text-xs font-bold text-zinc-200">
+                  الحمد لله! مفيش أي يوم فاتك في شهر {monthLabel} 👏
+                </div>
+                <div className="text-[0.65rem] text-zinc-500">
+                  تقدر تتنقل بالأسهم لشهر تاني أو تختار «كل الشهور».
                 </div>
               </div>
-            )}
+            ) : (
+              <>
+                {/* Quick stats grid for selected month */}
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="rounded-xl border border-white/8 bg-white/[0.02] p-2.5 text-center">
+                    <span className="text-[0.62rem] text-zinc-500 block">فائت {viewScope === "month" ? "الشهر" : "الإجمالي"}</span>
+                    <span className="text-base font-black text-rose-300">{total} يوم</span>
+                  </div>
+                  <div className="rounded-xl border border-amber-400/20 bg-amber-500/10 p-2.5 text-center">
+                    <span className="text-[0.62rem] text-amber-300 block">جوا دايرة تأثيرك</span>
+                    <span className="text-base font-black text-amber-200">{inControlCount} <span className="text-[0.65rem] font-normal">({inControlPct}%)</span></span>
+                  </div>
+                  <div className="rounded-xl border border-sky-400/20 bg-sky-500/10 p-2.5 text-center">
+                    <span className="text-[0.62rem] text-sky-300 block">برا دايرة تأثيرك</span>
+                    <span className="text-base font-black text-sky-200">{outOfControlCount} <span className="text-[0.65rem] font-normal">({outOfControlPct}%)</span></span>
+                  </div>
+                </div>
 
-            {/* Timeline history */}
-            <div>
-              <span className="text-xs font-bold text-zinc-400 mb-1.5 block">سجل الأيام وملاحظاتها:</span>
-              <div className="flex flex-col gap-2 max-h-52 overflow-y-auto pr-1">
-                {missedCheckins.map((c) => (
-                  <div key={c.date} className="rounded-xl border border-white/5 bg-white/[0.02] p-2.5 flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold font-feature-latin text-zinc-300">{fmtDay(c.date)}</span>
-                      <div className="flex items-center gap-1.5">
-                        {c.reasonTag && (
-                          <Badge variant="outline" className="border-rose-400/30 bg-rose-500/10 text-rose-300 text-[0.62rem]">
-                            {c.reasonTag}
-                          </Badge>
-                        )}
-                        {c.inControl !== undefined && (
-                          <Badge variant="outline" className={cn("text-[0.62rem]", c.inControl ? "border-amber-400/30 bg-amber-500/10 text-amber-300" : "border-sky-400/30 bg-sky-500/10 text-sky-300")}>
-                            {c.inControl ? "🎯 جوا تأثيري" : "🌧️ برا تأثيري"}
-                          </Badge>
-                        )}
-                      </div>
-                    </div>
-                    {c.reflection ? (
-                      <p className="text-xs text-zinc-400 italic bg-black/20 rounded p-1.5 border border-white/5">
-                        «{c.reflection}»
-                      </p>
-                    ) : (
-                      <span className="text-[0.65rem] text-zinc-600">لم يُسجل سبب مفصل لهذا اليوم</span>
+                {/* Circle of Control visual bar */}
+                <div className="rounded-xl border border-white/8 bg-white/[0.02] p-3 flex flex-col gap-2">
+                  <div className="flex items-center justify-between text-xs font-bold">
+                    <span className="text-amber-300 flex items-center gap-1">
+                      <span>🎯</span>
+                      <span>داخلي (بيدك): {inControlPct}%</span>
+                    </span>
+                    <span className="text-sky-300 flex items-center gap-1">
+                      <span>خارجي (ظروف): {outOfControlPct}%</span>
+                      <span>🌧️</span>
+                    </span>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-white/5 flex overflow-hidden">
+                    <div style={{ width: `${inControlPct}%` }} className="bg-amber-500 transition-all" />
+                    <div style={{ width: `${outOfControlPct}%` }} className="bg-sky-500 transition-all" />
+                    {unknownControlCount > 0 && (
+                      <div style={{ width: `${Math.round((unknownControlCount / total) * 100)}%` }} className="bg-zinc-600 transition-all" />
                     )}
                   </div>
-                ))}
-              </div>
-            </div>
+                </div>
+
+                {/* Psychological Insight / Coaching Note */}
+                <div className="rounded-xl border border-violet-400/25 bg-violet-500/10 p-3 flex items-start gap-2.5">
+                  <Sparkles className="size-4 text-violet-400 shrink-0 mt-0.5" />
+                  <div className="text-xs leading-relaxed text-violet-200">
+                    {inControlCount >= outOfControlCount ? (
+                      <span>
+                        <strong>تحليل النمط:</strong> معظم الأيام الفائتة تقع <strong>داخل دائرة تأثيرك</strong> (مثل التسويف أو الإرهاق). هذا مؤشر إيجابي؛ لأن الحل بيدك أنت! جرّب تقليل حجم الخطوة اليومية أو ربطها بوقت محدد.
+                      </span>
+                    ) : (
+                      <span>
+                        <strong>تحليل النمط:</strong> معظم الأيام الفائتة كانت ناتجة عن <strong>ظروف قاهرة خارج إرادتك</strong> (مثل المرض أو الطوارئ). لا داعي لجلد الذات؛ الأهم هو الاستئناف فور انتهاء الظرف.
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Tag breakdown */}
+                {tagCounts.length > 0 && (
+                  <div>
+                    <span className="text-xs font-bold text-zinc-400 mb-1.5 block">الأنماط الأكثر تكراراً:</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {tagCounts.map(([tag, count]) => (
+                        <div key={tag} className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-xs">
+                          <span className="font-bold text-zinc-200">{tag}</span>
+                          <span className="rounded-full bg-rose-500/20 text-rose-300 px-1.5 py-0.2 text-[0.65rem] font-bold">
+                            {count} {count === 1 ? "مرة" : "مرات"}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Timeline history for selected scope */}
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-xs font-bold text-zinc-400">
+                      {viewScope === "month" ? `سجل أيام شهر ${monthLabel}:` : "سجل كل الأيام الفائتة:"}
+                    </span>
+                    <span className="text-[0.62rem] text-zinc-500">{activeCheckins.length} يوم</span>
+                  </div>
+                  <div className="flex flex-col gap-2 max-h-52 overflow-y-auto pr-1">
+                    {activeCheckins.map((c) => (
+                      <div key={c.date} className="rounded-xl border border-white/5 bg-white/[0.02] p-2.5 flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold font-feature-latin text-zinc-300">{fmtDay(c.date)}</span>
+                          <div className="flex items-center gap-1.5">
+                            {c.reasonTag && (
+                              <Badge variant="outline" className="border-rose-400/30 bg-rose-500/10 text-rose-300 text-[0.62rem]">
+                                {c.reasonTag}
+                              </Badge>
+                            )}
+                            {c.inControl !== undefined && (
+                              <Badge variant="outline" className={cn("text-[0.62rem]", c.inControl ? "border-amber-400/30 bg-amber-500/10 text-amber-300" : "border-sky-400/30 bg-sky-500/10 text-sky-300")}>
+                                {c.inControl ? "🎯 جوا تأثيري" : "🌧️ برا تأثيري"}
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
+                        {c.reflection ? (
+                          <p className="text-xs text-zinc-400 italic bg-black/20 rounded p-1.5 border border-white/5">
+                            «{c.reflection}»
+                          </p>
+                        ) : (
+                          <span className="text-[0.65rem] text-zinc-600">لم يُسجل سبب مفصل لهذا اليوم</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         )}
       </DialogContent>
