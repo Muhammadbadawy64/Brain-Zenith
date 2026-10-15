@@ -17,6 +17,7 @@ import {
   FolderTree,
   Check,
   Clock,
+  X,
 } from "lucide-react";
 import { useBrain } from "@/components/store";
 import { Skill, SkillType, SubSkill } from "@/lib/types";
@@ -319,31 +320,52 @@ export default function SkillsPage() {
       )}
 
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-bold">مهارة جديدة</DialogTitle>
-            <DialogDescription>
-              مستدامة (بتتراكم وتنفع في كل مكان) أو تقنية (محددة الدومين).
+        <DialogContent className="sm:max-w-[460px] p-5 gap-3">
+          <DialogHeader className="gap-1">
+            <DialogTitle className="text-base font-bold">مهارة جديدة</DialogTitle>
+            <DialogDescription className="text-xs text-zinc-400">
+              حدد هيكل المهارة (مفردة أو شاملة) وبياناتها ومستواها.
             </DialogDescription>
           </DialogHeader>
           <SkillForm f={f} setF={setF} />
-          <DialogFooter>
-            <GradientButton onClick={saveNew} disabled={!f.name.trim()} className="gap-1.5">
-              <Plus className="size-4" />
-              إضافة
+          <DialogFooter className="mt-1 pt-2 border-t border-white/5 sm:justify-end gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setAddOpen(false)}
+              className="h-8 text-xs text-zinc-400 hover:text-zinc-200"
+            >
+              إلغاء
+            </Button>
+            <GradientButton onClick={saveNew} disabled={!f.name.trim()} size="sm" className="h-8 gap-1.5 text-xs px-4">
+              <Plus className="size-3.5" />
+              إضافة المهارة
             </GradientButton>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       <Dialog open={editSkill !== null} onOpenChange={(o) => !o && setEditSkill(null)}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-bold">تعديل المهارة</DialogTitle>
+        <DialogContent className="sm:max-w-[460px] p-5 gap-3">
+          <DialogHeader className="gap-1">
+            <DialogTitle className="text-base font-bold">تعديل المهارة</DialogTitle>
+            <DialogDescription className="text-xs text-zinc-400">
+              تعديل تفاصيل المهارة ومستواها أو فروعها المندرجة.
+            </DialogDescription>
           </DialogHeader>
           <SkillForm f={f} setF={setF} />
-          <DialogFooter>
-            <GradientButton onClick={saveEdit} disabled={!f.name.trim()}>حفظ</GradientButton>
+          <DialogFooter className="mt-1 pt-2 border-t border-white/5 sm:justify-end gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setEditSkill(null)}
+              className="h-8 text-xs text-zinc-400 hover:text-zinc-200"
+            >
+              إلغاء
+            </Button>
+            <GradientButton onClick={saveEdit} disabled={!f.name.trim()} size="sm" className="h-8 text-xs px-4">
+              حفظ التعديلات
+            </GradientButton>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -529,62 +551,43 @@ function SkillCard({
 
             {/* Inline Add Subskill */}
             {showAddSub && (
-              <div className="flex flex-col gap-2 p-2.5 rounded-lg border border-white/10 bg-black/20">
-                <div className="flex items-center gap-1.5">
-                  <Input
-                    placeholder="اسم المهارة الفرعية (مثلاً: HTML أو CSS)..."
-                    value={newSubName}
-                    onChange={(e) => setNewSubName(e.target.value)}
-                    className="h-8 text-xs"
-                    onKeyDown={(e) => e.key === "Enter" && handleAddSub()}
-                    autoFocus
-                  />
-                  <Button size="sm" className="h-8 text-xs bg-violet-600 hover:bg-violet-500" onClick={handleAddSub}>
-                    إضافة
-                  </Button>
-                </div>
-                <div className="flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setNewSubStatus("active")}
-                      className={cn(
-                        "rounded px-2 py-0.5 text-[0.65rem] font-bold transition",
-                        newSubStatus === "active" ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/40" : "text-zinc-500"
-                      )}
-                    >
-                      🟢 مكتسبة
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setNewSubStatus("planned")}
-                      className={cn(
-                        "rounded px-2 py-0.5 text-[0.65rem] font-bold transition",
-                        newSubStatus === "planned" ? "bg-amber-500/20 text-amber-300 border border-amber-400/40" : "text-zinc-500"
-                      )}
-                    >
-                      ⏳ في الخطة
-                    </button>
-                  </div>
-                  {newSubStatus === "active" && (
-                    <div className="flex items-center gap-1">
-                      <span className="text-[0.65rem] text-zinc-500">المستوى:</span>
-                      {[1, 2, 3, 4, 5].map((lv) => (
-                        <button
-                          key={lv}
-                          type="button"
-                          onClick={() => setNewSubLevel(lv)}
-                          className={cn(
-                            "size-5 rounded text-[0.65rem] font-bold",
-                            newSubLevel === lv ? "bg-brain-gradient text-white" : "bg-white/5 text-zinc-400"
-                          )}
-                        >
-                          {lv}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
+              <div className="flex flex-wrap items-center gap-1.5 p-2 rounded-lg border border-violet-500/20 bg-black/30">
+                <Input
+                  placeholder="اسم المهارة الفرعية (مثلاً: HTML أو CSS)..."
+                  value={newSubName}
+                  onChange={(e) => setNewSubName(e.target.value)}
+                  className="h-7 text-xs flex-1 min-w-[130px] bg-black/40"
+                  onKeyDown={(e) => e.key === "Enter" && handleAddSub()}
+                  autoFocus
+                />
+                <select
+                  value={newSubStatus}
+                  onChange={(e) => setNewSubStatus(e.target.value as "active" | "planned")}
+                  className="h-7 rounded-md border border-white/10 bg-zinc-900 px-1.5 text-[0.68rem] text-zinc-200 focus:outline-none"
+                >
+                  <option value="active">🟢 مكتسبة</option>
+                  <option value="planned">⏳ بالخطة</option>
+                </select>
+                {newSubStatus === "active" && (
+                  <select
+                    value={newSubLevel}
+                    onChange={(e) => setNewSubLevel(Number(e.target.value))}
+                    className="h-7 rounded-md border border-white/10 bg-zinc-900 px-1 text-[0.68rem] font-bold text-violet-300 focus:outline-none"
+                    title="المستوى"
+                  >
+                    {[1, 2, 3, 4, 5].map((lv) => (
+                      <option key={lv} value={lv}>
+                        م {lv}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <Button size="sm" className="h-7 px-2.5 text-xs bg-violet-600 hover:bg-violet-500" onClick={handleAddSub}>
+                  إضافة
+                </Button>
+                <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-zinc-400 hover:text-white" onClick={() => setShowAddSub(false)}>
+                  إلغاء
+                </Button>
               </div>
             )}
 
@@ -797,201 +800,212 @@ function SkillForm({
   const plannedSubs = f.subSkills.filter((s) => s.status === "planned");
 
   return (
-    <div className="flex flex-col gap-3.5 max-h-[75vh] overflow-y-auto pr-1">
-      {/* Structure Type Picker */}
-      <div className="flex flex-col gap-1.5">
-        <Label className="text-xs text-zinc-400">هيكل المهارة</Label>
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => setF({ ...f, isUmbrella: false })}
-            className={cn(
-              "rounded-xl border p-2.5 text-center transition flex flex-col items-center gap-1",
-              !f.isUmbrella
-                ? "border-violet-400/60 bg-violet-500/20 text-violet-200"
-                : "border-white/10 bg-white/[0.02] text-zinc-400 hover:border-white/20"
-            )}
-          >
-            <span className="text-sm">🔹</span>
-            <span className="text-xs font-bold">مهارة مفردة</span>
-            <span className="text-[0.6rem] text-zinc-500">قائمة بذاتها بمستوى فردي</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setF({ ...f, isUmbrella: true })}
-            className={cn(
-              "rounded-xl border p-2.5 text-center transition flex flex-col items-center gap-1",
-              f.isUmbrella
-                ? "border-violet-400/60 bg-violet-500/20 text-violet-200"
-                : "border-white/10 bg-white/[0.02] text-zinc-400 hover:border-white/20"
-            )}
-          >
-            <span className="text-sm">🌳</span>
-            <span className="text-xs font-bold">مهارة شاملة (مظلية)</span>
-            <span className="text-[0.6rem] text-zinc-500">تجمع فروعاً ومستواها يُحسب تلقائياً</span>
-          </button>
+    <div className="flex flex-col gap-3 max-h-[60vh] overflow-y-auto pr-1">
+      {/* Structure Type Segmented Toggle */}
+      <div className="grid grid-cols-2 p-1 rounded-xl bg-white/[0.04] border border-white/10 text-xs">
+        <button
+          type="button"
+          onClick={() => setF({ ...f, isUmbrella: false })}
+          className={cn(
+            "py-1.5 px-2 rounded-lg font-bold text-xs transition flex items-center justify-center gap-1.5",
+            !f.isUmbrella
+              ? "bg-violet-600 text-white shadow-sm shadow-violet-500/20"
+              : "text-zinc-400 hover:text-zinc-200"
+          )}
+        >
+          <span>🔹 مهارة مفردة</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setF({ ...f, isUmbrella: true })}
+          className={cn(
+            "py-1.5 px-2 rounded-lg font-bold text-xs transition flex items-center justify-center gap-1.5",
+            f.isUmbrella
+              ? "bg-violet-600 text-white shadow-sm shadow-violet-500/20"
+              : "text-zinc-400 hover:text-zinc-200"
+          )}
+        >
+          <span>🌳 مهارة شاملة (فروع)</span>
+        </button>
+      </div>
+
+      {/* Name and Type */}
+      <div className="grid grid-cols-3 gap-2">
+        <div className="col-span-2">
+          <Label className="text-[0.7rem] text-zinc-400 font-medium mb-1 block">
+            {f.isUmbrella ? "اسم المهارة الشاملة" : "اسم المهارة"}
+          </Label>
+          <Input
+            autoFocus
+            placeholder={f.isUmbrella ? "مثلاً: تطوير الفرونت إند" : "مثلاً: بناء ثقة العملاء"}
+            value={f.name}
+            onChange={(e) => setF({ ...f, name: e.target.value })}
+            className="h-8.5 text-xs"
+          />
+        </div>
+        <div>
+          <Label className="text-[0.7rem] text-zinc-400 font-medium mb-1 block">النوع</Label>
+          <Select value={f.type} onValueChange={(v) => setF({ ...f, type: v as SkillType })}>
+            <SelectTrigger className="h-8.5 text-xs w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="evergreen">مستدامة</SelectItem>
+              <SelectItem value="technical">تقنية</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
       </div>
 
-      <div>
-        <Label className="text-xs text-zinc-500">
-          {f.isUmbrella ? "اسم المهارة الشاملة" : "اسم المهارة"}
-        </Label>
-        <Input
-          autoFocus
-          placeholder={f.isUmbrella ? "مثلاً: تطوير الفرونت إند" : "مثلاً: بناء ثقة العملاء"}
-          value={f.name}
-          onChange={(e) => setF({ ...f, name: e.target.value })}
-        />
-      </div>
-
-      <div>
-        <Label className="text-xs text-zinc-500">النوع</Label>
-        <Select value={f.type} onValueChange={(v) => setF({ ...f, type: v as SkillType })}>
-          <SelectTrigger className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="evergreen">مستدامة</SelectItem>
-            <SelectItem value="technical">تقنية</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-
+      {/* Single Skill Level vs Umbrella Subskills */}
       {!f.isUmbrella ? (
-        <div>
-          <div className="mb-2 flex items-center justify-between">
-            <Label className="text-xs text-zinc-500">المستوى الحالي</Label>
-            <span className="font-feature-latin text-sm font-bold tabular-nums text-fuchsia-300">{f.level}/5</span>
+        <div className="rounded-xl border border-white/8 bg-white/[0.02] p-2.5 flex flex-col gap-1.5">
+          <div className="flex items-center justify-between">
+            <Label className="text-[0.7rem] text-zinc-400 font-medium">المستوى الحالي</Label>
+            <span className="font-feature-latin text-xs font-bold tabular-nums text-fuchsia-300">
+              {f.level}/5
+            </span>
           </div>
-          <div className="flex gap-1.5">
+          <div className="flex gap-1">
             {[1, 2, 3, 4, 5].map((n) => (
               <button
                 key={n}
                 type="button"
                 onClick={() => setF({ ...f, level: n })}
-                className={cn("flex-1 rounded-md py-1.5 text-xs font-bold transition", n <= f.level ? "bg-brain-gradient text-white" : "bg-white/5 text-zinc-500")}
+                className={cn(
+                  "h-7 flex-1 rounded-md text-xs font-bold transition",
+                  n <= f.level
+                    ? "bg-brain-gradient text-white"
+                    : "bg-white/5 text-zinc-500 hover:bg-white/10"
+                )}
               >
                 {n}
               </button>
             ))}
           </div>
-          <div className="mt-1 text-[0.6rem] text-zinc-600">{LEVEL_RUBRICS[f.level - 1] ?? ""}</div>
+          <div className="text-[0.62rem] text-zinc-500 leading-tight">
+            {LEVEL_RUBRICS[f.level - 1] ?? ""}
+          </div>
         </div>
       ) : (
-        <div className="rounded-xl border border-violet-400/20 bg-violet-500/5 p-3 flex flex-col gap-3">
+        <div className="rounded-xl border border-violet-500/25 bg-violet-950/20 p-2.5 flex flex-col gap-2">
           <div className="flex items-center justify-between">
-            <Label className="text-xs font-bold text-violet-300 flex items-center gap-1.5">
-              <FolderTree className="size-3.5" />
+            <Label className="text-[0.72rem] font-bold text-violet-300 flex items-center gap-1.5">
+              <FolderTree className="size-3 text-violet-400" />
               المهارات الفرعية المندرجة
             </Label>
-            <span className="text-[0.62rem] text-zinc-500">
-              المستوى يُحسب كمتوسط للمكتسبة
+            <span className="text-[0.62rem] text-zinc-400">
+              المستوى يُحسب تلقائياً من المكتسبة
             </span>
           </div>
 
-          {/* Add Subskill input in modal */}
-          <div className="flex flex-col gap-2 p-2 rounded-lg border border-white/8 bg-black/20">
-            <div className="flex items-center gap-1.5">
-              <Input
-                placeholder="اسم المهارة الفرعية (مثلاً: HTML)..."
-                value={subName}
-                onChange={(e) => setSubName(e.target.value)}
-                className="h-8 text-xs"
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    addSub();
-                  }
-                }}
-              />
-              <Button size="sm" type="button" className="h-8 text-xs bg-violet-600 hover:bg-violet-500" onClick={addSub}>
-                + أضف
-              </Button>
-            </div>
-            <div className="flex items-center justify-between text-xs">
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setSubStatus("active")}
-                  className={cn(
-                    "rounded px-2 py-0.5 text-[0.65rem] font-bold transition",
-                    subStatus === "active" ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/40" : "text-zinc-500"
-                  )}
-                >
-                  🟢 مكتسبة
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSubStatus("planned")}
-                  className={cn(
-                    "rounded px-2 py-0.5 text-[0.65rem] font-bold transition",
-                    subStatus === "planned" ? "bg-amber-500/20 text-amber-300 border border-amber-400/40" : "text-zinc-500"
-                  )}
-                >
-                  ⏳ في الخطة
-                </button>
-              </div>
-              {subStatus === "active" && (
-                <div className="flex items-center gap-1">
-                  <span className="text-[0.65rem] text-zinc-500">المستوى:</span>
-                  {[1, 2, 3, 4, 5].map((lv) => (
-                    <button
-                      key={lv}
-                      type="button"
-                      onClick={() => setSubLevel(lv)}
-                      className={cn(
-                        "size-5 rounded text-[0.65rem] font-bold",
-                        subLevel === lv ? "bg-brain-gradient text-white" : "bg-white/5 text-zinc-400"
-                      )}
-                    >
-                      {lv}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+          {/* Compact inline row to add subskill */}
+          <div className="flex items-center gap-1.5">
+            <Input
+              placeholder="اسم الفرع (مثلاً: HTML)..."
+              value={subName}
+              onChange={(e) => setSubName(e.target.value)}
+              className="h-8 text-xs flex-1 bg-black/40 border-white/10"
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addSub();
+                }
+              }}
+            />
+            <select
+              value={subStatus}
+              onChange={(e) => setSubStatus(e.target.value as "active" | "planned")}
+              className="h-8 rounded-lg border border-white/10 bg-zinc-900 px-2 text-[0.7rem] text-zinc-200 focus:outline-none focus:ring-1 focus:ring-violet-500"
+            >
+              <option value="active">🟢 مكتسبة</option>
+              <option value="planned">⏳ بالخطة</option>
+            </select>
+            {subStatus === "active" && (
+              <select
+                value={subLevel}
+                onChange={(e) => setSubLevel(Number(e.target.value))}
+                className="h-8 rounded-lg border border-white/10 bg-zinc-900 px-1.5 text-[0.7rem] font-bold text-violet-300 focus:outline-none focus:ring-1 focus:ring-violet-500"
+                title="المستوى"
+              >
+                {[1, 2, 3, 4, 5].map((lv) => (
+                  <option key={lv} value={lv}>
+                    م {lv}
+                  </option>
+                ))}
+              </select>
+            )}
+            <Button
+              size="sm"
+              type="button"
+              className="h-8 px-2.5 text-xs bg-violet-600 hover:bg-violet-500 text-white font-bold"
+              onClick={addSub}
+            >
+              <Plus className="size-3.5" />
+              أضف
+            </Button>
           </div>
 
-          {/* Subskills list in modal */}
-          {activeSubs.length > 0 && (
-            <div className="flex flex-col gap-1">
-              <span className="text-[0.65rem] font-bold text-emerald-400">المكتسبة ({activeSubs.length}):</span>
-              <div className="flex flex-wrap gap-1.5">
-                {activeSubs.map((s) => (
-                  <div key={s.id} className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2 py-0.5 text-xs">
-                    <span className="font-bold text-zinc-200">{s.name}</span>
-                    <span className="text-[0.65rem] text-emerald-400 font-bold">مستوى {s.level}</span>
-                    <button type="button" onClick={() => removeSub(s.id)} className="text-zinc-500 hover:text-rose-400 ms-1">
-                      ×
-                    </button>
-                  </div>
-                ))}
-              </div>
+          {/* Subskills tag list with compact scroll */}
+          {activeSubs.length > 0 || plannedSubs.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-0.5 pt-0.5">
+              {activeSubs.map((s) => (
+                <span
+                  key={s.id}
+                  className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[0.68rem] text-emerald-200"
+                >
+                  <span className="size-1.5 rounded-full bg-emerald-400" />
+                  <span className="font-semibold">{s.name}</span>
+                  <span className="text-[0.62rem] text-emerald-300 font-mono">({s.level}/5)</span>
+                  <button
+                    type="button"
+                    onClick={() => removeSub(s.id)}
+                    className="text-zinc-400 hover:text-rose-400 ms-0.5 transition"
+                    title="حذف"
+                  >
+                    <X className="size-3" />
+                  </button>
+                </span>
+              ))}
+              {plannedSubs.map((s) => (
+                <span
+                  key={s.id}
+                  className="inline-flex items-center gap-1 rounded-md border border-dashed border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[0.68rem] text-amber-200"
+                >
+                  <span className="size-1.5 rounded-full bg-amber-400" />
+                  <span className="font-semibold">{s.name}</span>
+                  <span className="text-[0.6rem] text-amber-300/80">(خطة)</span>
+                  <button
+                    type="button"
+                    onClick={() => removeSub(s.id)}
+                    className="text-zinc-400 hover:text-rose-400 ms-0.5 transition"
+                    title="حذف"
+                  >
+                    <X className="size-3" />
+                  </button>
+                </span>
+              ))}
             </div>
-          )}
-
-          {plannedSubs.length > 0 && (
-            <div className="flex flex-col gap-1">
-              <span className="text-[0.65rem] font-bold text-amber-400">في الخطة ({plannedSubs.length}):</span>
-              <div className="flex flex-wrap gap-1.5">
-                {plannedSubs.map((s) => (
-                  <div key={s.id} className="flex items-center gap-1.5 rounded-lg border border-dashed border-amber-400/40 bg-amber-500/5 px-2 py-0.5 text-xs">
-                    <span className="text-amber-200">{s.name}</span>
-                    <button type="button" onClick={() => removeSub(s.id)} className="text-zinc-500 hover:text-rose-400 ms-1">
-                      ×
-                    </button>
-                  </div>
-                ))}
-              </div>
+          ) : (
+            <div className="py-1 text-center text-[0.65rem] text-zinc-500">
+              لم تضف فروع بعد — أضف المهارات المكتسبة أو المخططة من الحقل بالأعلى
             </div>
           )}
         </div>
       )}
 
+      {/* Proof / Notes */}
       <div>
-        <Label className="text-xs text-zinc-500">إثبات (سطر لكل دليل)</Label>
-        <Textarea rows={2} placeholder="مثلاً: دورة / مشروع / تطبيق عملي" value={f.proof} onChange={(e) => setF({ ...f, proof: e.target.value })} />
+        <Label className="text-[0.7rem] text-zinc-400 font-medium mb-1 block">
+          إثبات أو ملاحظة (اختياري)
+        </Label>
+        <Textarea
+          rows={2}
+          placeholder="مثلاً: دورة / مشروع / تطبيق عملي"
+          value={f.proof}
+          onChange={(e) => setF({ ...f, proof: e.target.value })}
+          className="min-h-[46px] max-h-[64px] text-xs py-1.5 resize-none"
+        />
       </div>
     </div>
   );
