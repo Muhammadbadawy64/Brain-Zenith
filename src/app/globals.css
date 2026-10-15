@@ -358,4 +358,9 @@
     text-shadow: none !important;
     transition: none !important;
   }
+
+  /* Prevent browsers from printing raw URL text after links in PDF */
+  a[href]::after {
+    content: none !important;
+  }
 }

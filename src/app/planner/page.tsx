@@ -1346,15 +1346,59 @@ function PrintCalendar({
   stats: ReturnType<typeof plannerStats>;
 }) {
   const coursesById = new Map(courses.map((c) => [c.id, c]));
+  const plannerUrl = typeof window !== "undefined" && window.location.origin
+    ? `${window.location.origin}/planner`
+    : "https://brain-zenith.vercel.app/planner";
+
   return (
     <div className="print-only" dir="rtl">
       <div style={{ padding: "2mm" }}>
         <div className="flex items-end justify-between border-b-2 pb-2" style={{ borderColor: "#111827" }}>
           <div>
-            <h1 style={{ fontSize: "19pt", fontWeight: 900, color: "#111827", lineHeight: 1.1 }}>
+            <a
+              href={plannerUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "7px",
+                textDecoration: "none",
+                marginBottom: "4px",
+              }}
+              title="فتح منصة Brain Zenith"
+            >
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: "24px",
+                  height: "24px",
+                  borderRadius: "7px",
+                  background: "linear-gradient(110deg, #8b5cf6 0%, #d946ef 100%)",
+                  color: "#ffffff",
+                }}
+              >
+                <svg viewBox="0 0 24 24" style={{ width: "15px", height: "15px", overflow: "visible" }}>
+                  <path
+                    d="M3 12 C7 6, 10 18, 14 12 S21 12 21 12"
+                    fill="none"
+                    stroke="#ffffff"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                  />
+                  <circle cx="14" cy="12" r="2.2" fill="#fbbf24" />
+                </svg>
+              </span>
+              <span style={{ fontSize: "11pt", fontWeight: 900, color: "#6d28d9", letterSpacing: "-0.01em" }}>
+                Brain Zenith
+              </span>
+            </a>
+            <h1 style={{ fontSize: "18pt", fontWeight: 900, color: "#111827", lineHeight: 1.1 }}>
               مخطط التعلم والدراسة
             </h1>
-            <p style={{ fontSize: "10pt", color: "#374151", marginTop: "2px" }}>
+            <p style={{ fontSize: "9.5pt", color: "#374151", marginTop: "2px" }}>
               {monthLabel} · {stats.courses} كورس · {stats.lessons} درس ({stats.completed} منجز)
             </p>
           </div>
@@ -1434,9 +1478,65 @@ function PrintCalendar({
           })}
         </div>
 
-        <p style={{ marginTop: "6px", fontSize: "7.5pt", color: "#6b7280", textAlign: "center" }}>
-          Brain Zenith · علّم على المربّع جنب كل درس بعد ما تخلصه — وخلّي الخطة قدام عينك على الحيطة.
-        </p>
+        <div
+          style={{
+            marginTop: "8px",
+            paddingTop: "6px",
+            borderTop: "1px dashed #d1d5db",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            fontSize: "8pt",
+            color: "#6b7280",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+            <a
+              href={plannerUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "5px",
+                textDecoration: "none",
+                fontWeight: 800,
+                color: "#6d28d9",
+              }}
+              title="فتح المنصة"
+            >
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: "16px",
+                  height: "16px",
+                  borderRadius: "5px",
+                  background: "linear-gradient(110deg, #8b5cf6 0%, #d946ef 100%)",
+                  color: "#ffffff",
+                }}
+              >
+                <svg viewBox="0 0 24 24" style={{ width: "10px", height: "10px" }}>
+                  <path
+                    d="M3 12 C7 6, 10 18, 14 12 S21 12 21 12"
+                    fill="none"
+                    stroke="#ffffff"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                  />
+                  <circle cx="14" cy="12" r="2.5" fill="#fbbf24" />
+                </svg>
+              </span>
+              <span>Brain Zenith</span>
+            </a>
+            <span>· نظام تشغيل شغفك</span>
+          </div>
+
+          <div>
+            علّم على المربّع (✓) جنب كل درس بعد ما تخلصه — وخلّي الخطة قدام عينك على الحيطة.
+          </div>
+        </div>
       </div>
     </div>
   );
