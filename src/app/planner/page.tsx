@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import {
   CalendarDays,
@@ -134,6 +134,25 @@ export default function PlannerPage() {
   const [deleteCourse, setDeleteCourse] = useState<Course | null>(null);
   const [deleteLesson, setDeleteLesson] = useState<Lesson | null>(null);
   const [backlogOpen, setBacklogOpen] = useState(true);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("planner_backlog_open");
+      if (saved !== null) {
+        setBacklogOpen(saved === "true");
+      }
+    } catch {}
+  }, []);
+
+  const handleToggleBacklog = () => {
+    setBacklogOpen((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("planner_backlog_open", String(next));
+      } catch {}
+      return next;
+    });
+  };
   const [dragOver, setDragOver] = useState<string | null>(null);
   const [schedulingId, setSchedulingId] = useState<string | null>(null);
   const [shiftDay, setShiftDay] = useState<string | null>(null);
@@ -390,7 +409,7 @@ export default function PlannerPage() {
 
               <BacklogPanel
                 open={backlogOpen}
-                onToggle={() => setBacklogOpen((v) => !v)}
+                onToggle={handleToggleBacklog}
                 backlog={backlog}
                 coursesById={coursesById}
                 schedulingId={schedulingId}

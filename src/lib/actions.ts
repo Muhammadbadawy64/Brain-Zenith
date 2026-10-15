@@ -696,7 +696,13 @@ export function deleteMilestone(s: BrainState, goalId: string, milestoneId: stri
 export function checkinGoal(
   s: BrainState,
   goalId: string,
-  input: { date: string; status: CheckinStatus | null; reflection: string }
+  input: {
+    date: string;
+    status: CheckinStatus | null;
+    reflection: string;
+    inControl?: boolean;
+    reasonTag?: string;
+  }
 ): BrainState {
   const state = clone(s);
   const goal = state.goals.find((g) => g.id === goalId);
@@ -714,6 +720,8 @@ export function checkinGoal(
       date: input.date,
       status: input.status,
       reflection: input.reflection,
+      inControl: input.inControl,
+      reasonTag: input.reasonTag,
     };
     if (existing >= 0) goal.checkins[existing] = entry;
     else goal.checkins.push(entry);

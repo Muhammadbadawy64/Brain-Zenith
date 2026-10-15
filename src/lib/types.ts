@@ -218,6 +218,8 @@ export interface GoalCheckin {
   date: string;
   status: CheckinStatus;
   reflection: string;
+  inControl?: boolean; // true = جوا دايرة تأثيري, false = برا دايرة تأثيري
+  reasonTag?: string; // e.g. "تسويف ومماطلة", "هروب وتشتت", "مرض", etc.
 }
 
 export interface GoalReviewCheckin {

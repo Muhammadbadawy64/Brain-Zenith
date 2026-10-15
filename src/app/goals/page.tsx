@@ -24,6 +24,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Trophy,
+  PieChart,
 } from "lucide-react";
 import { useBrain } from "@/components/store";
 import { Goal, GoalType, CheckinStatus } from "@/lib/types";
@@ -99,6 +100,17 @@ const TYPE_META: Record<
 
 const TYPE_ORDER: GoalType[] = ["identity", "skill", "project", "habit"];
 
+const MISSED_REASON_TAGS = [
+  { label: "تسويف ومماطلة", emoji: "⏳", defaultInControl: true },
+  { label: "هروب وتشتت", emoji: "📱", defaultInControl: true },
+  { label: "إرهاق واستنزاف طاقة", emoji: "🔋", defaultInControl: true },
+  { label: "مرض أو عارض صحي", emoji: "🤒", defaultInControl: false },
+  { label: "ظرف طارئ أو عائلي", emoji: "🚨", defaultInControl: false },
+  { label: "ضغط شغل والتزامات", emoji: "💼", defaultInControl: false },
+  { label: "سبب آخر", emoji: "💬", defaultInControl: true },
+];
+
+
 const TEMPLATE_MILESTONES: Record<GoalType, string[]> = {
   identity: ["أتصرف بشكل مختلف في موقف حقيقي", "أقول للشخص القريب إني اتغيرت", "أحس إني فخور بنفسي"],
   skill: ["أتدرب 3 مرات في الأسبوع", "أعمل مثال عملي", "أشرحه لحد عنده نفس المشكلة"],
@@ -137,6 +149,25 @@ export default function GoalsPage() {
     for (const t of TYPE_ORDER) init[t] = true;
     return init;
   });
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("goals_sections_open");
+      if (saved) {
+        setOpen((prev) => ({ ...prev, ...JSON.parse(saved) }));
+      }
+    } catch {}
+  }, []);
+
+  const toggleSection = (key: string) => {
+    setOpen((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      try {
+        localStorage.setItem("goals_sections_open", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
 
   const [achievedOpen, setAchievedOpen] = useState(false);
 
@@ -248,7 +279,7 @@ export default function GoalsPage() {
               <GlassCard key={type} className={cn("p-0", meta.border)}>
                 <button
                   type="button"
-                  onClick={() => setOpen((o) => ({ ...o, [type]: !isOpen }))}
+                  onClick={() => toggleSection(type)}
                   className="flex w-full items-center gap-3 rounded-2xl px-5 py-4 text-right"
                 >
                   <span className={cn("grid size-9 place-items-center rounded-xl", meta.bg)} style={{ color: meta.color }}>
@@ -283,7 +314,7 @@ export default function GoalsPage() {
             <GlassCard className="p-0 opacity-80">
               <button
                 type="button"
-                onClick={() => setOpen((o) => ({ ...o, archive: !open.archive }))}
+                onClick={() => toggleSection("archive")}
                 className="flex w-full items-center gap-3 rounded-2xl px-5 py-4 text-right"
               >
                 <span className="grid size-9 place-items-center rounded-xl bg-zinc-500/10 text-zinc-400">
@@ -518,6 +549,11 @@ function GoalCard({
 
   const [showHistory, setShowHistory] = useState(true);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [missedStep, setMissedStep] = useState(false);
+  const [missedTag, setMissedTag] = useState<string>("");
+  const [missedInControl, setMissedInControl] = useState<boolean | null>(null);
+  const [missedNote, setMissedNote] = useState<string>("");
+  const [showMissedAnalysis, setShowMissedAnalysis] = useState(false);
 
   useEffect(() => {
     const saved = localStorage.getItem(`goal_hist_${goal.id}`);
@@ -530,6 +566,7 @@ function GoalCard({
     localStorage.setItem(`goal_hist_${goal.id}`, String(next));
   };
   const [showCalendar, setShowCalendar] = useState(false);
+  const currentCheckin = goal.checkins.find((c) => c.date === selectedDay);
 
   return (
     <motion.div layout initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
@@ -657,6 +694,9 @@ function GoalCard({
               <Button size="icon-sm" variant="ghost" onClick={() => setShowCalendar(true)} aria-label="التقويم الشهري" title="التقويم الشهري">
                 <CalendarDays className="size-3.5" />
               </Button>
+              <Button size="icon-sm" variant="ghost" onClick={() => setShowMissedAnalysis(true)} aria-label="تحليل الأيام الفائتة والأنماط" title="تحليل الأيام الفائتة والأنماط" className="text-zinc-400 hover:text-rose-300">
+                <PieChart className="size-3.5" />
+              </Button>
             </div>
           </div>
           {showHistory && (
@@ -682,62 +722,225 @@ function GoalCard({
         </DialogContent>
       </Dialog>
     
-      <Dialog open={!!selectedDay} onOpenChange={(open) => !open && setSelectedDay(null)}>
-        <DialogContent className="max-w-xs">
-          <DialogHeader>
-            <DialogTitle className="text-center font-black">
-              تسجيل حالة يوم {selectedDay && fmtDay(selectedDay)}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="flex flex-col gap-2 mt-4">
-            <Button 
-              variant="outline" 
-              className="justify-start gap-3 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border-emerald-500/20"
-              onClick={() => { 
-                actions.checkinGoal(goal.id, { date: selectedDay!, status: "done", reflection: "" }); 
-                celebrate("streak");
-                setSelectedDay(null); 
-              }}
-            >
-              <div className="size-3 rounded-full bg-emerald-500" />
-              <span>تمام (أنجزته)</span>
-            </Button>
-            <Button 
-              variant="outline" 
-              className="justify-start gap-3 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border-amber-500/20"
-              onClick={() => { 
-                actions.checkinGoal(goal.id, { date: selectedDay!, status: "partial", reflection: "" }); 
-                setSelectedDay(null); 
-              }}
-            >
-              <div className="size-3 rounded-full bg-amber-500" />
-              <span>جزئي (عملت جزء منه)</span>
-            </Button>
-            <Button 
-              variant="outline" 
-              className="justify-start gap-3 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border-rose-500/20"
-              onClick={() => { 
-                actions.checkinGoal(goal.id, { date: selectedDay!, status: "missed", reflection: "" }); 
-                setSelectedDay(null); 
-              }}
-            >
-              <div className="size-3 rounded-full bg-rose-500" />
-              <span>فاتني (معملتوش)</span>
-            </Button>
-            <div className="h-px bg-white/5 my-1" />
-            <Button 
-              variant="ghost" 
-              className="text-zinc-500 hover:text-zinc-300"
-              onClick={() => { 
-                actions.checkinGoal(goal.id, { date: selectedDay!, status: null, reflection: "" }); 
-                setSelectedDay(null); 
-              }}
-            >
-              مسح الإدخال
-            </Button>
-          </div>
+      <Dialog open={!!selectedDay} onOpenChange={(open) => {
+        if (!open) {
+          setSelectedDay(null);
+          setMissedStep(false);
+        }
+      }}>
+        <DialogContent className={cn("transition-all", missedStep ? "max-w-sm" : "max-w-xs")}>
+          {!missedStep ? (
+            <>
+              <DialogHeader>
+                <DialogTitle className="text-center font-black">
+                  تسجيل حالة يوم {selectedDay && fmtDay(selectedDay)}
+                </DialogTitle>
+              </DialogHeader>
+              <div className="flex flex-col gap-2 mt-4">
+                <Button 
+                  variant="outline" 
+                  className="justify-start gap-3 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border-emerald-500/20"
+                  onClick={() => { 
+                    actions.checkinGoal(goal.id, { date: selectedDay!, status: "done", reflection: "" }); 
+                    celebrate("streak");
+                    setSelectedDay(null); 
+                  }}
+                >
+                  <div className="size-3 rounded-full bg-emerald-500" />
+                  <span>تمام (أنجزته)</span>
+                </Button>
+                <Button 
+                  variant="outline" 
+                  className="justify-start gap-3 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border-amber-500/20"
+                  onClick={() => { 
+                    actions.checkinGoal(goal.id, { date: selectedDay!, status: "partial", reflection: "" }); 
+                    setSelectedDay(null); 
+                  }}
+                >
+                  <div className="size-3 rounded-full bg-amber-500" />
+                  <span>جزئي (عملت جزء منه)</span>
+                </Button>
+                <Button 
+                  variant="outline" 
+                  className="justify-start gap-3 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border-rose-500/20"
+                  onClick={() => { 
+                    if (currentCheckin?.status === "missed") {
+                      setMissedTag(currentCheckin.reasonTag || "");
+                      setMissedInControl(currentCheckin.inControl ?? null);
+                      setMissedNote(currentCheckin.reflection || "");
+                    } else {
+                      setMissedTag("");
+                      setMissedInControl(null);
+                      setMissedNote("");
+                    }
+                    setMissedStep(true);
+                  }}
+                >
+                  <div className="size-3 rounded-full bg-rose-500" />
+                  <div className="flex-1 flex items-center justify-between">
+                    <span>فاتني (معملتوش)</span>
+                    <ChevronLeft className="size-3.5 opacity-60" />
+                  </div>
+                </Button>
+                <div className="h-px bg-white/5 my-1" />
+                <Button 
+                  variant="ghost" 
+                  className="text-zinc-500 hover:text-zinc-300"
+                  onClick={() => { 
+                    actions.checkinGoal(goal.id, { date: selectedDay!, status: null, reflection: "" }); 
+                    setSelectedDay(null); 
+                  }}
+                >
+                  مسح الإدخال
+                </Button>
+              </div>
+            </>
+          ) : (
+            <div className="flex flex-col gap-3">
+              <DialogHeader className="text-right">
+                <div className="flex items-center justify-between">
+                  <DialogTitle className="text-sm font-black text-rose-300">
+                    ليه فاتك اليوم ده؟ 🤔
+                  </DialogTitle>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-xs text-zinc-400 gap-1 px-2"
+                    onClick={() => setMissedStep(false)}
+                  >
+                    <span>رجوع</span>
+                    <ChevronLeft className="size-3.5 -scale-x-100" />
+                  </Button>
+                </div>
+                <DialogDescription className="text-[0.7rem] text-zinc-400">
+                  اختياري — تحديد السبب ودائرة التأثير بيساعدك تكشف الأنماط.
+                </DialogDescription>
+              </DialogHeader>
+
+              {/* Tags */}
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[0.68rem] font-bold text-zinc-400">السبب الأقرب:</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {MISSED_REASON_TAGS.map((t) => (
+                    <button
+                      key={t.label}
+                      type="button"
+                      onClick={() => {
+                        if (missedTag === t.label) {
+                          setMissedTag("");
+                        } else {
+                          setMissedTag(t.label);
+                          if (missedInControl === null && t.defaultInControl !== undefined) {
+                            setMissedInControl(t.defaultInControl);
+                          }
+                        }
+                      }}
+                      className={cn(
+                        "flex items-center gap-1 rounded-lg border px-2 py-1 text-[0.65rem] font-bold transition",
+                        missedTag === t.label
+                          ? "border-rose-400/60 bg-rose-500/20 text-rose-200"
+                          : "border-white/10 bg-white/[0.02] text-zinc-400 hover:text-white"
+                      )}
+                    >
+                      <span>{t.emoji}</span>
+                      <span>{t.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Circle of Control */}
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[0.68rem] font-bold text-zinc-400">دايرة التأثير:</span>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMissedInControl(true)}
+                    className={cn(
+                      "flex flex-col items-center gap-1 rounded-xl border p-2 text-center transition",
+                      missedInControl === true
+                        ? "border-amber-400/60 bg-amber-500/20 text-amber-200"
+                        : "border-white/10 bg-white/[0.02] text-zinc-400 hover:border-white/20"
+                    )}
+                  >
+                    <span className="text-sm">🎯</span>
+                    <span className="text-xs font-bold">جوا دايرة تأثيري</span>
+                    <span className="text-[0.58rem] text-zinc-500">كان بإمكاني التحكم فيه (تسويف/كسل)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMissedInControl(false)}
+                    className={cn(
+                      "flex flex-col items-center gap-1 rounded-xl border p-2 text-center transition",
+                      missedInControl === false
+                        ? "border-sky-400/60 bg-sky-500/20 text-sky-200"
+                        : "border-white/10 bg-white/[0.02] text-zinc-400 hover:border-white/20"
+                    )}
+                  >
+                    <span className="text-sm">🌧️</span>
+                    <span className="text-xs font-bold">برا دايرة تأثيري</span>
+                    <span className="text-[0.58rem] text-zinc-500">ظرف قاهر خارج عن إرادتي (مرض/طوارئ)</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Reflection Note */}
+              <div>
+                <Textarea
+                  rows={2}
+                  placeholder="ملاحظة سريعة أو درس لليوم القادم (اختياري)..."
+                  value={missedNote}
+                  onChange={(e) => setMissedNote(e.target.value)}
+                  className="text-xs resize-none"
+                />
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex items-center gap-2 pt-1">
+                <Button
+                  size="sm"
+                  className="flex-1 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs"
+                  onClick={() => {
+                    actions.checkinGoal(goal.id, {
+                      date: selectedDay!,
+                      status: "missed",
+                      reflection: missedNote.trim(),
+                      inControl: missedInControl !== null ? missedInControl : undefined,
+                      reasonTag: missedTag || undefined,
+                    });
+                    setSelectedDay(null);
+                    setMissedStep(false);
+                  }}
+                >
+                  حفظ وتسجيل كـ فاتني
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-zinc-500 hover:text-zinc-300 text-xs"
+                  onClick={() => {
+                    actions.checkinGoal(goal.id, {
+                      date: selectedDay!,
+                      status: "missed",
+                      reflection: "",
+                    });
+                    setSelectedDay(null);
+                    setMissedStep(false);
+                  }}
+                >
+                  تخطي بدون سبب
+                </Button>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
+
+      <MissedPatternsDialog
+        goal={goal}
+        open={showMissedAnalysis}
+        onOpenChange={setShowMissedAnalysis}
+      />
     </motion.div>
   );
 }
@@ -875,3 +1078,166 @@ const [currentMonth, setCurrentMonth] = useState(() => new Date(td));
   );
 }
 
+
+function MissedPatternsDialog({
+  goal,
+  open,
+  onOpenChange,
+}: {
+  goal: Goal;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const missedCheckins = useMemo(() => {
+    return (goal.checkins || [])
+      .filter((c) => c.status === "missed")
+      .sort((a, b) => b.date.localeCompare(a.date));
+  }, [goal.checkins]);
+
+  const total = missedCheckins.length;
+  const inControlCount = missedCheckins.filter((c) => c.inControl === true).length;
+  const outOfControlCount = missedCheckins.filter((c) => c.inControl === false).length;
+  const unknownControlCount = missedCheckins.filter((c) => c.inControl === undefined).length;
+
+  const inControlPct = total > 0 ? Math.round((inControlCount / total) * 100) : 0;
+  const outOfControlPct = total > 0 ? Math.round((outOfControlCount / total) * 100) : 0;
+
+  const tagCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const c of missedCheckins) {
+      if (c.reasonTag) {
+        counts[c.reasonTag] = (counts[c.reasonTag] || 0) + 1;
+      }
+    }
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  }, [missedCheckins]);
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-rose-400 font-black">
+            <PieChart className="size-5" />
+            تحليل أسباب الأيام الفائتة: {goal.title}
+          </DialogTitle>
+          <DialogDescription>
+            تحليل الأنماط لمعرفة هل الأسباب كانت بيدك وفي دايرة تأثيرك أم ظروف قهرية.
+          </DialogDescription>
+        </DialogHeader>
+
+        {total === 0 ? (
+          <div className="py-10 text-center flex flex-col items-center gap-2">
+            <Sparkles className="size-8 text-amber-400" />
+            <div className="text-sm font-bold text-zinc-200">سجل مثالي! مفيش أي يوم فاتك حتى الآن 🌟</div>
+            <div className="text-xs text-zinc-500">استمر على هذا الإيقاع المميز.</div>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-4 mt-2">
+            {/* Quick stats grid */}
+            <div className="grid grid-cols-3 gap-2">
+              <div className="rounded-xl border border-white/8 bg-white/[0.02] p-2.5 text-center">
+                <span className="text-[0.62rem] text-zinc-500 block">إجمالي الفائت</span>
+                <span className="text-base font-black text-rose-300">{total} يوم</span>
+              </div>
+              <div className="rounded-xl border border-amber-400/20 bg-amber-500/10 p-2.5 text-center">
+                <span className="text-[0.62rem] text-amber-300 block">جوا دايرة تأثيرك</span>
+                <span className="text-base font-black text-amber-200">{inControlCount} <span className="text-[0.65rem] font-normal">({inControlPct}%)</span></span>
+              </div>
+              <div className="rounded-xl border border-sky-400/20 bg-sky-500/10 p-2.5 text-center">
+                <span className="text-[0.62rem] text-sky-300 block">برا دايرة تأثيرك</span>
+                <span className="text-base font-black text-sky-200">{outOfControlCount} <span className="text-[0.65rem] font-normal">({outOfControlPct}%)</span></span>
+              </div>
+            </div>
+
+            {/* Circle of Control visual bar */}
+            <div className="rounded-xl border border-white/8 bg-white/[0.02] p-3 flex flex-col gap-2">
+              <div className="flex items-center justify-between text-xs font-bold">
+                <span className="text-amber-300 flex items-center gap-1">
+                  <span>🎯</span>
+                  <span>داخلي (بيدك): {inControlPct}%</span>
+                </span>
+                <span className="text-sky-300 flex items-center gap-1">
+                  <span>خارجي (ظروف): {outOfControlPct}%</span>
+                  <span>🌧️</span>
+                </span>
+              </div>
+              <div className="h-2 w-full rounded-full bg-white/5 flex overflow-hidden">
+                <div style={{ width: `${inControlPct}%` }} className="bg-amber-500 transition-all" />
+                <div style={{ width: `${outOfControlPct}%` }} className="bg-sky-500 transition-all" />
+                {unknownControlCount > 0 && (
+                  <div style={{ width: `${Math.round((unknownControlCount / total) * 100)}%` }} className="bg-zinc-600 transition-all" />
+                )}
+              </div>
+            </div>
+
+            {/* Psychological Insight / Coaching Note */}
+            <div className="rounded-xl border border-violet-400/25 bg-violet-500/10 p-3 flex items-start gap-2.5">
+              <Sparkles className="size-4 text-violet-400 shrink-0 mt-0.5" />
+              <div className="text-xs leading-relaxed text-violet-200">
+                {inControlCount >= outOfControlCount ? (
+                  <span>
+                    <strong>تحليل النمط:</strong> معظم الأيام الفائتة تقع <strong>داخل دائرة تأثيرك</strong> (مثل التسويف أو الإرهاق). هذا مؤشر إيجابي؛ لأن الحل بيدك أنت! جرّب تقليل حجم الخطوة اليومية أو ربطها بوقت محدد.
+                  </span>
+                ) : (
+                  <span>
+                    <strong>تحليل النمط:</strong> معظم الأيام الفائتة كانت ناتجة عن <strong>ظروف قاهرة خارج إرادتك</strong> (مثل المرض أو الطوارئ). لا داعي لجلد الذات؛ الأهم هو الاستئناف فور انتهاء الظرف.
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Tag breakdown */}
+            {tagCounts.length > 0 && (
+              <div>
+                <span className="text-xs font-bold text-zinc-400 mb-1.5 block">الأنماط الأكثر تكراراً:</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {tagCounts.map(([tag, count]) => (
+                    <div key={tag} className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-xs">
+                      <span className="font-bold text-zinc-200">{tag}</span>
+                      <span className="rounded-full bg-rose-500/20 text-rose-300 px-1.5 py-0.2 text-[0.65rem] font-bold">
+                        {count} {count === 1 ? "مرة" : "مرات"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Timeline history */}
+            <div>
+              <span className="text-xs font-bold text-zinc-400 mb-1.5 block">سجل الأيام وملاحظاتها:</span>
+              <div className="flex flex-col gap-2 max-h-52 overflow-y-auto pr-1">
+                {missedCheckins.map((c) => (
+                  <div key={c.date} className="rounded-xl border border-white/5 bg-white/[0.02] p-2.5 flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold font-feature-latin text-zinc-300">{fmtDay(c.date)}</span>
+                      <div className="flex items-center gap-1.5">
+                        {c.reasonTag && (
+                          <Badge variant="outline" className="border-rose-400/30 bg-rose-500/10 text-rose-300 text-[0.62rem]">
+                            {c.reasonTag}
+                          </Badge>
+                        )}
+                        {c.inControl !== undefined && (
+                          <Badge variant="outline" className={cn("text-[0.62rem]", c.inControl ? "border-amber-400/30 bg-amber-500/10 text-amber-300" : "border-sky-400/30 bg-sky-500/10 text-sky-300")}>
+                            {c.inControl ? "🎯 جوا تأثيري" : "🌧️ برا تأثيري"}
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                    {c.reflection ? (
+                      <p className="text-xs text-zinc-400 italic bg-black/20 rounded p-1.5 border border-white/5">
+                        «{c.reflection}»
+                      </p>
+                    ) : (
+                      <span className="text-[0.65rem] text-zinc-600">لم يُسجل سبب مفصل لهذا اليوم</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
