@@ -197,7 +197,7 @@ export default function SkillsPage() {
       <PageHeader
         icon={<TrendingUp className="size-6" />}
         title="المهارات المستدامة (Evergreen Skills)"
-        subtitle="المهارات القابلة للتحويل هي أصولك الحقيقية — وبتحل مشكلة = بتقدر ترقي مستواها."
+        subtitle="المهارات المستدامة هي أصولك العابرة لكل اهتماماتك — وربط المهارة بحل مشكلة واقعية يفتح لك ترقية مستواها."
         actions={
           <GradientButton onClick={() => { setF({ name: "", type: "evergreen", level: 3, proof: "", isUmbrella: false, subSkills: [] }); setAddOpen(true); }} className="gap-1.5">
             <Plus className="size-4" />
@@ -850,8 +850,8 @@ function SkillForm({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="evergreen">مستدامة</SelectItem>
-              <SelectItem value="technical">تقنية</SelectItem>
+              <SelectItem value="evergreen">مستدامة (عابرة للمجالات)</SelectItem>
+              <SelectItem value="technical">تقنية (أداة أو مجال محدد)</SelectItem>
             </SelectContent>
           </Select>
         </div>
