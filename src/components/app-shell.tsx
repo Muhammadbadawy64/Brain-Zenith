@@ -660,7 +660,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <TooltipProvider>
       <NotificationEngine />
       <GradientBlobs />
-      <div className="mx-auto flex min-h-dvh w-full max-w-7xl">
+      <div className="mx-auto flex min-h-dvh w-full max-w-7xl 2xl:max-w-[1536px]">
         <aside
           className={cn(
             "sticky top-0 z-50 hidden h-dvh shrink-0 flex-col gap-4 overflow-y-auto no-scrollbar border-l border-white/5 bg-sidebar/60 px-3 py-5 transition-all duration-300 ease-in-out lg:flex",
@@ -705,7 +705,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </header>
 
-          <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 pb-24 sm:px-6 lg:pb-10">
+          <main className="mx-auto w-full max-w-5xl xl:max-w-6xl flex-1 px-4 py-6 pb-24 sm:px-6 lg:pb-10">
             {children}
           </main>
 

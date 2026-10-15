@@ -116,7 +116,25 @@
   }
   html {
     @apply font-sans;
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
+
+  /* Responsive Root Scaling for Laptop & Desktop displays to achieve optimal 110% zoom readability natively */
+  @media (min-width: 1024px) {
+    html {
+      font-size: 17.2px;
+    }
+  }
+
+  @media (min-width: 1440px) {
+    html {
+      font-size: 17.6px;
+    }
+  }
+
   .font-feature-latin {
     font-family: var(--font-inter);
   }
