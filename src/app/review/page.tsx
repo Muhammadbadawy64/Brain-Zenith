@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -17,7 +16,6 @@ import {
   FileText,
   FileDown,
   ClipboardCopy,
-  LayoutDashboard,
   Brain,
   Plus,
   Trash2,
@@ -268,30 +266,6 @@ export default function WeeklyReviewPage() {
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
-      {/* Top Breadcrumb & Return to Hub */}
-      <div className="flex items-center justify-between text-xs text-zinc-400">
-        <Link
-          href="/app"
-          className="group inline-flex items-center gap-1.5 rounded-lg border border-white/5 bg-white/[0.02] px-3 py-1.5 text-zinc-400 transition hover:border-emerald-500/30 hover:bg-emerald-500/10 hover:text-emerald-300"
-        >
-          <LayoutDashboard className="size-3.5 text-emerald-400 transition group-hover:-translate-x-0.5" />
-          <span>الرجوع للمركز القيادي</span>
-        </Link>
-
-        <div className="flex items-center gap-2">
-          {streak > 0 && (
-            <Badge variant="outline" className="gap-1 border-amber-500/30 bg-amber-500/10 text-amber-300">
-              <Flame className="size-3.5" />
-              <span className="font-feature-latin font-bold">{streak}</span>
-              <span>أسابيع متتالية</span>
-            </Badge>
-          )}
-          <Badge variant="outline" className="border-white/10 bg-white/[0.02] text-zinc-300">
-            {weekLabel}
-          </Badge>
-        </div>
-      </div>
-
       {/* Main Page Header */}
       <PageHeader
         icon={<CalendarCheck className="size-6 text-fuchsia-400" />}
@@ -299,16 +273,16 @@ export default function WeeklyReviewPage() {
         subtitle="وقفتك الاستراتيجية كل أسبوع — بتجمع حصادك، بتفرز دروسك، وبتحدد بوصلة واحدة محكمة للأسبوع الجديد عشان متتشتتش."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Link href="/app">
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-1.5 border-emerald-500/30 bg-emerald-500/10 font-bold text-emerald-300 hover:bg-emerald-500/20"
-              >
-                <LayoutDashboard className="size-4" />
-                <span>المركز</span>
-              </Button>
-            </Link>
+            {streak > 0 && (
+              <Badge variant="outline" className="gap-1 border-amber-500/30 bg-amber-500/10 text-amber-300">
+                <Flame className="size-3.5" />
+                <span className="font-feature-latin font-bold">{streak}</span>
+                <span>أسابيع متتالية</span>
+              </Badge>
+            )}
+            <Badge variant="outline" className="border-white/10 bg-white/[0.04] text-zinc-300">
+              {weekLabel}
+            </Badge>
           </div>
         }
       />
