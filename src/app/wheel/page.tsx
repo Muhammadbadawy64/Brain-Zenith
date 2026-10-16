@@ -17,7 +17,12 @@ import {
   Sparkles,
   ShieldAlert,
   Lightbulb,
+  Wand2,
+  Compass,
+  Loader2,
+  Zap,
 } from "lucide-react";
+import { toast } from "sonner";
 import { useBrain } from "@/components/store";
 import { lifeWheelAverage, wheelBalance } from "@/lib/derive";
 import { startOfWeek } from "@/lib/db";
@@ -96,6 +101,70 @@ export default function WheelPage() {
   const [emoji, setEmoji] = useState("");
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState("popular");
+
+  // TOWS & AI Insights state
+  const [towsOpen, setTowsOpen] = useState(false);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [loadingAi, setLoadingAi] = useState(false);
+  const [aiInsights, setAiInsights] = useState<{
+    goldenFocus: string;
+    blindspotAlert: string;
+    strategicActions: { title: string; description: string; type: "goal" | "skill" }[];
+    encouragement: string;
+  } | null>(null);
+
+  const handleConvertToGoal = (text: string) => {
+    actions.addGoal({
+      title: `علاج / استثمار: ${text}`,
+      type: "project",
+    });
+    toast.success(`تمت إضافة «${text}» كهدف في صفحة الأهداف! 🎯`);
+    celebrate("solve");
+  };
+
+  const handleConvertToSkill = (text: string) => {
+    actions.addSkill({
+      name: text,
+      type: "evergreen",
+      level: 1,
+      proof: [],
+    });
+    toast.success(`تمت إضافة «${text}» كمهارة قيد التطوير في صفحة المهارات! ⚡`);
+    celebrate("solve");
+  };
+
+  const fetchAiInsights = async () => {
+    const s = state.swot?.strengths || [];
+    const w = state.swot?.weaknesses || [];
+    const o = state.swot?.opportunities || [];
+    const t = state.swot?.threats || [];
+
+    if (s.length === 0 && w.length === 0 && o.length === 0 && t.length === 0) {
+      toast.info("أضف بعض نقاط الـ SWOT أولاً ليتمكن الذكاء الاصطناعي من تحليلها.");
+      return;
+    }
+
+    setAiModalOpen(true);
+    setLoadingAi(true);
+    try {
+      const res = await fetch("/api/ai/swot-insights", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ strengths: s, weaknesses: w, opportunities: o, threats: t }),
+      });
+      const data = await res.json();
+      if (data.error) {
+        toast.error(data.error);
+      } else {
+        setAiInsights(data);
+        celebrate("message");
+      }
+    } catch {
+      toast.error("تعذر توليد الرؤى الاستراتيجية حالياً.");
+    } finally {
+      setLoadingAi(false);
+    }
+  };
 
   const snapshots = useMemo(
     () => state.lifeWheel.slice().sort((a, b) => (a.at < b.at ? 1 : -1)),
@@ -289,13 +358,37 @@ export default function WheelPage() {
           <PageHeader 
             icon={<CircleDot className="size-6 text-indigo-400" />} 
             title="تحليل SWOT" 
-            subtitle="نقاط القوة، الضعف، الفرص والتهديدات - مرقمة ومرتبة واجه بها نفسك بشفافية لتحديد أولويات نموك." 
+            subtitle="نقاط القوة، الضعف، الفرص والتهديدات - مرقمة ومحولة لإجراءات واستراتيجيات لنموك المتوازن." 
           />
-          {((state.swot?.strengths?.length || 0) +
-            (state.swot?.weaknesses?.length || 0) +
-            (state.swot?.opportunities?.length || 0) +
-            (state.swot?.threats?.length || 0)) > 0 && (
-            <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setTowsOpen(true)}
+              className="h-8 gap-1.5 text-xs border-indigo-500/30 bg-indigo-500/5 hover:bg-indigo-500/15 text-indigo-300 font-bold"
+            >
+              <Compass className="size-3.5 text-indigo-400" />
+              مصفوفة TOWS 🧭
+            </Button>
+            <GradientButton
+              size="sm"
+              onClick={fetchAiInsights}
+              disabled={loadingAi}
+              className="h-8 gap-1.5 text-xs font-bold shadow-md shadow-violet-500/20"
+            >
+              {loadingAi ? <Loader2 className="size-3.5 animate-spin" /> : <Wand2 className="size-3.5" />}
+              استشارة AI ذكية ✨
+            </GradientButton>
+          </div>
+        </div>
+
+        {/* Strategic Ratio Bar */}
+        {((state.swot?.strengths?.length || 0) +
+          (state.swot?.weaknesses?.length || 0) +
+          (state.swot?.opportunities?.length || 0) +
+          (state.swot?.threats?.length || 0)) > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/5 bg-white/[0.02] p-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1 text-[0.68rem] font-bold text-emerald-300">
                 <Sparkles className="size-3" />
                 عوامل إيجابية (قوة وفرص): {(state.swot?.strengths?.length || 0) + (state.swot?.opportunities?.length || 0)}
@@ -305,8 +398,11 @@ export default function WheelPage() {
                 عوامل حذر (ضعف وتحديات): {(state.swot?.weaknesses?.length || 0) + (state.swot?.threats?.length || 0)}
               </span>
             </div>
-          )}
-        </div>
+            <span className="text-[0.68rem] text-zinc-500">
+              💡 اضغط على أيقونة 🎯 بجانب أي نقطة لتحويلها فوراً لهدف، أو ⚡ لتحويلها لمهارة.
+            </span>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {/* Strengths */}
@@ -317,6 +413,8 @@ export default function WheelPage() {
             icon={<Sparkles className="size-4 text-emerald-400" />}
             items={state.swot?.strengths || []}
             onChange={(items) => actions.updateSwot("strengths", items)}
+            onConvertToGoal={handleConvertToGoal}
+            onConvertToSkill={handleConvertToSkill}
             placeholder="أضف نقطة قوة جديدة واضغط Enter..."
             color={{
               border: "border-emerald-500/25",
@@ -337,6 +435,8 @@ export default function WheelPage() {
             icon={<ShieldAlert className="size-4 text-rose-400" />}
             items={state.swot?.weaknesses || []}
             onChange={(items) => actions.updateSwot("weaknesses", items)}
+            onConvertToGoal={handleConvertToGoal}
+            onConvertToSkill={handleConvertToSkill}
             placeholder="أضف نقطة ضعف لتطويرها واضغط Enter..."
             color={{
               border: "border-rose-500/25",
@@ -357,6 +457,8 @@ export default function WheelPage() {
             icon={<Target className="size-4 text-sky-400" />}
             items={state.swot?.opportunities || []}
             onChange={(items) => actions.updateSwot("opportunities", items)}
+            onConvertToGoal={handleConvertToGoal}
+            onConvertToSkill={handleConvertToSkill}
             placeholder="أضف فرصة واعدة واضغط Enter..."
             color={{
               border: "border-sky-500/25",
@@ -377,6 +479,8 @@ export default function WheelPage() {
             icon={<CircleDot className="size-4 text-amber-400" />}
             items={state.swot?.threats || []}
             onChange={(items) => actions.updateSwot("threats", items)}
+            onConvertToGoal={handleConvertToGoal}
+            onConvertToSkill={handleConvertToSkill}
             placeholder="أضف تهديد أو تحدي لتفاديه واضغط Enter..."
             color={{
               border: "border-amber-500/25",
@@ -657,6 +761,24 @@ export default function WheelPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <TowsDialog
+        open={towsOpen}
+        onOpenChange={setTowsOpen}
+        state={state}
+        actions={actions}
+        onConvertToGoal={handleConvertToGoal}
+      />
+
+      <AiInsightsDialog
+        open={aiModalOpen}
+        onOpenChange={setAiModalOpen}
+        loading={loadingAi}
+        insights={aiInsights}
+        onRegenerate={fetchAiInsights}
+        onConvertToGoal={handleConvertToGoal}
+        onConvertToSkill={handleConvertToSkill}
+      />
     </div>
   );
 }
@@ -667,6 +789,8 @@ interface SwotQuadrantProps {
   icon: React.ReactNode;
   items: string[];
   onChange: (items: string[]) => void;
+  onConvertToGoal?: (text: string) => void;
+  onConvertToSkill?: (text: string) => void;
   placeholder: string;
   badgeLabel: string;
   color: {
@@ -686,6 +810,8 @@ function SwotQuadrant({
   icon,
   items,
   onChange,
+  onConvertToGoal,
+  onConvertToSkill,
   placeholder,
   badgeLabel,
   color,
@@ -834,9 +960,29 @@ function SwotQuadrant({
                 )}
               </div>
 
-              {/* Action Buttons: Reorder, Edit, Delete */}
+              {/* Action Buttons: Convert to Goal, Convert to Skill, Reorder, Edit, Delete */}
               {editingIndex !== idx && (
                 <div className="flex items-center gap-0.5 opacity-80 group-hover:opacity-100 transition-opacity shrink-0">
+                  {onConvertToGoal && (
+                    <button
+                      type="button"
+                      onClick={() => onConvertToGoal(item)}
+                      className="grid size-6 place-items-center rounded text-zinc-400 hover:text-fuchsia-300 hover:bg-fuchsia-500/15 transition"
+                      title="تحويل إلى هدف في صفحة الأهداف 🎯"
+                    >
+                      <Target className="size-3 text-fuchsia-400" />
+                    </button>
+                  )}
+                  {onConvertToSkill && (
+                    <button
+                      type="button"
+                      onClick={() => onConvertToSkill(item)}
+                      className="grid size-6 place-items-center rounded text-zinc-400 hover:text-cyan-300 hover:bg-cyan-500/15 transition"
+                      title="تحويل إلى مهارة في صفحة المهارات ⚡"
+                    >
+                      <Zap className="size-3 text-cyan-400" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => handleMoveUp(idx)}
@@ -901,6 +1047,382 @@ function SwotQuadrant({
         </Button>
       </div>
     </GlassCard>
+  );
+}
+
+// ──────────────────────────────────────────────
+// TOWS Matrix Dialog Component
+// ──────────────────────────────────────────────
+interface TowsDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  state: any;
+  actions: any;
+  onConvertToGoal: (text: string) => void;
+}
+
+function TowsDialog({ open, onOpenChange, state, actions, onConvertToGoal }: TowsDialogProps) {
+  const tows = state.swot?.tows || { so: [], wo: [], st: [], wt: [] };
+
+  const [inputSO, setInputSO] = useState("");
+  const [inputWO, setInputWO] = useState("");
+  const [inputST, setInputST] = useState("");
+  const [inputWT, setInputWT] = useState("");
+
+  const addStrategy = (quadrant: "so" | "wo" | "st" | "wt", val: string, setter: (s: string) => void) => {
+    const trimmed = val.trim();
+    if (!trimmed) return;
+    const current = tows[quadrant] || [];
+    actions.updateSwotTows(quadrant, [...current, trimmed]);
+    setter("");
+    celebrate("solve");
+  };
+
+  const removeStrategy = (quadrant: "so" | "wo" | "st" | "wt", index: number) => {
+    const current = tows[quadrant] || [];
+    actions.updateSwotTows(quadrant, current.filter((_: unknown, i: number) => i !== index));
+  };
+
+  const QUADS = [
+    {
+      id: "so" as const,
+      title: "استراتيجيات هجومية SO (القوة × الفرص)",
+      desc: "كيف تستغل نقاط قوتك لاقتناص أكبر الفرص الخارجية؟",
+      inputVal: inputSO,
+      setInput: setInputSO,
+      border: "border-emerald-500/30",
+      bg: "bg-emerald-500/[0.03]",
+      badge: "bg-emerald-500/20 text-emerald-300 border-emerald-500/40",
+      icon: <Sparkles className="size-4 text-emerald-400" />,
+      items: tows.so || [],
+    },
+    {
+      id: "wo" as const,
+      title: "استراتيجيات علاجية WO (الضعف × الفرص)",
+      desc: "كيف تستغل الفرص الخارجية لتجاوز أو معالجة نقاط ضعفك؟",
+      inputVal: inputWO,
+      setInput: setInputWO,
+      border: "border-sky-500/30",
+      bg: "bg-sky-500/[0.03]",
+      badge: "bg-sky-500/20 text-sky-300 border-sky-500/40",
+      icon: <Target className="size-4 text-sky-400" />,
+      items: tows.wo || [],
+    },
+    {
+      id: "st" as const,
+      title: "استراتيجيات دفاعية ST (القوة × التهديدات)",
+      desc: "كيف تستخدم نقاط قوتك لتفادي أو امتصاص التهديدات الخارجية؟",
+      inputVal: inputST,
+      setInput: setInputST,
+      border: "border-amber-500/30",
+      bg: "bg-amber-500/[0.03]",
+      badge: "bg-amber-500/20 text-amber-300 border-amber-500/40",
+      icon: <ShieldAlert className="size-4 text-amber-400" />,
+      items: tows.st || [],
+    },
+    {
+      id: "wt" as const,
+      title: "استراتيجيات وقائية WT (الضعف × التهديدات)",
+      desc: "كيف تقلل من نقاط ضعفك لتجنب الوقوع في المخاطر والتهديدات؟",
+      inputVal: inputWT,
+      setInput: setInputWT,
+      border: "border-rose-500/30",
+      bg: "bg-rose-500/[0.03]",
+      badge: "bg-rose-500/20 text-rose-300 border-rose-500/40",
+      icon: <CircleDot className="size-4 text-rose-400" />,
+      items: tows.wt || [],
+    },
+  ];
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[860px] p-5 gap-4 max-h-[90vh] overflow-hidden flex flex-col">
+        <DialogHeader className="gap-1 pb-2 border-b border-white/5">
+          <div className="flex items-center gap-2">
+            <span className="grid size-8 place-items-center rounded-lg bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+              <Compass className="size-4" />
+            </span>
+            <div>
+              <DialogTitle className="text-base font-bold text-zinc-100">
+                مصفوفة الربط الاستراتيجي (TOWS Matrix)
+              </DialogTitle>
+              <DialogDescription className="text-xs text-zinc-400">
+                حوّل تحليل SWOT إلى خطط تحرك ذكية بربط عوامل قوتك وضعفك مع الفرص والمخاطر.
+              </DialogDescription>
+            </div>
+          </div>
+        </DialogHeader>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 overflow-y-auto pr-1 flex-1">
+          {QUADS.map((q) => (
+            <div
+              key={q.id}
+              className={cn("rounded-2xl border p-3.5 flex flex-col gap-2.5 transition-all", q.border, q.bg)}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-xs text-zinc-200 flex items-center gap-1.5">
+                  {q.icon}
+                  {q.title}
+                </span>
+                <Badge variant="outline" className={cn("text-[0.62rem] font-mono px-1.5 py-0", q.badge)}>
+                  {q.items.length}
+                </Badge>
+              </div>
+
+              <p className="text-[0.68rem] text-zinc-400 leading-relaxed">{q.desc}</p>
+
+              {/* Items List */}
+              <div className="flex flex-col gap-1.5 min-h-[48px] max-h-36 overflow-y-auto pr-0.5">
+                {q.items.length === 0 ? (
+                  <div className="text-center py-3 text-[0.68rem] text-zinc-500 border border-dashed border-white/5 rounded-lg">
+                    لا توجد استراتيجيات بعد — أضف واحدة بالأسفل
+                  </div>
+                ) : (
+                  q.items.map((item: string, idx: number) => (
+                    <div
+                      key={idx}
+                      className="group flex items-center justify-between gap-2 rounded-lg border border-white/5 bg-white/[0.03] p-1.5 text-xs text-zinc-200"
+                    >
+                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                        <span className="font-mono text-[0.65rem] text-zinc-500 font-bold shrink-0">
+                          #{idx + 1}
+                        </span>
+                        <span className="truncate text-[0.72rem]">{item}</span>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onConvertToGoal(item)}
+                          className="px-1.5 py-0.5 rounded text-[0.62rem] font-bold bg-fuchsia-500/15 text-fuchsia-300 hover:bg-fuchsia-500/25 transition"
+                          title="تحويل إلى هدف"
+                        >
+                          + هدف 🎯
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeStrategy(q.id, idx)}
+                          className="grid size-5 place-items-center rounded text-zinc-500 hover:text-rose-400 transition"
+                          title="حذف"
+                        >
+                          <Trash2 className="size-3" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* Quick Add */}
+              <div className="flex items-center gap-1.5 pt-1.5 border-t border-white/5">
+                <Input
+                  value={q.inputVal}
+                  onChange={(e) => q.setInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      addStrategy(q.id, q.inputVal, q.setInput);
+                    }
+                  }}
+                  placeholder="أضف استراتيجية واضغط Enter..."
+                  className="h-7 text-xs bg-black/40 border-white/10"
+                />
+                <Button
+                  size="sm"
+                  onClick={() => addStrategy(q.id, q.inputVal, q.setInput)}
+                  disabled={!q.inputVal.trim()}
+                  className="h-7 px-2.5 text-xs font-bold shrink-0"
+                >
+                  <Plus className="size-3" />
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <DialogFooter className="pt-2 border-t border-white/5 sm:justify-between items-center">
+          <span className="text-[0.68rem] text-zinc-500">
+            تُحفظ استراتيجيات TOWS سحابياً وتتحول لأهداف حقيقية بنقرة واحدة
+          </span>
+          <Button size="sm" variant="outline" onClick={() => onOpenChange(false)} className="h-8 text-xs px-4">
+            تم
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ──────────────────────────────────────────────
+// AI SWOT Insights Dialog Component
+// ──────────────────────────────────────────────
+interface AiInsightsDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  loading: boolean;
+  insights: {
+    goldenFocus: string;
+    blindspotAlert: string;
+    strategicActions: { title: string; description: string; type: "goal" | "skill" }[];
+    encouragement: string;
+  } | null;
+  onRegenerate: () => void;
+  onConvertToGoal: (text: string) => void;
+  onConvertToSkill: (text: string) => void;
+}
+
+function AiInsightsDialog({
+  open,
+  onOpenChange,
+  loading,
+  insights,
+  onRegenerate,
+  onConvertToGoal,
+  onConvertToSkill,
+}: AiInsightsDialogProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[620px] p-5 gap-4 max-h-[85vh] overflow-hidden flex flex-col">
+        <DialogHeader className="gap-1 pb-2 border-b border-white/5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="grid size-8 place-items-center rounded-lg bg-violet-500/15 text-violet-300 border border-violet-500/30">
+                <Wand2 className="size-4" />
+              </span>
+              <div>
+                <DialogTitle className="text-base font-bold text-zinc-100 flex items-center gap-1.5">
+                  الاستشارة والرؤى الاستراتيجية الذكية
+                  <Badge variant="outline" className="text-[0.62rem] bg-violet-500/10 text-violet-300 border-violet-500/20">
+                    AI Insights
+                  </Badge>
+                </DialogTitle>
+                <DialogDescription className="text-xs text-zinc-400">
+                  تحليل استراتيجي لمصفوفة SWOT الخاصة بك لربط قوتك بفرصك وتأمين نقاط ضعفك.
+                </DialogDescription>
+              </div>
+            </div>
+            {!loading && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={onRegenerate}
+                className="h-7 gap-1 text-xs text-zinc-400 hover:text-zinc-200"
+                title="إعادة التوليد"
+              >
+                <RefreshCw className="size-3" />
+                تحديث
+              </Button>
+            )}
+          </div>
+        </DialogHeader>
+
+        {loading ? (
+          <div className="py-12 flex flex-col items-center justify-center gap-3 text-center">
+            <Loader2 className="size-8 text-violet-400 animate-spin" />
+            <p className="text-sm font-bold text-zinc-200">جاري تحليل نقاط قوتك وضعفك وفرصك وتحدياتك...</p>
+            <p className="text-xs text-zinc-500">نستخلص لك الآن التركيز الذهبي وأفضل الخطوات العملية.</p>
+          </div>
+        ) : insights ? (
+          <div className="flex flex-col gap-3.5 overflow-y-auto pr-1 flex-1 text-xs">
+            {/* Golden Focus */}
+            <div className="rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/[0.08] via-transparent to-transparent p-4 flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-amber-300 flex items-center gap-1.5 text-xs">
+                  <Sparkles className="size-4 text-amber-400" />
+                  التركيز الذهبي لهذا الأسبوع (Golden Focus)
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onConvertToGoal(insights.goldenFocus)}
+                  className="h-6 px-2 text-[0.65rem] border-amber-500/30 text-amber-300 hover:bg-amber-500/10 font-bold"
+                >
+                  أضف كهدف 🎯
+                </Button>
+              </div>
+              <p className="text-zinc-200 leading-relaxed text-xs sm:text-sm font-semibold">
+                {insights.goldenFocus}
+              </p>
+            </div>
+
+            {/* Blindspot Alert */}
+            <div className="rounded-2xl border border-rose-500/30 bg-gradient-to-br from-rose-500/[0.08] via-transparent to-transparent p-4 flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-rose-300 flex items-center gap-1.5 text-xs">
+                  <ShieldAlert className="size-4 text-rose-400" />
+                  نقطة الحذر والعمى الاستراتيجي (Blindspot Alert)
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onConvertToSkill(insights.blindspotAlert)}
+                  className="h-6 px-2 text-[0.65rem] border-rose-500/30 text-rose-300 hover:bg-rose-500/10 font-bold"
+                >
+                  أضف للمهارات ⚡
+                </Button>
+              </div>
+              <p className="text-zinc-300 leading-relaxed text-xs">
+                {insights.blindspotAlert}
+              </p>
+            </div>
+
+            {/* Strategic Actions */}
+            <div className="flex flex-col gap-2">
+              <span className="font-bold text-zinc-300 flex items-center gap-1.5 text-xs">
+                <Target className="size-3.5 text-sky-400" />
+                الخطوات العملية المقترحة
+              </span>
+              <div className="flex flex-col gap-2">
+                {insights.strategicActions?.map((act, i) => (
+                  <div
+                    key={i}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-white/[0.03] p-3 transition hover:bg-white/[0.05]"
+                  >
+                    <div className="flex flex-col gap-0.5 min-w-0">
+                      <span className="font-bold text-zinc-200 text-xs">{act.title}</span>
+                      <span className="text-[0.68rem] text-zinc-400 leading-relaxed">{act.description}</span>
+                    </div>
+                    {act.type === "goal" ? (
+                      <Button
+                        size="sm"
+                        onClick={() => onConvertToGoal(act.title)}
+                        className="h-7 px-2.5 text-[0.68rem] font-bold bg-fuchsia-600 hover:bg-fuchsia-500 text-white shrink-0"
+                      >
+                        + هدف 🎯
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        onClick={() => onConvertToSkill(act.title)}
+                        className="h-7 px-2.5 text-[0.68rem] font-bold bg-cyan-600 hover:bg-cyan-500 text-white shrink-0"
+                      >
+                        + مهارة ⚡
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Encouragement */}
+            {insights.encouragement && (
+              <div className="rounded-xl border border-violet-500/20 bg-violet-500/5 p-3 text-center text-[0.72rem] text-violet-300 font-medium">
+                💬 {insights.encouragement}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="py-8 text-center text-xs text-zinc-400">
+            اضغط على زر التحديث لتوليد الرؤى الاستراتيجية.
+          </div>
+        )}
+
+        <DialogFooter className="pt-2 border-t border-white/5 sm:justify-end items-center">
+          <Button size="sm" variant="outline" onClick={() => onOpenChange(false)} className="h-8 text-xs px-4">
+            إغلاق
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

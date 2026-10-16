@@ -2104,8 +2104,31 @@ export function setSettings(s: BrainState, patch: Partial<AppSettings>): BrainSt
   state.settings = { ...state.settings, ...patch };
   return state;
 }
-export function toggleValue(s: BrainState, valueName: string): BrainState { const state = clone(s); const v = state.values.find((x) => x.name === valueName); if (v) { v.weight = v.weight >= 100 ? 0 : 100; } else { state.values.push({ id: uid('val'), name: valueName, weight: 100, duels: 0 }); } return state; }
+
+export function toggleValue(s: BrainState, valueName: string): BrainState {
+  const state = clone(s);
+  const v = state.values.find((x) => x.name === valueName);
+  if (v) {
+    v.weight = v.weight >= 100 ? 0 : 100;
+  } else {
+    state.values.push({ id: uid("val"), name: valueName, weight: 100, duels: 0 });
+  }
+  return state;
+}
+
 export function updateSwot(s: BrainState, category: 'strengths' | 'weaknesses' | 'opportunities' | 'threats', items: string[]): BrainState { const state = clone(s); if (!state.swot) { state.swot = { strengths: [], weaknesses: [], opportunities: [], threats: [] }; } state.swot[category] = items; return state; }
+
+export function updateSwotTows(s: BrainState, quadrant: 'so' | 'wo' | 'st' | 'wt', items: string[]): BrainState {
+  const state = clone(s);
+  if (!state.swot) {
+    state.swot = { strengths: [], weaknesses: [], opportunities: [], threats: [] };
+  }
+  if (!state.swot.tows) {
+    state.swot.tows = { so: [], wo: [], st: [], wt: [] };
+  }
+  state.swot.tows[quadrant] = items;
+  return state;
+}
 
   export function deleteClaritySession(s: BrainState, sessionId: string): BrainState {
     const state = clone(s);

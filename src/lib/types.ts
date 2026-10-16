@@ -416,6 +416,12 @@ export interface SwotAnalysis {
   weaknesses: string[];
   opportunities: string[];
   threats: string[];
+  tows?: {
+    so: string[];
+    wo: string[];
+    st: string[];
+    wt: string[];
+  };
 }
 
 export interface BrainState {
