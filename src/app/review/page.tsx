@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -16,6 +17,7 @@ import {
   FileText,
   FileDown,
   ClipboardCopy,
+  LayoutDashboard,
   Brain,
   Plus,
   Trash2,
@@ -322,6 +324,16 @@ export default function WeeklyReviewPage() {
         subtitle="وقفتك الاستراتيجية كل أسبوع — بتجمع حصادك، بتفرز دروسك، وبتحدد بوصلة واحدة محكمة للأسبوع الجديد عشان متتشتتش."
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <Link href="/app">
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1.5 border-emerald-500/30 bg-emerald-500/10 font-bold text-emerald-300 hover:bg-emerald-500/20"
+              >
+                <LayoutDashboard className="size-4" />
+                <span>المركز</span>
+              </Button>
+            </Link>
             {streak > 0 && (
               <Badge variant="outline" className="gap-1 border-amber-500/30 bg-amber-500/10 text-amber-300">
                 <Flame className="size-3.5" />

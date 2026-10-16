@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -13,6 +14,7 @@ import {
   Puzzle,
   Flower2,
   FolderOpen,
+  LayoutDashboard,
   Calendar,
   CalendarDays,
   History,
@@ -262,6 +264,16 @@ export default function JournalPage() {
         subtitle="مساحتك الحرة للتفريغ والتفكير اليومي. دوّن ما يجول في خاطرك وسيقوم الذكاء الاصطناعي باستخراج الأفكار والمشاكل لتغذية مسارك."
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <Link href="/app">
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1.5 border-emerald-500/30 bg-emerald-500/10 font-bold text-emerald-300 hover:bg-emerald-500/20"
+              >
+                <LayoutDashboard className="size-4" />
+                <span>المركز</span>
+              </Button>
+            </Link>
             <Button
               variant="outline"
               size="sm"
