@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 import { BrainState } from "@/lib/types";
-import { DB_KEY, loadBrain, saveBrain, migrate, getDbKey } from "@/lib/db";
+import { DB_KEY, loadBrain, saveBrain, migrate, getDbKey, hasMeaningfulData } from "@/lib/db";
 import * as actionsLib from "@/lib/actions";
 
 import { useAuth } from "@/components/auth-provider";
@@ -82,7 +82,10 @@ export function BrainProvider({ children }: { children: React.ReactNode }) {
               const remoteState = migrate(data.state_json);
               const localTime = localState.lastUpdated || 0;
               const remoteTime = remoteState.lastUpdated || 0;
-              if (remoteTime >= localTime) {
+              const remoteHasData = hasMeaningfulData(remoteState);
+              const localHasData = hasMeaningfulData(localState);
+              // Only adopt remote state if it has real data, or if local is completely empty
+              if (remoteHasData && (!localHasData || remoteTime >= localTime)) {
                 setState(remoteState);
                 return;
               }

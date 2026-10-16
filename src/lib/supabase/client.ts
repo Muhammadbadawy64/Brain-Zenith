@@ -1,4 +1,4 @@
-import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import { createBrowserClient } from "@supabase/ssr";
 
 type Database = {
   public: {
@@ -27,12 +27,13 @@ type Database = {
   };
 };
 
-let client: ReturnType<typeof createSupabaseClient<Database>> | null = null;
+let client: ReturnType<typeof createBrowserClient<Database>> | null = null;
 
 export function createClient() {
+  if (typeof window === "undefined") return null;
   if (client) return client;
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) return null;
-  client = createSupabaseClient<Database>(
+  client = createBrowserClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   );
