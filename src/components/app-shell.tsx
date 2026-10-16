@@ -20,7 +20,6 @@ import {
   BookText,
   Radar,
   Menu,
-  BrainCircuit,
   X,
   LogIn,
   LogOut,
@@ -861,9 +860,16 @@ export function ShellRouter({ children }: { children: React.ReactNode }) {
 
   if (pending || (isAuthOrLanding && user && !isLandingPreview)) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-[#0D0D12]">
-        <div className="grid size-14 animate-pulse-glow place-items-center rounded-2xl bg-brain-gradient text-white shadow-[0_10px_30px_-8px_rgba(217,70,239,0.8)]">
-          <BrainCircuit className="size-7" />
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[#0D0D12]">
+        <div className="relative animate-pulse-glow">
+          <BrainMark
+            className="size-16 rounded-2xl shadow-[0_10px_35px_-8px_rgba(217,70,239,0.9)]"
+            iconClassName="size-9"
+          />
+        </div>
+        <div className="flex items-center gap-1.5 text-xs font-black tracking-tight text-zinc-400">
+          <span>Brain</span>
+          <span className="text-brain-gradient">Zenith</span>
         </div>
       </div>
     );

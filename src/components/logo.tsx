@@ -3,14 +3,23 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
 
-export function BrainMark({ className }: { className?: string }) {
+export function BrainMark({
+  className,
+  iconClassName,
+}: {
+  className?: string;
+  iconClassName?: string;
+}) {
   const reduced = useReducedMotion();
   return (
     <span
-      className={cn("grid size-9 shrink-0 place-items-center rounded-xl bg-brain-gradient text-white shadow-[0_6px_18px_-6px_rgba(217,70,239,0.8)]", className)}
+      className={cn(
+        "grid size-9 shrink-0 place-items-center rounded-xl bg-brain-gradient text-white shadow-[0_6px_18px_-6px_rgba(217,70,239,0.8)]",
+        className
+      )}
       aria-hidden
     >
-      <svg viewBox="0 0 24 24" className="size-5 overflow-visible">
+      <svg viewBox="0 0 24 24" className={cn("size-5 overflow-visible", iconClassName)}>
         <motion.path
           d="M3 12 C7 6, 10 18, 14 12 S21 12 21 12"
           fill="none"

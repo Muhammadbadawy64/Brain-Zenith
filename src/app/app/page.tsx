@@ -13,7 +13,6 @@ import {
   Radar,
   Award,
   ChevronLeft,
-  BrainCircuit,
   Check,
   Compass,
   History,
@@ -21,6 +20,7 @@ import {
   FlaskConical,
   BookOpen,
 } from "lucide-react";
+import { BrainMark } from "@/components/logo";
 import { useBrain } from "@/components/store";
 import {
   GlassCard,
@@ -617,9 +617,7 @@ export default function Dashboard() {
             ) : (
               <GlassCard>
                 <div className="flex items-center gap-3">
-                  <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-500/15 text-amber-300">
-                    <BrainCircuit className="size-5" />
-                  </div>
+                  <BrainMark className="size-10 rounded-xl" iconClassName="size-5.5" />
                   <div>
                     <div className="text-sm font-bold">مشاكلك = خامة رسالتك</div>
                     <p className="text-xs text-zinc-400">
