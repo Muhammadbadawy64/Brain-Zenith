@@ -68,14 +68,32 @@ function normalizeSkillName(name: string): string {
     .replace(/ة/g, "ه");
 }
 
+type SkillFilter = "all" | "planned" | "umbrella" | "evergreen" | "technical";
+type SkillSort = "planned_first" | "level_desc" | "level_asc" | "newest" | "name";
+
 export default function SkillsPage() {
   const { state, actions } = useBrain();
-  const [filter, setFilter] = useState<SkillType | "all">("all");
+  const [filter, setFilter] = useState<SkillFilter>("all");
+  const [sortBy, setSortBy] = useState<SkillSort>("planned_first");
   const [query, setQuery] = useState("");
   const [addOpen, setAddOpen] = useState(false);
   const [editSkill, setEditSkill] = useState<Skill | null>(null);
   const [deleteSkill, setDeleteSkill] = useState<Skill | null>(null);
   const [lockedHint, setLockedHint] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("skills_sort_by");
+      if (saved) setSortBy(saved as SkillSort);
+    } catch {}
+  }, []);
+
+  const handleSortChange = (newSort: SkillSort) => {
+    setSortBy(newSort);
+    try {
+      localStorage.setItem("skills_sort_by", newSort);
+    } catch {}
+  };
 
   const [f, setF] = useState<{
     name: string;
@@ -93,15 +111,49 @@ export default function SkillsPage() {
     subSkills: [],
   });
 
+  const totalPlannedSkills = useMemo(
+    () => state.skills.filter((s) => (s.subSkills || []).some((sub) => sub.status === "planned")).length,
+    [state.skills]
+  );
+
   const skills = useMemo(() => {
     let list = state.skills;
-    if (filter !== "all") list = list.filter((s) => s.type === filter);
+    if (filter === "evergreen") list = list.filter((s) => s.type === "evergreen");
+    else if (filter === "technical") list = list.filter((s) => s.type === "technical");
+    else if (filter === "umbrella") list = list.filter((s) => s.isUmbrella);
+    else if (filter === "planned") {
+      list = list.filter((s) => (s.subSkills || []).some((sub) => sub.status === "planned"));
+    }
+
     if (query.trim()) {
       const q = query.trim().toLowerCase();
       list = list.filter((s) => s.name.toLowerCase().includes(q));
     }
-    return [...list].sort((a, b) => b.level - a.level);
-  }, [state.skills, filter, query]);
+
+    return [...list].sort((a, b) => {
+      if (sortBy === "planned_first") {
+        const plannedA = (a.subSkills || []).filter((sub) => sub.status === "planned").length;
+        const plannedB = (b.subSkills || []).filter((sub) => sub.status === "planned").length;
+        if (plannedA > 0 && plannedB === 0) return -1;
+        if (plannedB > 0 && plannedA === 0) return 1;
+        if (plannedA !== plannedB) return plannedB - plannedA;
+        return b.level - a.level;
+      }
+      if (sortBy === "level_desc") {
+        return b.level - a.level;
+      }
+      if (sortBy === "level_asc") {
+        return a.level - b.level;
+      }
+      if (sortBy === "newest") {
+        return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+      }
+      if (sortBy === "name") {
+        return a.name.localeCompare(b.name, "ar");
+      }
+      return b.level - a.level;
+    });
+  }, [state.skills, filter, query, sortBy]);
 
   const skillLinkedProblems = useMemo(
     () => new Set(state.skills.flatMap((s) => s.linkedProblemIds)),
@@ -278,15 +330,80 @@ export default function SkillsPage() {
         </div>
       )}
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex gap-1.5">
-          {(["all", "evergreen", "technical"] as const).map((t) => (
-            <Button key={t} size="sm" variant={filter === t ? "default" : "outline"} onClick={() => setFilter(t)}>
-              {t === "all" ? "الكل" : t === "evergreen" ? "مستدامة" : "تقنية"}
-            </Button>
-          ))}
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap gap-1.5 items-center">
+          <Button
+            size="sm"
+            variant={filter === "all" ? "default" : "outline"}
+            onClick={() => setFilter("all")}
+            className="text-xs h-8"
+          >
+            الكل
+          </Button>
+          <Button
+            size="sm"
+            variant={filter === "planned" ? "default" : "outline"}
+            onClick={() => setFilter("planned")}
+            className={cn(
+              "text-xs h-8 gap-1.5 transition",
+              filter === "planned"
+                ? "bg-amber-600 hover:bg-amber-500 text-white shadow-sm"
+                : "border-amber-400/30 text-amber-300 hover:bg-amber-500/10 hover:text-amber-200"
+            )}
+          >
+            <Clock className="size-3" />
+            فيها خطط {totalPlannedSkills > 0 ? `(${totalPlannedSkills})` : ""}
+          </Button>
+          <Button
+            size="sm"
+            variant={filter === "umbrella" ? "default" : "outline"}
+            onClick={() => setFilter("umbrella")}
+            className="text-xs h-8 gap-1.5"
+          >
+            <FolderTree className="size-3" />
+            شاملة
+          </Button>
+          <Button
+            size="sm"
+            variant={filter === "evergreen" ? "default" : "outline"}
+            onClick={() => setFilter("evergreen")}
+            className="text-xs h-8"
+          >
+            مستدامة
+          </Button>
+          <Button
+            size="sm"
+            variant={filter === "technical" ? "default" : "outline"}
+            onClick={() => setFilter("technical")}
+            className="text-xs h-8"
+          >
+            تقنية
+          </Button>
         </div>
-        <Input placeholder="دوّر على مهارة..." value={query} onChange={(e) => setQuery(e.target.value)} className="max-w-56" />
+
+        <div className="flex items-center gap-2">
+          {/* Sort Selector */}
+          <Select value={sortBy} onValueChange={(v) => handleSortChange(v as SkillSort)}>
+            <SelectTrigger className="h-8 text-xs w-[170px] bg-black/30 border-white/10">
+              <SelectValue placeholder="ترتيب حسب..." />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="planned_first">⏳ في الخطة أولاً</SelectItem>
+              <SelectItem value="level_desc">🏆 الأعلى مستوى</SelectItem>
+              <SelectItem value="level_asc">📈 الأقل مستوى</SelectItem>
+              <SelectItem value="newest">🕒 الأحدث إضافة</SelectItem>
+              <SelectItem value="name">🔤 أبجدياً</SelectItem>
+            </SelectContent>
+          </Select>
+
+          {/* Search Input */}
+          <Input
+            placeholder="دوّر على مهارة..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="h-8 text-xs max-w-44 bg-black/30"
+          />
+        </div>
       </div>
 
       {state.skills.length === 0 ? (
@@ -462,6 +579,12 @@ function SkillCard({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="truncate font-bold text-base text-zinc-100">{skill.name}</span>
+              {plannedSubs.length > 0 && (
+                <Badge variant="outline" className="border-amber-400/40 bg-amber-500/10 text-amber-300 text-[0.62rem] gap-1 font-bold">
+                  <Clock className="size-3" />
+                  {plannedSubs.length} في الخطة
+                </Badge>
+              )}
               {skill.isUmbrella && (
                 <Badge variant="outline" className="border-violet-400/30 bg-violet-500/10 text-violet-300 text-[0.62rem] gap-1">
                   <FolderTree className="size-3" />
