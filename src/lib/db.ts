@@ -360,6 +360,9 @@ export interface StorageSnapshot {
   notesCount: number;
   booksCount: number;
   totalItems: number;
+  problemTitles: string[];
+  skillNames: string[];
+  goalTitles: string[];
   state: BrainState;
   sizeKb: number;
 }
@@ -368,13 +371,9 @@ export function scanAllStorageSnapshots(): StorageSnapshot[] {
   if (typeof window === "undefined") return [];
   const results: StorageSnapshot[] = [];
 
-  for (let i = 0; i < window.localStorage.length; i++) {
-    const key = window.localStorage.key(i);
-    if (!key) continue;
+  const inspectRaw = (key: string, raw: string | null) => {
+    if (!raw || raw.length < 20) return;
     try {
-      const raw = window.localStorage.getItem(key);
-      if (!raw || raw.length < 20) continue;
-
       if (
         raw.includes('"problems"') ||
         raw.includes('"skills"') ||
@@ -393,6 +392,10 @@ export function scanAllStorageSnapshots(): StorageSnapshot[] {
           problemsCount + skillsCount + goalsCount + interestsCount + notesCount + booksCount;
         const score = countBrainItems(parsed);
 
+        const problemTitles = (parsed.problems ?? []).map((p) => p.title).slice(0, 20);
+        const skillNames = (parsed.skills ?? []).map((s) => s.name).slice(0, 15);
+        const goalTitles = (parsed.goals ?? []).map((g) => g.title).slice(0, 10);
+
         results.push({
           key,
           score,
@@ -403,6 +406,9 @@ export function scanAllStorageSnapshots(): StorageSnapshot[] {
           notesCount,
           booksCount,
           totalItems,
+          problemTitles,
+          skillNames,
+          goalTitles,
           state: parsed,
           sizeKb: Math.max(1, Math.round(new Blob([raw]).size / 1024)),
         });
@@ -410,6 +416,26 @@ export function scanAllStorageSnapshots(): StorageSnapshot[] {
     } catch {
       /* ignore invalid JSON */
     }
+  };
+
+  // 1. Scan localStorage
+  for (let i = 0; i < window.localStorage.length; i++) {
+    const key = window.localStorage.key(i);
+    if (!key) continue;
+    inspectRaw(key, window.localStorage.getItem(key));
+  }
+
+  // 2. Scan sessionStorage
+  try {
+    if (window.sessionStorage) {
+      for (let i = 0; i < window.sessionStorage.length; i++) {
+        const key = window.sessionStorage.key(i);
+        if (!key) continue;
+        inspectRaw(`session:${key}`, window.sessionStorage.getItem(key));
+      }
+    }
+  } catch {
+    /* ignore session errors */
   }
 
   return results.sort((a, b) => b.score - a.score);
