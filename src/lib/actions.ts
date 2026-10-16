@@ -1,4 +1,4 @@
-import { uid, nowIso, isoToDay, emptyBrain, addDays, today, MAX_ACTIVE_EXPERIMENTS, DEFAULT_LIFE_ROLES } from "@/lib/db";
+import { uid, nowIso, isoToDay, startOfWeek, emptyBrain, addDays, today, MAX_ACTIVE_EXPERIMENTS, DEFAULT_LIFE_ROLES } from "@/lib/db";
 import {
   BrainState,
   CheckinStatus,
@@ -1086,6 +1086,7 @@ export function deleteNote(s: BrainState, id: string): BrainState {
 export function addWeeklyReview(
   s: BrainState,
   input: {
+    weekStart?: string;
     wins: string[];
     struggles: string[];
     lessons: string[];
@@ -1096,9 +1097,10 @@ export function addWeeklyReview(
   }
 ): R {
   const state = clone(s);
+  const weekStart = input.weekStart || startOfWeek(new Date());
   const review = {
     id: uid("rev"),
-    weekStart: isoToDay(nowIso()),
+    weekStart,
     wins: input.wins,
     struggles: input.struggles,
     lessons: input.lessons,
@@ -1108,7 +1110,14 @@ export function addWeeklyReview(
     goalsCheckIn: input.goalsCheckIn,
     createdAt: nowIso(),
   };
-state.weeklyReviews.push(review);
+
+  const existingIdx = state.weeklyReviews.findIndex((r) => r.weekStart === weekStart);
+  if (existingIdx >= 0) {
+    state.weeklyReviews[existingIdx] = { ...state.weeklyReviews[existingIdx], ...review, id: state.weeklyReviews[existingIdx].id };
+  } else {
+    state.weeklyReviews.push(review);
+  }
+
   state.reviewDraft = null;
   pushNotification(state, {
     type: "system",
@@ -1117,6 +1126,12 @@ state.weeklyReviews.push(review);
     actionUrl: "/review",
   });
   return { state, id: review.id };
+}
+
+export function deleteWeeklyReview(s: BrainState, id: string): BrainState {
+  const state = clone(s);
+  state.weeklyReviews = (state.weeklyReviews || []).filter((r) => r.id !== id);
+  return state;
 }
 
 export function saveReviewDraft(
