@@ -2012,6 +2012,12 @@ export function saveJournalEntry(s: BrainState, date: string, content: string): 
   return state;
 }
 
+export function deleteJournalEntry(s: BrainState, date: string): BrainState {
+  const state = clone(s);
+  state.journal = (state.journal || []).filter((j) => j.date !== date);
+  return state;
+}
+
 export function saveClaritySession(
   s: BrainState,
   answers: Record<string, string>,
