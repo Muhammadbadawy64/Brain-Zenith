@@ -47,6 +47,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { ConfirmDialog } from "@/components/confirm";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
 const MOOD_OPTIONS: { value: number; emoji: string; label: string; desc: string }[] = [
@@ -75,6 +82,43 @@ export default function WeeklyReviewPage() {
   const [copied, setCopied] = useState(false);
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
   const [aiSummary, setAiSummary] = useState<string>("");
+
+  const [logModalOpen, setLogModalOpen] = useState(false);
+  const [activeLogTab, setActiveLogTab] = useState<"journals" | "problems" | "goals" | "books">("journals");
+
+  const addToWins = (text: string) => {
+    const clean = text.trim();
+    if (!clean) return;
+    if (!wins.includes(clean)) {
+      setWins((prev) => [...prev, clean]);
+    }
+    celebrate("message");
+  };
+
+  const addToStruggles = (text: string) => {
+    const clean = text.trim();
+    if (!clean) return;
+    if (!struggles.includes(clean)) {
+      setStruggles((prev) => [...prev, clean]);
+    }
+    celebrate("message");
+  };
+
+  const addToLessons = (text: string) => {
+    const clean = text.trim();
+    if (!clean) return;
+    if (!lessons.includes(clean)) {
+      setLessons((prev) => [...prev, clean]);
+    }
+    celebrate("message");
+  };
+
+  const appendToSelfDiscovery = (text: string) => {
+    const clean = text.trim();
+    if (!clean) return;
+    setSelfDiscovery((prev) => (prev ? `${prev}\n• ${clean}` : `• ${clean}`));
+    celebrate("message");
+  };
 
   // Review Form State
   const [wins, setWins] = useState<string[]>([]);
@@ -113,9 +157,9 @@ export default function WeeklyReviewPage() {
     // Active / solving problems
     const activeProbs = state.problems.filter((p) => p.status === "active" || p.status === "solving");
     // Journal entries in this week
-    const journals = (state.journal || []).filter(
-      (j) => j.date >= week && j.date <= weekEnd && j.content.trim()
-    );
+    const journals = (state.journal || [])
+      .filter((j) => j.date >= week && j.date <= weekEnd && j.content.trim())
+      .sort((a, b) => b.date.localeCompare(a.date));
     // Published content
     const published = state.contentItems.filter((c) => c.status === "published" && inRange(c.publishedAt));
     // Finished books
@@ -131,6 +175,11 @@ export default function WeeklyReviewPage() {
     }
 
     return {
+      solvedList: solved,
+      activeList: activeProbs,
+      journalList: journals,
+      publishedList: published,
+      readBooksList: finishedBooks,
       solvedProblems: solved.map((p) => p.title),
       activeProblems: activeProbs.map((p) => p.title),
       journalSnippets: journals.map((j) => `${j.date}: ${j.content.slice(0, 300)}`),
@@ -138,7 +187,7 @@ export default function WeeklyReviewPage() {
       readBooks: finishedBooks.map((b) => b.title),
       completedGoals: [...new Set(doneGoals)],
       totalActivityCount:
-        solved.length + activeProbs.length + journals.length + published.length + finishedBooks.length,
+        solved.length + activeProbs.length + journals.length + published.length + finishedBooks.length + doneGoals.length,
     };
   }, [state, week, weekEnd]);
 
@@ -288,46 +337,100 @@ export default function WeeklyReviewPage() {
       />
 
       {/* Live Weekly Activity Snapshot */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <GlassCard className="flex flex-col gap-1 p-3.5">
-          <span className="text-[0.7rem] font-medium text-zinc-400">مشاكل تم حلها</span>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-xl font-black text-emerald-300 tabular-nums">
-              {activityData.solvedProblems.length}
-            </span>
-            <span className="text-[0.65rem] text-zinc-500">مشكلة</span>
-          </div>
-        </GlassCard>
+      <div className="flex flex-col gap-2.5">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-bold text-zinc-400">حصاد نشاطك الفعلي هذا الأسبوع:</span>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setActiveLogTab("journals");
+              setLogModalOpen(true);
+            }}
+            className="h-7 gap-1.5 border-violet-500/30 bg-violet-500/10 text-xs font-bold text-violet-300 hover:bg-violet-500/20"
+          >
+            <BookText className="size-3.5" />
+            <span>فتح سجل أحداث الأسبوع التفصيلي ({activityData.totalActivityCount})</span>
+          </Button>
+        </div>
 
-        <GlassCard className="flex flex-col gap-1 p-3.5">
-          <span className="text-[0.7rem] font-medium text-zinc-400">يوميات هذا الأسبوع</span>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-xl font-black text-violet-300 tabular-nums">
-              {activityData.journalSnippets.length}
-            </span>
-            <span className="text-[0.65rem] text-zinc-500">تدوينة</span>
-          </div>
-        </GlassCard>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <GlassCard
+            onClick={() => {
+              setActiveLogTab("problems");
+              setLogModalOpen(true);
+            }}
+            className="group flex flex-col gap-1 p-3.5 cursor-pointer transition hover:border-emerald-500/40 hover:bg-emerald-500/[0.04]"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[0.7rem] font-medium text-zinc-400 group-hover:text-emerald-300 transition">مشاكل تم حلها</span>
+              <Eye className="size-3 text-zinc-600 group-hover:text-emerald-400 transition" />
+            </div>
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-xl font-black text-emerald-300 tabular-nums">
+                {activityData.solvedProblems.length}
+              </span>
+              <span className="text-[0.65rem] text-zinc-500">مشكلة</span>
+            </div>
+          </GlassCard>
 
-        <GlassCard className="flex flex-col gap-1 p-3.5">
-          <span className="text-[0.7rem] font-medium text-zinc-400">أهداف تم إنجازها</span>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-xl font-black text-cyan-300 tabular-nums">
-              {activityData.completedGoals.length}
-            </span>
-            <span className="text-[0.65rem] text-zinc-500">هدف</span>
-          </div>
-        </GlassCard>
+          <GlassCard
+            onClick={() => {
+              setActiveLogTab("journals");
+              setLogModalOpen(true);
+            }}
+            className="group flex flex-col gap-1 p-3.5 cursor-pointer transition hover:border-violet-500/40 hover:bg-violet-500/[0.04]"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[0.7rem] font-medium text-zinc-400 group-hover:text-violet-300 transition">يوميات هذا الأسبوع</span>
+              <Eye className="size-3 text-zinc-600 group-hover:text-violet-400 transition" />
+            </div>
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-xl font-black text-violet-300 tabular-nums">
+                {activityData.journalSnippets.length}
+              </span>
+              <span className="text-[0.65rem] text-zinc-500">تدوينة</span>
+            </div>
+          </GlassCard>
 
-        <GlassCard className="flex flex-col gap-1 p-3.5">
-          <span className="text-[0.7rem] font-medium text-zinc-400">محتوى وقراءات</span>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-xl font-black text-amber-300 tabular-nums">
-              {activityData.publishedContent.length + activityData.readBooks.length}
-            </span>
-            <span className="text-[0.65rem] text-zinc-500">عنصر</span>
-          </div>
-        </GlassCard>
+          <GlassCard
+            onClick={() => {
+              setActiveLogTab("goals");
+              setLogModalOpen(true);
+            }}
+            className="group flex flex-col gap-1 p-3.5 cursor-pointer transition hover:border-cyan-500/40 hover:bg-cyan-500/[0.04]"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[0.7rem] font-medium text-zinc-400 group-hover:text-cyan-300 transition">أهداف تم إنجازها</span>
+              <Eye className="size-3 text-zinc-600 group-hover:text-cyan-400 transition" />
+            </div>
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-xl font-black text-cyan-300 tabular-nums">
+                {activityData.completedGoals.length}
+              </span>
+              <span className="text-[0.65rem] text-zinc-500">هدف</span>
+            </div>
+          </GlassCard>
+
+          <GlassCard
+            onClick={() => {
+              setActiveLogTab("books");
+              setLogModalOpen(true);
+            }}
+            className="group flex flex-col gap-1 p-3.5 cursor-pointer transition hover:border-amber-500/40 hover:bg-amber-500/[0.04]"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[0.7rem] font-medium text-zinc-400 group-hover:text-amber-300 transition">محتوى وقراءات</span>
+              <Eye className="size-3 text-zinc-600 group-hover:text-amber-400 transition" />
+            </div>
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-xl font-black text-amber-300 tabular-nums">
+                {activityData.publishedContent.length + activityData.readBooks.length}
+              </span>
+              <span className="text-[0.65rem] text-zinc-500">عنصر</span>
+            </div>
+          </GlassCard>
+        </div>
       </div>
 
       {/* Case 1: Completed Review Showcase */}
@@ -797,6 +900,264 @@ export default function WeeklyReviewPage() {
         tone="destructive"
         onConfirm={confirmDelete}
       />
+
+      {/* Weekly Activity Log Modal */}
+      <Dialog open={logModalOpen} onOpenChange={setLogModalOpen}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-hidden flex flex-col p-0 border border-white/10 bg-[#0d0d12] shadow-2xl">
+          <DialogHeader className="p-5 border-b border-white/5 pb-4">
+            <div className="flex items-center gap-2.5">
+              <span className="grid size-9 place-items-center rounded-xl bg-violet-500/15 text-violet-400">
+                <BookText className="size-5" />
+              </span>
+              <div>
+                <DialogTitle className="text-base font-black text-white">
+                  سجل أحداث وحصاد الأسبوع 📜
+                </DialogTitle>
+                <DialogDescription className="text-xs text-zinc-400">
+                  استعرض كل ما أنجزته وسجلته في الأيام الماضية ({weekLabel}) واقتبس منه لمراجعتك.
+                </DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+
+          {/* Navigation Tabs */}
+          <div className="flex items-center gap-1.5 border-b border-white/5 px-5 pt-2 overflow-x-auto text-xs">
+            <button
+              type="button"
+              onClick={() => setActiveLogTab("journals")}
+              className={cn(
+                "flex items-center gap-1.5 border-b-2 px-3 py-2 font-bold transition",
+                activeLogTab === "journals"
+                  ? "border-violet-500 text-violet-300"
+                  : "border-transparent text-zinc-400 hover:text-zinc-200"
+              )}
+            >
+              <span>اليوميات</span>
+              <span className="rounded-full bg-white/10 px-1.5 text-[0.65rem] tabular-nums">
+                {activityData.journalList.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveLogTab("problems")}
+              className={cn(
+                "flex items-center gap-1.5 border-b-2 px-3 py-2 font-bold transition",
+                activeLogTab === "problems"
+                  ? "border-emerald-500 text-emerald-300"
+                  : "border-transparent text-zinc-400 hover:text-zinc-200"
+              )}
+            >
+              <span>المشاكل</span>
+              <span className="rounded-full bg-white/10 px-1.5 text-[0.65rem] tabular-nums">
+                {activityData.solvedList.length + activityData.activeList.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveLogTab("goals")}
+              className={cn(
+                "flex items-center gap-1.5 border-b-2 px-3 py-2 font-bold transition",
+                activeLogTab === "goals"
+                  ? "border-cyan-500 text-cyan-300"
+                  : "border-transparent text-zinc-400 hover:text-zinc-200"
+              )}
+            >
+              <span>الأهداف المنجزة</span>
+              <span className="rounded-full bg-white/10 px-1.5 text-[0.65rem] tabular-nums">
+                {activityData.completedGoals.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveLogTab("books")}
+              className={cn(
+                "flex items-center gap-1.5 border-b-2 px-3 py-2 font-bold transition",
+                activeLogTab === "books"
+                  ? "border-amber-500 text-amber-300"
+                  : "border-transparent text-zinc-400 hover:text-zinc-200"
+              )}
+            >
+              <span>الكتب والمحتوى</span>
+              <span className="rounded-full bg-white/10 px-1.5 text-[0.65rem] tabular-nums">
+                {activityData.readBooksList.length + activityData.publishedList.length}
+              </span>
+            </button>
+          </div>
+
+          {/* Tab Content */}
+          <div className="flex-1 overflow-y-auto p-5 space-y-3 thin-scrollbar">
+            {activeLogTab === "journals" && (
+              <>
+                {activityData.journalList.length === 0 ? (
+                  <div className="text-center py-8 text-xs text-zinc-500">
+                    لم تسجل تدوينات يومية في هذا الأسبوع بعد.
+                  </div>
+                ) : (
+                  activityData.journalList.map((j) => (
+                    <div key={j.id} className="rounded-xl border border-white/5 bg-white/[0.02] p-3.5 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-bold text-violet-300 font-mono">{fmtDay(j.date)}</span>
+                        <div className="flex items-center gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 text-[0.68rem] text-violet-300 hover:bg-violet-500/10"
+                            onClick={() => appendToSelfDiscovery(`${j.date}: ${j.content.slice(0, 100)}`)}
+                          >
+                            💡 اقتبس في اكتشافاتي
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 text-[0.68rem] text-emerald-300 hover:bg-emerald-500/10"
+                            onClick={() => addToLessons(j.content.slice(0, 80))}
+                          >
+                            ➕ أضف للدروس
+                          </Button>
+                        </div>
+                      </div>
+                      <p className="text-xs leading-relaxed text-zinc-300 whitespace-pre-wrap">
+                        {j.content}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </>
+            )}
+
+            {activeLogTab === "problems" && (
+              <>
+                {activityData.solvedList.length === 0 && activityData.activeList.length === 0 ? (
+                  <div className="text-center py-8 text-xs text-zinc-500">
+                    لا توجد مشاكل مسجلة أو محلولة في هذا الأسبوع.
+                  </div>
+                ) : (
+                  <>
+                    {activityData.solvedList.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="text-xs font-bold text-emerald-400">مشاكل تم حلها ({activityData.solvedList.length}):</div>
+                        {activityData.solvedList.map((p) => (
+                          <div key={p.id} className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.03] p-3 space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-white">✓ {p.title}</span>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-6 text-[0.68rem] text-emerald-300 hover:bg-emerald-500/15"
+                                onClick={() => addToWins(`حل مشكلة: ${p.title}`)}
+                              >
+                                🏆 أضف للإنجازات
+                              </Button>
+                            </div>
+                            {p.lessons && p.lessons.length > 0 && (
+                              <div className="flex items-center justify-between text-[0.7rem] text-zinc-400 bg-white/[0.02] p-2 rounded-lg">
+                                <span>الدرس: {p.lessons[0]}</span>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-5 text-[0.62rem] text-emerald-300 hover:underline"
+                                  onClick={() => addToLessons(p.lessons[0])}
+                                >
+                                  اقتبس الدرس
+                                </Button>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {activityData.activeList.length > 0 && (
+                      <div className="space-y-2 pt-2">
+                        <div className="text-xs font-bold text-amber-400">مشاكل قيد الحل أو قيد التحدي ({activityData.activeList.length}):</div>
+                        {activityData.activeList.map((p) => (
+                          <div key={p.id} className="rounded-xl border border-white/5 bg-white/[0.02] p-3 flex items-center justify-between gap-2">
+                            <span className="text-xs text-zinc-300">{p.title}</span>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-6 text-[0.68rem] text-amber-300 hover:bg-amber-500/15"
+                              onClick={() => addToStruggles(`تحدي قيد الحل: ${p.title}`)}
+                            >
+                              ⚠️ أضف للتحديات
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+
+            {activeLogTab === "goals" && (
+              <>
+                {activityData.completedGoals.length === 0 ? (
+                  <div className="text-center py-8 text-xs text-zinc-500">
+                    لم تسجل أهدافاً مكتملة في هذا الأسبوع بعد.
+                  </div>
+                ) : (
+                  activityData.completedGoals.map((g) => (
+                    <div key={g} className="rounded-xl border border-cyan-500/20 bg-cyan-500/[0.03] p-3 flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-white">🎯 {g}</span>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-6 text-[0.68rem] text-cyan-300 hover:bg-cyan-500/15"
+                        onClick={() => addToWins(`إنجاز هدف: ${g}`)}
+                      >
+                        🏆 أضف للإنجازات
+                      </Button>
+                    </div>
+                  ))
+                )}
+              </>
+            )}
+
+            {activeLogTab === "books" && (
+              <>
+                {activityData.readBooksList.length === 0 && activityData.publishedList.length === 0 ? (
+                  <div className="text-center py-8 text-xs text-zinc-500">
+                    لا توجد كتب مكتملة أو محتوى منشور مسجل هذا الأسبوع.
+                  </div>
+                ) : (
+                  <>
+                    {activityData.readBooksList.map((b) => (
+                      <div key={b.id} className="rounded-xl border border-amber-500/20 bg-amber-500/[0.03] p-3 flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-white">📚 كتاب: {b.title}</span>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-6 text-[0.68rem] text-amber-300 hover:bg-amber-500/15"
+                          onClick={() => addToWins(`قراءة كتاب: ${b.title}`)}
+                        >
+                          🏆 أضف للإنجازات
+                        </Button>
+                      </div>
+                    ))}
+                    {activityData.publishedList.map((c) => (
+                      <div key={c.id} className="rounded-xl border border-fuchsia-500/20 bg-fuchsia-500/[0.03] p-3 flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-white">✍️ نشر محتوى: {c.title}</span>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-6 text-[0.68rem] text-fuchsia-300 hover:bg-fuchsia-500/15"
+                          onClick={() => addToWins(`نشر محتوى: ${c.title}`)}
+                        >
+                          🏆 أضف للإنجازات
+                        </Button>
+                      </div>
+                    ))}
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

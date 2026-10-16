@@ -462,6 +462,17 @@ focus: FocusItem[];
   claritySessions: ClaritySession[];
   notifications: AppNotification[];
   settings: AppSettings;
+  aiVault?: AiVaultItem[];
+}
+
+export interface AiVaultItem {
+  id: string;
+  title: string;
+  description?: string;
+  kind: "idea" | "problem" | "intersection";
+  source?: string;
+  tags?: string[];
+  createdAt: string;
 }
 
 export interface IntersectionCluster {

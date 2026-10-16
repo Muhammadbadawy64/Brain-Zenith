@@ -55,13 +55,18 @@ export function GlassCard({
   className,
   children,
   hover = false,
+  onClick,
 }: {
   className?: string;
   children: ReactNode;
   hover?: boolean;
+  onClick?: () => void;
 }) {
   return (
-    <div className={cn("glass rounded-2xl p-5", hover && "card-hover", className)}>
+    <div
+      onClick={onClick}
+      className={cn("glass rounded-2xl p-5", hover && "card-hover", className)}
+    >
       {children}
     </div>
   );

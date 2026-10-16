@@ -1,11 +1,10 @@
-"use client";
-
 import { useState } from "react";
-import { BrainCircuit, Loader2, Sparkles, Plus, AlertCircle } from "lucide-react";
+import { BrainCircuit, Loader2, Sparkles, Plus, AlertCircle, FolderOpen } from "lucide-react";
 import { useBrain } from "@/components/store";
 import { GlassCard, GradientButton, celebrate } from "@/components/ui-extras";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { AiVaultDialog } from "@/components/ai-vault-dialog";
 import { cn } from "@/lib/utils";
 
 export function AiIdeationPanel() {
@@ -14,6 +13,9 @@ export function AiIdeationPanel() {
   const [aiIdeas, setAiIdeas] = useState<any[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [aiError, setAiError] = useState("");
+  const [vaultOpen, setVaultOpen] = useState(false);
+
+  const vaultIdeasCount = (state.aiVault || []).filter((i) => i.kind === "idea").length;
 
   const generateIdeas = async () => {
     setIsGenerating(true);
@@ -34,6 +36,14 @@ export function AiIdeationPanel() {
           gen.map((idea: { title: string; hint?: string }) => ({
             title: idea.title,
             description: idea.hint,
+          }))
+        );
+        actions.addAiVaultItems(
+          gen.map((idea: { title: string; hint?: string }) => ({
+            title: idea.title,
+            description: idea.hint,
+            kind: "idea",
+            source: "عصف استوديو الأفكار",
           }))
         );
       }
@@ -59,7 +69,7 @@ export function AiIdeationPanel() {
 
   return (
     <GlassCard className="flex flex-col gap-4 border-fuchsia-400/20 bg-fuchsia-500/[0.03]">
-      <div className="flex items-start justify-between">
+      <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <div className="flex items-center gap-2 text-sm font-black text-fuchsia-300">
             <BrainCircuit className="size-5" />
@@ -69,6 +79,21 @@ export function AiIdeationPanel() {
             هنقرأ رسالتك الجوهرية، قيمك، والتقاطعات، وهنولد أفكار محتوى تدعمك بجد، مش مجرد حشو!
           </p>
         </div>
+
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => setVaultOpen(true)}
+          className="gap-1.5 border-fuchsia-500/30 bg-fuchsia-500/10 text-xs font-bold text-fuchsia-300 hover:bg-fuchsia-500/20"
+        >
+          <FolderOpen className="size-3.5" />
+          <span>سجل التوليدات السابقة</span>
+          {vaultIdeasCount > 0 && (
+            <span className="rounded-full bg-fuchsia-500/20 px-1.5 py-0.2 text-[0.65rem] tabular-nums">
+              {vaultIdeasCount}
+            </span>
+          )}
+        </Button>
       </div>
 
       <div className="flex flex-col gap-3 rounded-xl border border-white/5 bg-black/20 p-4">
@@ -123,6 +148,12 @@ export function AiIdeationPanel() {
           </div>
         )}
       </div>
+
+      <AiVaultDialog
+        open={vaultOpen}
+        onOpenChange={setVaultOpen}
+        defaultKind="idea"
+      />
     </GlassCard>
   );
 }

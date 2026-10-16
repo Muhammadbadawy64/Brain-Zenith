@@ -1,5 +1,6 @@
 import { uid, nowIso, isoToDay, startOfWeek, emptyBrain, addDays, today, MAX_ACTIVE_EXPERIMENTS, DEFAULT_LIFE_ROLES } from "@/lib/db";
 import {
+  AiVaultItem,
   BrainState,
   CheckinStatus,
   ContentFormat,
@@ -2364,3 +2365,55 @@ export function shiftLessons(s: BrainState, scope: { fromDay?: string } = {}): R
   }
   return { state, id: movable[0].id };
 }
+
+export function addAiVaultItems(
+  s: BrainState,
+  items: Array<{
+    title: string;
+    description?: string;
+    kind: "idea" | "problem" | "intersection";
+    source?: string;
+    tags?: string[];
+  }>
+): R {
+  const state = clone(s);
+  if (!state.aiVault) state.aiVault = [];
+  const seen = new Set(state.aiVault.map((i) => `${i.kind}:${i.title.trim()}`));
+  for (const item of items) {
+    const key = `${item.kind}:${item.title.trim()}`;
+    if (!item.title?.trim() || seen.has(key)) continue;
+    seen.add(key);
+    state.aiVault.unshift({
+      id: uid("aivault"),
+      title: item.title.trim(),
+      description: item.description?.trim(),
+      kind: item.kind,
+      source: item.source,
+      tags: item.tags || [],
+      createdAt: nowIso(),
+    });
+  }
+  return { state };
+}
+
+export function deleteAiVaultItem(s: BrainState, id: string): R {
+  const state = clone(s);
+  if (!state.aiVault) state.aiVault = [];
+  state.aiVault = state.aiVault.filter((i) => i.id !== id);
+  return { state };
+}
+
+export function clearAiVault(
+  s: BrainState,
+  kind?: "idea" | "problem" | "intersection"
+): R {
+  const state = clone(s);
+  if (!state.aiVault) state.aiVault = [];
+  if (kind) {
+    state.aiVault = state.aiVault.filter((i) => i.kind !== kind);
+  } else {
+    state.aiVault = [];
+  }
+  return { state };
+}
+

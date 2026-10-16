@@ -19,7 +19,10 @@ import {
   Play,
   Trophy,
   AlertTriangle,
+  FolderOpen,
+  Loader2,
 } from "lucide-react";
+import { AiVaultDialog } from "@/components/ai-vault-dialog";
 import { useBrain } from "@/components/store";
 import { problemPatterns } from "@/lib/derive";
 import { Problem, ProblemPriority } from "@/lib/types";
@@ -119,6 +122,54 @@ export default function ProblemsPage() {
   const [attemptText, setAttemptText] = useState("");
   const [pickOpen, setPickOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
+
+  const [aiGenerateOpen, setAiGenerateOpen] = useState(false);
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiFocusArea, setAiFocusArea] = useState("");
+  const [vaultOpen, setVaultOpen] = useState(false);
+  const [generatedAiProblems, setGeneratedAiProblems] = useState<any[]>([]);
+
+  const vaultProblemsCount = (state.aiVault || []).filter((i) => i.kind === "problem").length;
+
+  const handleGenerateAiProblems = async () => {
+    setAiGenerating(true);
+    try {
+      const res = await fetch("/api/ai/problems-ideate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ state, focusArea: aiFocusArea }),
+      });
+      const data = await res.json();
+      const list = data.problems || [];
+      setGeneratedAiProblems(list);
+      if (list.length > 0) {
+        actions.addAiVaultItems(
+          list.map((p: any) => ({
+            title: p.title,
+            description: p.story,
+            kind: "problem",
+            source: "مستخرج مشاكل الذكاء",
+            tags: [p.area, p.priority],
+          }))
+        );
+      }
+    } catch (e) {
+      /* ignore */
+    } finally {
+      setAiGenerating(false);
+    }
+  };
+
+  const handleAddAiProblemToBank = (p: any) => {
+    actions.addProblem({
+      title: p.title,
+      personalStory: p.story || "",
+      area: p.area || "عام",
+      priority: p.priority || "high",
+    });
+    setGeneratedAiProblems((prev) => prev.filter((item) => item.title !== p.title));
+    celebrate("solve");
+  };
 
   const [sLessons, setSLessons] = useState<string[]>([]);
   const [sApproach, setSApproach] = useState("");
@@ -391,6 +442,33 @@ export default function ProblemsPage() {
             </span>
           )}
         </GradientButton>
+
+        <Button
+          variant="outline"
+          className="gap-1.5 border-emerald-500/30 bg-emerald-500/10 font-bold text-emerald-300 hover:bg-emerald-500/20"
+          onClick={() => {
+            setAiGenerateOpen(true);
+            if (generatedAiProblems.length === 0) handleGenerateAiProblems();
+          }}
+        >
+          <Sparkles className="size-4 text-emerald-400" />
+          استخراج مشاكل بالذكاء
+        </Button>
+
+        <Button
+          variant="outline"
+          className="gap-1.5 border-white/10 bg-white/[0.03] font-bold text-zinc-300 hover:bg-white/[0.08]"
+          onClick={() => setVaultOpen(true)}
+        >
+          <FolderOpen className="size-4 text-fuchsia-400" />
+          سجل التوليدات السابقة
+          {vaultProblemsCount > 0 && (
+            <span className="font-feature-latin rounded-full bg-white/10 px-1.5 text-xs tabular-nums text-zinc-300">
+              {vaultProblemsCount}
+            </span>
+          )}
+        </Button>
+
         <Button
           variant="outline"
           className="gap-1.5 border-white/10 bg-white/[0.03] font-bold"
@@ -1198,6 +1276,98 @@ export default function ProblemsPage() {
         onConfirm={() => {
           if (deleteTarget) actions.deleteProblem(deleteTarget.id);
         }}
+      />
+
+      {/* AI Problem Generator Dialog */}
+      <Dialog open={aiGenerateOpen} onOpenChange={setAiGenerateOpen}>
+        <DialogContent className="max-w-xl max-h-[85vh] overflow-hidden flex flex-col p-0 border border-white/10 bg-[#0d0d12] shadow-2xl">
+          <DialogHeader className="p-5 border-b border-white/5 pb-4">
+            <div className="flex items-center gap-2.5">
+              <span className="grid size-9 place-items-center rounded-xl bg-emerald-500/15 text-emerald-400">
+                <Sparkles className="size-5" />
+              </span>
+              <div>
+                <DialogTitle className="text-base font-black text-white">
+                  استخراج واقتراح مشاكل بالذكاء الاصطناعي 🤖
+                </DialogTitle>
+                <DialogDescription className="text-xs text-zinc-400">
+                  تحليل اهتماماتك ورسالتك لاستخراج مشاكل جوهرية تستحق الحل وصناعة الأثر.
+                </DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+
+          <div className="p-5 space-y-4 border-b border-white/5 bg-white/[0.01]">
+            <div className="flex flex-col gap-1.5">
+              <Label className="text-xs text-zinc-400">مجال تركيز محدد (اختياري)</Label>
+              <div className="flex gap-2">
+                <Input
+                  placeholder="مثال: البرمجة، الكتابة، التسويف، إدارة الطاقة..."
+                  value={aiFocusArea}
+                  onChange={(e) => setAiFocusArea(e.target.value)}
+                  className="h-9 text-xs border-white/10 bg-white/[0.02]"
+                />
+                <Button
+                  onClick={handleGenerateAiProblems}
+                  disabled={aiGenerating}
+                  className="gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs"
+                >
+                  {aiGenerating ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
+                  <span>{aiGenerating ? "جاري الاستخراج..." : "توليد مشاكل جديدة"}</span>
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-5 space-y-3 thin-scrollbar">
+            {aiGenerating ? (
+              <div className="py-12 flex flex-col items-center justify-center gap-3 text-xs text-zinc-400">
+                <Loader2 className="size-7 text-emerald-400 animate-spin" />
+                <span>الذكاء الاصطناعي يحلل شغفك ومساراتك لاستخراج المشاكل...</span>
+              </div>
+            ) : generatedAiProblems.length === 0 ? (
+              <div className="py-8 text-center text-xs text-zinc-500">
+                اضغط على زر التوليد بالأعلى لاستخراج 4 مشاكل ذكية مستلهمة من اهتماماتك.
+              </div>
+            ) : (
+              generatedAiProblems.map((p, idx) => (
+                <div
+                  key={idx}
+                  className="rounded-xl border border-white/5 bg-white/[0.02] p-4 transition hover:border-emerald-500/20 hover:bg-emerald-500/[0.02] space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-[0.65rem] font-bold text-emerald-300">
+                        {p.area || "عام"}
+                      </span>
+                      <h4 className="text-xs font-bold text-white">{p.title}</h4>
+                    </div>
+                    <Button
+                      size="sm"
+                      onClick={() => handleAddAiProblemToBank(p)}
+                      className="h-7 text-xs font-bold gap-1 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30"
+                    >
+                      <Plus className="size-3" />
+                      إضافة للبنك
+                    </Button>
+                  </div>
+                  {p.story && (
+                    <p className="text-xs text-zinc-400 leading-relaxed">
+                      {p.story}
+                    </p>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* AI Vault Dialog */}
+      <AiVaultDialog
+        open={vaultOpen}
+        onOpenChange={setVaultOpen}
+        defaultKind="problem"
       />
     </div>
   );

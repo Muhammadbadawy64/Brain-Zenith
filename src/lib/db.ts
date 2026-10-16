@@ -94,6 +94,7 @@ export function emptyBrain(): BrainState {
     valueDuels: [],
     focus: [], journal: [], claritySessions: [],
     notifications: [],
+    aiVault: [],
     settings: {
       enableNotifications: true,
       enableSmartNudges: true,

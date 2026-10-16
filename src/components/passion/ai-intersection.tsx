@@ -1,16 +1,20 @@
-"use client";
-
 import { useState } from "react";
-import { BrainCircuit, Loader2, Sparkles, ArrowUpRight, AlertCircle } from "lucide-react";
+import { BrainCircuit, Loader2, Sparkles, ArrowUpRight, AlertCircle, FolderOpen } from "lucide-react";
 import { useBrain } from "@/components/store";
 import { GlassCard, GradientButton, celebrate } from "@/components/ui-extras";
 import { Button } from "@/components/ui/button";
+import { AiVaultDialog } from "@/components/ai-vault-dialog";
 
 export function AiIntersectionPanel() {
   const { state, actions } = useBrain();
   const [aiIntersections, setAiIntersections] = useState<any[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [aiError, setAiError] = useState("");
+  const [vaultOpen, setVaultOpen] = useState(false);
+
+  const vaultIntersectionsCount = (state.aiVault || []).filter(
+    (i) => i.kind === "intersection"
+  ).length;
 
   const generateIntersections = async () => {
     setIsGenerating(true);
@@ -24,7 +28,19 @@ export function AiIntersectionPanel() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "حصل مشكلة في توليد التقاطعات");
-      setAiIntersections(data.intersections || []);
+      const list = data.intersections || [];
+      setAiIntersections(list);
+      if (list.length > 0) {
+        actions.addAiVaultItems(
+          list.map((inter: any) => ({
+            title: inter.title,
+            description: inter.explanation,
+            kind: "intersection",
+            source: "مكتشف التقاطعات",
+            tags: inter.relatedInterests,
+          }))
+        );
+      }
     } catch (err: any) {
       setAiError(err.message);
     } finally {
@@ -34,7 +50,7 @@ export function AiIntersectionPanel() {
 
   return (
     <GlassCard className="flex flex-col gap-4 border-cyan-400/20 bg-cyan-500/[0.03]">
-      <div className="flex items-start justify-between">
+      <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <div className="flex items-center gap-2 text-sm font-black text-cyan-300">
             <BrainCircuit className="size-5" />
@@ -44,6 +60,21 @@ export function AiIntersectionPanel() {
             بدل ما تدور على الرابط بين اهتماماتك المشتتة، الذكاء الاصطناعي هيقترح عليك مسارات تميز فريدة تجمعهم.
           </p>
         </div>
+
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => setVaultOpen(true)}
+          className="gap-1.5 border-cyan-500/30 bg-cyan-500/10 text-xs font-bold text-cyan-300 hover:bg-cyan-500/20"
+        >
+          <FolderOpen className="size-3.5" />
+          <span>سجل التقاطعات</span>
+          {vaultIntersectionsCount > 0 && (
+            <span className="rounded-full bg-cyan-500/20 px-1.5 py-0.2 text-[0.65rem] tabular-nums">
+              {vaultIntersectionsCount}
+            </span>
+          )}
+        </Button>
       </div>
 
       <div className="flex flex-col gap-3 rounded-xl border border-white/5 bg-black/20 p-4">
@@ -102,6 +133,12 @@ export function AiIntersectionPanel() {
           </div>
         )}
       </div>
+
+      <AiVaultDialog
+        open={vaultOpen}
+        onOpenChange={setVaultOpen}
+        defaultKind="intersection"
+      />
     </GlassCard>
   );
 }
