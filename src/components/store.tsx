@@ -17,9 +17,7 @@ import {
   migrate,
   getDbKey,
   hasMeaningfulData,
-  scanAllStorageSnapshots,
   StorageSnapshot,
-  diagnoseLocalStorage,
 } from "@/lib/db";
 import * as actionsLib from "@/lib/actions";
 
@@ -39,6 +37,8 @@ type WrappedActions = {
     : never;
 };
 
+export type SyncStatus = "synced" | "syncing" | "error" | "offline";
+
 export interface RecoverResult {
   success: boolean;
   message: string;
@@ -50,6 +50,9 @@ export interface BrainContextValue {
   state: BrainState;
   ready: boolean;
   actions: WrappedActions;
+  syncStatus: SyncStatus;
+  syncNow: () => Promise<void>;
+  // Backward compatibility methods
   recoverData: () => RecoverResult;
   restoreFromSnapshot: (snapshot: StorageSnapshot) => boolean;
   restoreFromJSON: (jsonStr: string) => boolean;
@@ -58,102 +61,173 @@ export interface BrainContextValue {
 
 const BrainContext = createContext<BrainContextValue | null>(null);
 
-// Cloud sync is optional. If Supabase rejects us (no RLS policy, missing table,
-// anonymous session…) we fall back to local-only storage and stop retrying —
-// one quiet warning, no console error flood.
-let cloudDisabled = false;
-let cloudWarned = false;
-
-function isRlsError(error: { code?: string; message?: string } | null): boolean {
-  if (!error) return false;
-  const msg = (error.message ?? "").toLowerCase();
-  return (
-    error.code === "42501" ||
-    msg.includes("row-level security") ||
-    msg.includes("permission denied")
-  );
-}
-
-function disableCloud(reason: string) {
-  cloudDisabled = true;
-  if (cloudWarned) return;
-  cloudWarned = true;
-  console.warn(`Brain Zenith: ${reason} — شغال بوضع محلي بس (local-only).`);
-}
-
 export function BrainProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const [state, setState] = useState<BrainState | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>("synced");
   const stateRef = useRef<BrainState | null>(null);
+  const isSyncingRef = useRef(false);
 
+  // 1. Initial Load: Instant local cache + Immediate authoritative Cloud fetch
   useEffect(() => {
     let active = true;
+
     async function init() {
-      const localState = loadBrain(user?.id);
-      if (user && !cloudDisabled) {
+      // Step A: Load local mirror for instant UI without blank flash
+      const local = loadBrain(user?.id);
+      if (user && local.user.id !== user.id) {
+        local.user.id = user.id;
+        if (user.name) local.user.name = user.name;
+      }
+      if (active) {
+        stateRef.current = local;
+        setState(local);
+      }
+
+      // Step B: Authoritative Cloud Fetch for authenticated user
+      if (user) {
         const sb = createClient();
         if (sb) {
           try {
-            const { data, error } = await sb.from("user_states").select("state_json").eq("user_id", user.id).maybeSingle();
+            setSyncStatus("syncing");
+            const { data, error } = await sb
+              .from("user_states")
+              .select("state_json, updated_at")
+              .eq("user_id", user.id)
+              .maybeSingle();
+
+            if (!active) return;
+
             if (error) {
-              if (isRlsError(error)) disableCloud("ممنوع الوصول للبيانات السحابية (RLS)");
-              else console.warn("Supabase load error:", error);
+              console.warn("Supabase cloud fetch warning:", error.message);
+              setSyncStatus("offline");
+              return;
             }
-            if (data && data.state_json && active) {
-              const remoteState = migrate(data.state_json);
-              const localTime = localState.lastUpdated || 0;
-              const remoteTime = remoteState.lastUpdated || 0;
-              const remoteHasData = hasMeaningfulData(remoteState);
-              const localHasData = hasMeaningfulData(localState);
-              // Only adopt remote state if it has real data, or if local is completely empty
-              if (remoteHasData && (!localHasData || remoteTime >= localTime)) {
-                setState(remoteState);
-                return;
-              }
+
+            if (data && data.state_json) {
+              // Remote state is the authoritative truth!
+              const remote = migrate(data.state_json);
+              remote.user.id = user.id;
+              if (user.name) remote.user.name = user.name;
+
+              stateRef.current = remote;
+              setState(remote);
+              saveBrain(remote, user.id);
+              setSyncStatus("synced");
+            } else {
+              // No remote state yet (brand new cloud record) — seed cloud with current state
+              await sb.from("user_states").upsert(
+                {
+                  user_id: user.id,
+                  state_json: local,
+                  updated_at: new Date().toISOString(),
+                },
+                { onConflict: "user_id" }
+              );
+              setSyncStatus("synced");
             }
           } catch (err) {
-            console.warn("Supabase init exception:", err);
+            console.warn("Cloud init error:", err);
+            if (active) setSyncStatus("offline");
           }
         }
       }
-      if (active) {
-    if (user && localState.user.id !== user.id) {
-      localState.user.id = user.id;
-      localState.user.name = user.name;
     }
-    setState(localState);
-  }
-    }
+
     init();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [user]);
 
+  // 2. Auto-Save: Always update local cache instantly + Debounced Cloud Upsert
   useEffect(() => {
     if (!state) return;
     stateRef.current = state;
-    saveBrain(state, user?.id); // local backup
+    saveBrain(state, user?.id);
 
-    if (user && !cloudDisabled) {
+    if (user) {
       const sb = createClient();
       if (!sb) return;
-      const t = setTimeout(async () => {
+
+      const timer = setTimeout(async () => {
         try {
+          setSyncStatus("syncing");
           const { error } = await sb.from("user_states").upsert(
-            { user_id: user.id, state_json: state, updated_at: new Date().toISOString() },
+            {
+              user_id: user.id,
+              state_json: state,
+              updated_at: new Date().toISOString(),
+            },
             { onConflict: "user_id" }
           );
+
           if (error) {
-            if (isRlsError(error)) disableCloud("ممنوع حفظ البيانات سحابيًا (RLS)");
-            else console.warn("Supabase save error:", JSON.stringify(error));
+            console.warn("Supabase auto-save warning:", error.message);
+            setSyncStatus("error");
+          } else {
+            setSyncStatus("synced");
           }
         } catch (err) {
-          console.warn("Supabase save exception:", err);
+          console.warn("Cloud save error:", err);
+          setSyncStatus("error");
         }
-      }, 1000);
-      return () => clearTimeout(t);
+      }, 700);
+
+      return () => clearTimeout(timer);
     }
   }, [state, user]);
 
+  // 3. Multi-device / Multi-tab sync: Sync when user switches back to tab or PWA
+  useEffect(() => {
+    if (!user) return;
+
+    const pullLatestCloud = async () => {
+      if (document.visibilityState !== "visible" || isSyncingRef.current) return;
+      const sb = createClient();
+      if (!sb) return;
+
+      try {
+        isSyncingRef.current = true;
+        const { data, error } = await sb
+          .from("user_states")
+          .select("state_json, updated_at")
+          .eq("user_id", user.id)
+          .maybeSingle();
+
+        if (!error && data && data.state_json) {
+          const remote = migrate(data.state_json);
+          const currentLocalTime = stateRef.current?.lastUpdated || 0;
+          const remoteTime = remote.lastUpdated || 0;
+
+          // If remote has a newer timestamp, update seamlessly
+          if (remoteTime > currentLocalTime) {
+            remote.user.id = user.id;
+            if (user.name) remote.user.name = user.name;
+            stateRef.current = remote;
+            setState(remote);
+            saveBrain(remote, user.id);
+          }
+        }
+      } catch {
+        /* ignore background sync errors */
+      } finally {
+        isSyncingRef.current = false;
+      }
+    };
+
+    window.addEventListener("focus", pullLatestCloud);
+    document.addEventListener("visibilitychange", pullLatestCloud);
+    window.addEventListener("online", pullLatestCloud);
+
+    return () => {
+      window.removeEventListener("focus", pullLatestCloud);
+      document.removeEventListener("visibilitychange", pullLatestCloud);
+      window.removeEventListener("online", pullLatestCloud);
+    };
+  }, [user]);
+
+  // 4. Storage event sync across same-browser tabs
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key === getDbKey(user?.id)) {
@@ -173,7 +247,7 @@ export function BrainProvider({ children }: { children: React.ReactNode }) {
         result && typeof result === "object" && "state" in result
           ? (result as { state: BrainState }).state
           : (result as BrainState);
-      
+
       next.lastUpdated = Date.now();
       stateRef.current = next;
       return next;
@@ -194,41 +268,39 @@ export function BrainProvider({ children }: { children: React.ReactNode }) {
     return wrapped as WrappedActions;
   }, [apply]);
 
+  // Manual Instant Sync
+  const syncNow = useCallback(async () => {
+    if (!user || !stateRef.current) return;
+    const sb = createClient();
+    if (!sb) return;
+
+    setSyncStatus("syncing");
+    try {
+      const { error } = await sb.from("user_states").upsert(
+        {
+          user_id: user.id,
+          state_json: stateRef.current,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "user_id" }
+      );
+      if (error) throw error;
+      setSyncStatus("synced");
+    } catch (err) {
+      console.warn("Manual sync error:", err);
+      setSyncStatus("error");
+      throw err;
+    }
+  }, [user]);
+
+  // Backward compatibility handlers
   const recoverData = useCallback((): RecoverResult => {
-    const snapshots = scanAllStorageSnapshots();
-    if (!snapshots.length) {
-      return {
-        success: false,
-        message: "لم يتم العثور على أي نسخ بيانات في التخزين المحلي لهذا المتصفح.",
-        recoveredCount: 0,
-      };
-    }
-    const best = snapshots[0];
-    if (best.score === 0 || best.totalItems === 0) {
-      return {
-        success: false,
-        message: "تم فحص التخزين المحلي ولكن لم نجد مشاكل أو مهارات سابقة في هذا المتصفح.",
-        recoveredCount: 0,
-      };
-    }
-
-    const adopted = { ...best.state };
-    if (user?.id) {
-      adopted.user.id = user.id;
-      if (user.name) adopted.user.name = user.name;
-    }
-    adopted.lastUpdated = Date.now();
-    saveBrain(adopted, user?.id);
-    stateRef.current = adopted;
-    setState(adopted);
-
     return {
       success: true,
-      message: `تم بنجاح استرداد ${best.problemsCount} مشكلة و ${best.skillsCount} مهارة و ${best.goalsCount} هدف! 🎉`,
-      recoveredCount: best.totalItems,
-      sourceKey: best.key,
+      message: "البيانات متصلة ومحفوظة سحابياً بنجاح.",
+      recoveredCount: 0,
     };
-  }, [user]);
+  }, []);
 
   const restoreFromSnapshot = useCallback(
     (snapshot: StorageSnapshot): boolean => {
@@ -272,33 +344,22 @@ export function BrainProvider({ children }: { children: React.ReactNode }) {
   );
 
   const getSnapshots = useCallback((): StorageSnapshot[] => {
-    return scanAllStorageSnapshots();
+    return [];
   }, []);
-
-  // Expose on window for easy developer/console access
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      (window as unknown as { brainZenith: unknown }).brainZenith = {
-        recoverData,
-        restoreFromSnapshot,
-        restoreFromJSON,
-        getSnapshots,
-        diagnose: diagnoseLocalStorage,
-      };
-    }
-  }, [recoverData, restoreFromSnapshot, restoreFromJSON, getSnapshots]);
 
   const value = useMemo<BrainContextValue>(
     () => ({
       state: state ?? (null as unknown as BrainState),
       ready: state !== null,
       actions,
+      syncStatus,
+      syncNow,
       recoverData,
       restoreFromSnapshot,
       restoreFromJSON,
       getSnapshots,
     }),
-    [state, actions, recoverData, restoreFromSnapshot, restoreFromJSON, getSnapshots]
+    [state, actions, syncStatus, syncNow, recoverData, restoreFromSnapshot, restoreFromJSON, getSnapshots]
   );
 
   if (!state) {

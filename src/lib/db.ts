@@ -444,61 +444,31 @@ export function scanAllStorageSnapshots(): StorageSnapshot[] {
 export function loadBrain(userId?: string): BrainState {
   if (typeof window === "undefined") return emptyBrain();
   try {
-    let candidate: BrainState | null = null;
-    let candidateScore = 0;
-
     // 1. Try reading user's specific key if userId is provided
     if (userId) {
       const userRaw = window.localStorage.getItem(getDbKey(userId));
       if (userRaw) {
         try {
           const parsed = migrate(JSON.parse(userRaw));
-          candidate = parsed;
-          candidateScore = countBrainItems(parsed);
-        } catch {
-          /* ignore */
-        }
-      }
-    } else {
-      const defaultRaw = window.localStorage.getItem(DB_KEY);
-      if (defaultRaw) {
-        try {
-          candidate = migrate(JSON.parse(defaultRaw));
-          candidateScore = countBrainItems(candidate);
+          if (parsed) return parsed;
         } catch {
           /* ignore */
         }
       }
     }
 
-    // 2. Comprehensive Recovery Scan across ALL keys in localStorage
-    const snapshots = scanAllStorageSnapshots();
-    const bestSnapshot = snapshots[0];
-
-    // If we found a snapshot that has MORE content than the current candidate, adopt it!
-    if (bestSnapshot && bestSnapshot.score > candidateScore) {
-      const adopted = bestSnapshot.state;
-      if (userId) {
-        adopted.user.id = userId;
+    // 2. Try default key
+    const defaultRaw = window.localStorage.getItem(DB_KEY);
+    if (defaultRaw) {
+      try {
+        const parsed = migrate(JSON.parse(defaultRaw));
+        if (parsed) return parsed;
+      } catch {
+        /* ignore */
       }
-      saveBrain(adopted, userId);
-      return adopted;
     }
 
-    // If candidate has data, return it
-    if (candidate && candidateScore > 0) {
-      return candidate;
-    }
-
-    // If candidate is empty, but any snapshot has items
-    if (bestSnapshot && bestSnapshot.score > 0) {
-      const adopted = bestSnapshot.state;
-      if (userId) adopted.user.id = userId;
-      saveBrain(adopted, userId);
-      return adopted;
-    }
-
-    return candidate ?? emptyBrain();
+    return emptyBrain();
   } catch {
     return emptyBrain();
   }
@@ -533,32 +503,9 @@ export function diagnoseLocalStorage(): {
 export function saveBrain(state: BrainState, userId?: string): void {
   if (typeof window === "undefined") return;
   try {
-    const currentScore = countBrainItems(state);
-    const targetKey = getDbKey(userId);
-
-    // Safeguard: Never overwrite a key that has lots of data with an empty state!
-    const existingRaw = window.localStorage.getItem(targetKey);
-    if (existingRaw && currentScore === 0) {
-      try {
-        const existingParsed = JSON.parse(existingRaw);
-        const existingScore = countBrainItems(existingParsed);
-        if (existingScore > 0) {
-          // Keep existing data, do not wipe!
-          return;
-        }
-      } catch {
-        /* ignore */
-      }
-    }
-
     const serialized = JSON.stringify(state);
-    window.localStorage.setItem(targetKey, serialized);
-
-    // Keep backups whenever there is real content
-    if (currentScore > 0) {
-      window.localStorage.setItem(DB_KEY, serialized);
-      window.localStorage.setItem("brainos.db.safety_backup", serialized);
-    }
+    window.localStorage.setItem(getDbKey(userId), serialized);
+    window.localStorage.setItem(DB_KEY, serialized);
   } catch {
     // Storage full or unavailable
   }

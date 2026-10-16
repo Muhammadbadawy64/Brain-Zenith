@@ -37,9 +37,9 @@ import {
   BookText,
   Clapperboard,
   BookMarked,
-  Upload,
-  Database,
-  RotateCcw,
+  Cloud,
+  RefreshCw,
+  Loader2,
 } from "lucide-react";
 import { useBrain } from "@/components/store";
 import { useAuth } from "@/components/auth-provider";
@@ -56,15 +56,13 @@ import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
-import { DataRecoveryDialog } from "@/components/data-recovery-banner";
 
 export default function ProfilePage() {
-  const { state, actions, restoreFromJSON } = useBrain();
+  const { state, actions, syncStatus, syncNow } = useBrain();
   const { user: authUser, signOut, updateProfile } = useAuth();
   const router = useRouter();
   const [tab, setTab] = useState<"profile" | "account" | "features" | "data">("profile");
-  const [recoveryDialogOpen, setRecoveryDialogOpen] = useState(false);
-  const importFileRef = useRef<HTMLInputElement>(null);
+  const [isSyncingManual, setIsSyncingManual] = useState(false);
 
   // Profile
   const [name, setName] = useState(state.user.name);
@@ -76,15 +74,6 @@ export default function ProfilePage() {
   const [confirmClear, setConfirmClear] = useState(false);
   const [confirmSignout, setConfirmSignout] = useState(false);
   const [showDangerZone, setShowDangerZone] = useState(false);
-  const [dataKB] = useState(() => {
-    try {
-      if (typeof window === "undefined") return 0;
-      const raw = window.localStorage.getItem(getDbKey(authUser?.id)) || "";
-      return raw ? Math.max(1, Math.round(new Blob([raw]).size / 1024)) : 0;
-    } catch {
-      return 0;
-    }
-  });
 
   const saveProfile = () => {
     actions.updateUser({ name: name.trim() });
@@ -95,35 +84,21 @@ export default function ProfilePage() {
     setTimeout(() => setNameSaved(false), 2500);
   };
 
-  const exportData = () => {
-    const raw = window.localStorage.getItem(getDbKey(authUser?.id));
-    if (!raw) return;
-    const blob = new Blob([raw], { type: "application/json;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `brainzenith-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const content = event.target?.result as string;
-      if (content) {
-        const ok = restoreFromJSON(content);
-        if (ok) {
-          toast.success("تم استيراد واسترجاع بياناتك بنجاح من الملف! 🎉");
-          celebrate("solve");
-        } else {
-          toast.error("ملف غير صالح أو تالف");
-        }
-      }
-    };
-    reader.readAsText(file);
+  const handleManualSync = async () => {
+    if (!authUser) {
+      toast.info("سجّل الدخول أولاً لتفعيل المزامنة السحابية.");
+      return;
+    }
+    try {
+      setIsSyncingManual(true);
+      await syncNow();
+      toast.success("تمت المزامنة السحابية بنجاح! ☁️✨");
+      celebrate("solve");
+    } catch {
+      toast.error("تعذر إتمام المزامنة السحابية، يرجى التحقق من اتصال الإنترنت.");
+    } finally {
+      setIsSyncingManual(false);
+    }
   };
 
   const clearAllData = async () => {
@@ -191,7 +166,7 @@ export default function ProfilePage() {
     { key: "profile" as const, label: "البروفايل", icon: User },
     { key: "account" as const, label: "الحساب", icon: ShieldCheck },
     { key: "features" as const, label: "الأقسام", icon: LayoutDashboard },
-    { key: "data" as const, label: "البيانات", icon: Download },
+    { key: "data" as const, label: "المزامنة السحابية", icon: Cloud },
   ];
 
   return (
@@ -575,92 +550,101 @@ export default function ProfilePage() {
         </motion.div>
       )}
 
-      {/* Data Tab */}
+      {/* Cloud Sync Tab */}
       {tab === "data" && (
         <motion.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           className="flex flex-col gap-4"
         >
-          {/* Data Backup & Export / Import */}
-          <GlassCard className="relative flex flex-col gap-4 overflow-hidden">
-            <div className="pointer-events-none absolute -top-12 -start-12 size-40 rounded-full bg-emerald-500/10 blur-3xl" />
-            <div className="relative flex items-center gap-2">
-              <span className="grid size-8 place-items-center rounded-lg bg-emerald-500/15 text-emerald-300">
-                <Download className="size-4" />
-              </span>
-              <span className="font-black">تصدير واستيراد البيانات</span>
-            </div>
-            <p className="text-sm leading-relaxed text-zinc-400">
-              صدّر نسخة احتياطية كاملة من دماغك بملف JSON، أو استورد ملف محفوظ مسبقاً لنقل بياناتك بين المتصفحات أو الأجهزة.
-            </p>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {[
-                { label: "أصل بيانات", value: `${dataKB} KB` },
-                { label: "مفاهيم مرتبطة", value: String(
-                  state.interests.length +
-                    state.skills.length +
-                    state.problems.length +
-                    (state.books || []).length
-                ) },
-              ].map((f) => (
-                <span
-                  key={f.label}
-                  className="flex items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-500/10 px-3 py-1 text-[0.65rem] font-bold text-emerald-300"
-                >
-                  <span className="font-feature-latin">{f.value}</span>
-                  <span className="text-emerald-200/60">{f.label}</span>
-                </span>
-              ))}
-            </div>
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <Button variant="outline" className="gap-2" onClick={exportData}>
-                <Download className="size-4 text-emerald-400" />
-                تصدير ملف JSON
-              </Button>
-              <input
-                type="file"
-                ref={importFileRef}
-                accept=".json"
-                className="hidden"
-                onChange={handleImportFile}
-              />
-              <Button
-                variant="outline"
-                className="gap-2"
-                onClick={() => importFileRef.current?.click()}
-              >
-                <Upload className="size-4 text-fuchsia-400" />
-                استيراد ملف JSON
-              </Button>
-            </div>
-          </GlassCard>
+          {/* Cloud Sync Status */}
+          <GlassCard className="relative flex flex-col gap-5 overflow-hidden border-emerald-500/25 bg-gradient-to-br from-emerald-500/[0.05] via-transparent to-transparent p-6">
+            <div className="pointer-events-none absolute -top-12 -start-12 size-48 rounded-full bg-emerald-500/15 blur-3xl" />
 
-          {/* Recovery Center */}
-          <GlassCard className="relative flex flex-col gap-4 overflow-hidden border-violet-500/25 bg-gradient-to-br from-violet-500/[0.04] to-transparent">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <span className="grid size-8 place-items-center rounded-lg bg-violet-500/15 text-violet-300">
-                  <Database className="size-4" />
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <span className="grid size-12 place-items-center rounded-2xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/20 shadow-lg shadow-emerald-500/10">
+                  <Cloud className="size-6" />
                 </span>
                 <div>
-                  <span className="font-black text-sm sm:text-base">مركز فحص واسترداد النسخ المحلية</span>
-                  <p className="text-xs text-zinc-400 mt-0.5">
-                    لو اختفت بياناتك بعد تسجيل الدخول أو التبديل بين المتصفح وتطبيق الـ PWA
+                  <div className="flex items-center gap-2">
+                    <span className="font-black text-lg text-zinc-100">المزامنة السحابية المباشرة</span>
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        "text-[0.65rem] px-2 py-0.5",
+                        syncStatus === "syncing" || isSyncingManual
+                          ? "bg-amber-500/10 border-amber-400/20 text-amber-300"
+                          : syncStatus === "error"
+                          ? "bg-rose-500/10 border-rose-400/20 text-rose-300"
+                          : "bg-emerald-500/10 border-emerald-400/20 text-emerald-300"
+                      )}
+                    >
+                      {syncStatus === "syncing" || isSyncingManual ? (
+                        <>
+                          <Loader2 className="size-3 me-1 animate-spin" />
+                          جاري المزامنة...
+                        </>
+                      ) : syncStatus === "error" ? (
+                        "غير متصل بالسحابة"
+                      ) : (
+                        <>
+                          <CheckCircle2 className="size-3 me-1" />
+                          متصل بالسحابة · نشط
+                        </>
+                      )}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-zinc-400 mt-1">
+                    {authUser
+                      ? `مرتبط بحسابك: ${authUser.email}`
+                      : "سجّل الدخول بحسابك لتفعيل المزامنة السحابية الفورية عبر أجهزتك"}
                   </p>
                 </div>
               </div>
-              <Button
-                variant="outline"
-                onClick={() => setRecoveryDialogOpen(true)}
-                className="gap-1.5 border-violet-500/30 hover:bg-violet-500/10 text-xs shrink-0"
-              >
-                <RotateCcw className="size-3.5 text-violet-400" />
-                فحص واسترجاع
-              </Button>
+
+              {authUser && (
+                <Button
+                  variant="outline"
+                  disabled={isSyncingManual || syncStatus === "syncing"}
+                  onClick={handleManualSync}
+                  className="gap-2 border-emerald-500/30 hover:bg-emerald-500/10 text-emerald-300 text-xs shrink-0"
+                >
+                  <RefreshCw className={cn("size-3.5", (isSyncingManual || syncStatus === "syncing") && "animate-spin")} />
+                  مزامنة الآن
+                </Button>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-white/5 bg-white/[0.02] p-4 text-xs leading-relaxed text-zinc-300 space-y-2">
+              <p>
+                ⚡ <strong>نظام سحابي تلقائي بالكامل:</strong> كل إضافة أو تعديل في المشاكل، المهارات، الأهداف، الكتب، أو تجارب المعمل يتم حفظه ومزامنته فوراً في قاعدة بيانات السحابة (Supabase).
+              </p>
+              <p className="text-zinc-400">
+                📱💻 <strong>مزامنة فورية بين كل أجهزتك:</strong> بياناتك متاحة على الفور سواء فتحت من متصفح الكمبيوتر أو تطبيق الهاتف (PWA) بدون أي حاجة لحفظ محلي أو تصدير واستيراد ملفات.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              {[
+                { label: "مشاكل مسجلة", value: String(state.problems.length) },
+                { label: "مهارات", value: String(state.skills.length) },
+                { label: "أهداف", value: String(state.goals.length) },
+                { label: "كتب ومصادر", value: String((state.books || []).length) },
+                { label: "تجارب معمل", value: String(state.experiments.length) },
+              ].map((f) => (
+                <span
+                  key={f.label}
+                  className="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[0.65rem] font-bold text-zinc-300"
+                >
+                  <span className="font-feature-latin text-emerald-300 font-black">{f.value}</span>
+                  <span className="text-zinc-400">{f.label}</span>
+                </span>
+              ))}
             </div>
           </GlassCard>
 
+          {/* Danger Zone */}
           <GlassCard
             className={cn(
               "flex flex-col gap-4 transition-colors",
@@ -690,7 +674,7 @@ export default function ProfilePage() {
               >
                 <div className="flex items-center gap-2 rounded-lg border border-rose-500/20 bg-rose-500/10 p-3 text-xs leading-relaxed text-rose-300">
                   <AlertTriangle className="size-4 shrink-0" />
-                  حذف كل البيانات لا يمكن التراجع عنه — اعمل تصدير الأول.
+                  حذف كل البيانات لا يمكن التراجع عنه — سيتم مسح بياناتك من جهازك ومن السحابة.
                 </div>
                 <Button
                   variant="destructive"
@@ -710,7 +694,7 @@ export default function ProfilePage() {
         open={confirmClear}
         onOpenChange={setConfirmClear}
         title="مسح كل البيانات؟"
-        description="ده مش هيتراجع — كل اهتماماتك ومهاراتك وملاحظاتك هتتمسح. اعمل تصدير الأول."
+        description="ده مش هيتراجع — كل اهتماماتك ومهاراتك وملاحظاتك هتتمسح من جهازك ومن السحابة."
         confirmLabel="امسح كل حاجة"
         tone="destructive"
         onConfirm={clearAllData}
@@ -720,17 +704,12 @@ export default function ProfilePage() {
         open={confirmSignout}
         onOpenChange={setConfirmSignout}
         title="تسجيل الخروج؟"
-        description="بياناتك محفوظة — مش هتضيع. هتعود تاني بنفس الحساب."
+        description="بياناتك محفوظة سحابياً — مش هتضيع. هتعود تاني بنفس الحساب."
         confirmLabel="خروج"
         tone="destructive"
         onConfirm={async () => {
           await signOut(); toast("نشوفك تاني قريب 💜"); window.location.href = "/";
         }}
-      />
-
-      <DataRecoveryDialog
-        open={recoveryDialogOpen}
-        onOpenChange={setRecoveryDialogOpen}
       />
     </div>
   );
