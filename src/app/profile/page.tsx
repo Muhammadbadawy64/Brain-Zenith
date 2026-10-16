@@ -2,7 +2,7 @@
 import { DeviceNotificationSettings } from "@/components/device-notification-settings";
 import { DigestSettings } from "@/components/digest-settings";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { motion } from "framer-motion";
 import {
   AlertTriangle,
@@ -37,6 +37,9 @@ import {
   BookText,
   Clapperboard,
   BookMarked,
+  Upload,
+  Database,
+  RotateCcw,
 } from "lucide-react";
 import { useBrain } from "@/components/store";
 import { useAuth } from "@/components/auth-provider";
@@ -53,12 +56,15 @@ import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
+import { DataRecoveryDialog } from "@/components/data-recovery-banner";
 
 export default function ProfilePage() {
-  const { state, actions } = useBrain();
+  const { state, actions, restoreFromJSON } = useBrain();
   const { user: authUser, signOut, updateProfile } = useAuth();
   const router = useRouter();
   const [tab, setTab] = useState<"profile" | "account" | "features" | "data">("profile");
+  const [recoveryDialogOpen, setRecoveryDialogOpen] = useState(false);
+  const importFileRef = useRef<HTMLInputElement>(null);
 
   // Profile
   const [name, setName] = useState(state.user.name);
@@ -99,6 +105,25 @@ export default function ProfilePage() {
     a.download = `brainzenith-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const content = event.target?.result as string;
+      if (content) {
+        const ok = restoreFromJSON(content);
+        if (ok) {
+          toast.success("تم استيراد واسترجاع بياناتك بنجاح من الملف! 🎉");
+          celebrate("solve");
+        } else {
+          toast.error("ملف غير صالح أو تالف");
+        }
+      }
+    };
+    reader.readAsText(file);
   };
 
   const clearAllData = async () => {
@@ -557,17 +582,17 @@ export default function ProfilePage() {
           animate={{ opacity: 1, y: 0 }}
           className="flex flex-col gap-4"
         >
+          {/* Data Backup & Export / Import */}
           <GlassCard className="relative flex flex-col gap-4 overflow-hidden">
             <div className="pointer-events-none absolute -top-12 -start-12 size-40 rounded-full bg-emerald-500/10 blur-3xl" />
             <div className="relative flex items-center gap-2">
               <span className="grid size-8 place-items-center rounded-lg bg-emerald-500/15 text-emerald-300">
                 <Download className="size-4" />
               </span>
-              <span className="font-black">تصدير البيانات</span>
+              <span className="font-black">تصدير واستيراد البيانات</span>
             </div>
             <p className="text-sm leading-relaxed text-zinc-400">
-              صدّر كل بياناتك في ملف JSON — الاهتمامات، المهارات، الملاحظات، الكتب، الأهداف وكل حاجة.
-              دي نسخة احتياطية كاملة من دماغك.
+              صدّر نسخة احتياطية كاملة من دماغك بملف JSON، أو استورد ملف محفوظ مسبقاً لنقل بياناتك بين المتصفحات أو الأجهزة.
             </p>
             <div className="flex flex-wrap items-center gap-1.5">
               {[
@@ -588,10 +613,52 @@ export default function ProfilePage() {
                 </span>
               ))}
             </div>
-            <Button variant="outline" className="w-fit gap-2" onClick={exportData}>
-              <Download className="size-4" />
-              تصدير ملف JSON
-            </Button>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <Button variant="outline" className="gap-2" onClick={exportData}>
+                <Download className="size-4 text-emerald-400" />
+                تصدير ملف JSON
+              </Button>
+              <input
+                type="file"
+                ref={importFileRef}
+                accept=".json"
+                className="hidden"
+                onChange={handleImportFile}
+              />
+              <Button
+                variant="outline"
+                className="gap-2"
+                onClick={() => importFileRef.current?.click()}
+              >
+                <Upload className="size-4 text-fuchsia-400" />
+                استيراد ملف JSON
+              </Button>
+            </div>
+          </GlassCard>
+
+          {/* Recovery Center */}
+          <GlassCard className="relative flex flex-col gap-4 overflow-hidden border-violet-500/25 bg-gradient-to-br from-violet-500/[0.04] to-transparent">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="grid size-8 place-items-center rounded-lg bg-violet-500/15 text-violet-300">
+                  <Database className="size-4" />
+                </span>
+                <div>
+                  <span className="font-black text-sm sm:text-base">مركز فحص واسترداد النسخ المحلية</span>
+                  <p className="text-xs text-zinc-400 mt-0.5">
+                    لو اختفت بياناتك بعد تسجيل الدخول أو التبديل بين المتصفح وتطبيق الـ PWA
+                  </p>
+                </div>
+              </div>
+              <Button
+                variant="outline"
+                onClick={() => setRecoveryDialogOpen(true)}
+                className="gap-1.5 border-violet-500/30 hover:bg-violet-500/10 text-xs shrink-0"
+              >
+                <RotateCcw className="size-3.5 text-violet-400" />
+                فحص واسترجاع
+              </Button>
+            </div>
           </GlassCard>
 
           <GlassCard
@@ -659,6 +726,11 @@ export default function ProfilePage() {
         onConfirm={async () => {
           await signOut(); toast("نشوفك تاني قريب 💜"); window.location.href = "/";
         }}
+      />
+
+      <DataRecoveryDialog
+        open={recoveryDialogOpen}
+        onOpenChange={setRecoveryDialogOpen}
       />
     </div>
   );

@@ -54,6 +54,7 @@ import { AppNotificationType } from "@/lib/types";
 import { NotificationEngine } from "@/components/notification-engine";
 import { TodayBriefDialog } from "@/components/today-brief-dialog";
 import { BRIEF_ACTION } from "@/lib/reminders";
+import { DataRecoveryBanner } from "@/components/data-recovery-banner";
 
 interface NavItem {
   href: string;
@@ -705,6 +706,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </header>
 
           <main className="mx-auto w-full max-w-5xl xl:max-w-6xl flex-1 px-4 py-6 pb-24 sm:px-6 lg:pb-10">
+            <DataRecoveryBanner />
             {children}
           </main>
 

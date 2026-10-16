@@ -331,12 +331,12 @@ export function hasMeaningfulData(state: BrainState | null): boolean {
     journalCount > 0 ||
     ideasCount > 0 ||
     booksCount > 0 ||
-    messageDraft.length > 0 ||
-    state.onboarded
+    messageDraft.length > 0
   );
 }
 
-function countBrainItems(state: BrainState): number {
+export function countBrainItems(state: BrainState | null): number {
+  if (!state) return 0;
   return (
     (state.problems?.length ?? 0) * 3 +
     (state.goals?.length ?? 0) * 2 +
@@ -345,14 +345,81 @@ function countBrainItems(state: BrainState): number {
     (state.experiments?.length ?? 0) * 2 +
     (state.journal?.length ?? 0) +
     (state.ideas?.length ?? 0) +
-    (state.books?.length ?? 0)
+    (state.books?.length ?? 0) +
+    ((state.message?.draft || "").trim().length > 0 ? 5 : 0)
   );
+}
+
+export interface StorageSnapshot {
+  key: string;
+  score: number;
+  problemsCount: number;
+  skillsCount: number;
+  goalsCount: number;
+  interestsCount: number;
+  notesCount: number;
+  booksCount: number;
+  totalItems: number;
+  state: BrainState;
+  sizeKb: number;
+}
+
+export function scanAllStorageSnapshots(): StorageSnapshot[] {
+  if (typeof window === "undefined") return [];
+  const results: StorageSnapshot[] = [];
+
+  for (let i = 0; i < window.localStorage.length; i++) {
+    const key = window.localStorage.key(i);
+    if (!key) continue;
+    try {
+      const raw = window.localStorage.getItem(key);
+      if (!raw || raw.length < 20) continue;
+
+      if (
+        raw.includes('"problems"') ||
+        raw.includes('"skills"') ||
+        raw.includes('"goals"') ||
+        raw.includes('"interests"') ||
+        raw.includes('"contentItems"')
+      ) {
+        const parsed = migrate(JSON.parse(raw));
+        const problemsCount = parsed.problems?.length ?? 0;
+        const skillsCount = parsed.skills?.length ?? 0;
+        const goalsCount = parsed.goals?.length ?? 0;
+        const interestsCount = parsed.interests?.length ?? 0;
+        const notesCount = parsed.notes?.length ?? 0;
+        const booksCount = parsed.books?.length ?? 0;
+        const totalItems =
+          problemsCount + skillsCount + goalsCount + interestsCount + notesCount + booksCount;
+        const score = countBrainItems(parsed);
+
+        results.push({
+          key,
+          score,
+          problemsCount,
+          skillsCount,
+          goalsCount,
+          interestsCount,
+          notesCount,
+          booksCount,
+          totalItems,
+          state: parsed,
+          sizeKb: Math.max(1, Math.round(new Blob([raw]).size / 1024)),
+        });
+      }
+    } catch {
+      /* ignore invalid JSON */
+    }
+  }
+
+  return results.sort((a, b) => b.score - a.score);
 }
 
 export function loadBrain(userId?: string): BrainState {
   if (typeof window === "undefined") return emptyBrain();
   try {
     let candidate: BrainState | null = null;
+    let candidateScore = 0;
 
     // 1. Try reading user's specific key if userId is provided
     if (userId) {
@@ -360,9 +427,8 @@ export function loadBrain(userId?: string): BrainState {
       if (userRaw) {
         try {
           const parsed = migrate(JSON.parse(userRaw));
-          if (hasMeaningfulData(parsed)) {
-            candidate = parsed;
-          }
+          candidate = parsed;
+          candidateScore = countBrainItems(parsed);
         } catch {
           /* ignore */
         }
@@ -372,64 +438,38 @@ export function loadBrain(userId?: string): BrainState {
       if (defaultRaw) {
         try {
           candidate = migrate(JSON.parse(defaultRaw));
+          candidateScore = countBrainItems(candidate);
         } catch {
           /* ignore */
         }
       }
     }
 
-    // If candidate already has real data, return it
-    if (candidate && hasMeaningfulData(candidate)) {
+    // 2. Comprehensive Recovery Scan across ALL keys in localStorage
+    const snapshots = scanAllStorageSnapshots();
+    const bestSnapshot = snapshots[0];
+
+    // If we found a snapshot that has MORE content than the current candidate, adopt it!
+    if (bestSnapshot && bestSnapshot.score > candidateScore) {
+      const adopted = bestSnapshot.state;
+      if (userId) {
+        adopted.user.id = userId;
+      }
+      saveBrain(adopted, userId);
+      return adopted;
+    }
+
+    // If candidate has data, return it
+    if (candidate && candidateScore > 0) {
       return candidate;
     }
 
-    // 2. Recovery: If current user's key is empty, check default DB_KEY ("brainos.db.v1")
-    const defaultRaw = window.localStorage.getItem(DB_KEY);
-    if (defaultRaw) {
-      try {
-        const defaultParsed = migrate(JSON.parse(defaultRaw));
-        if (hasMeaningfulData(defaultParsed)) {
-          if (userId) {
-            defaultParsed.user.id = userId;
-            saveBrain(defaultParsed, userId);
-          }
-          return defaultParsed;
-        }
-      } catch {
-        /* ignore */
-      }
-    }
-
-    // 3. Recovery scan: look through all keys starting with DB_KEY to find any orphaned local states
-    let bestState: BrainState | null = null;
-    let bestScore = 0;
-    for (let i = 0; i < window.localStorage.length; i++) {
-      const key = window.localStorage.key(i);
-      if (key && key.startsWith(DB_KEY)) {
-        try {
-          const raw = window.localStorage.getItem(key);
-          if (raw) {
-            const parsed = migrate(JSON.parse(raw));
-            if (hasMeaningfulData(parsed)) {
-              const score = countBrainItems(parsed);
-              if (score > bestScore) {
-                bestScore = score;
-                bestState = parsed;
-              }
-            }
-          }
-        } catch {
-          /* ignore */
-        }
-      }
-    }
-
-    if (bestState && hasMeaningfulData(bestState)) {
-      if (userId) {
-        bestState.user.id = userId;
-        saveBrain(bestState, userId);
-      }
-      return bestState;
+    // If candidate is empty, but any snapshot has items
+    if (bestSnapshot && bestSnapshot.score > 0) {
+      const adopted = bestSnapshot.state;
+      if (userId) adopted.user.id = userId;
+      saveBrain(adopted, userId);
+      return adopted;
     }
 
     return candidate ?? emptyBrain();
@@ -438,17 +478,63 @@ export function loadBrain(userId?: string): BrainState {
   }
 }
 
+export function diagnoseLocalStorage(): {
+  keysFound: { key: string; length: number; problems: number; skills: number; goals: number }[];
+  totalKeys: number;
+} {
+  if (typeof window === "undefined") return { keysFound: [], totalKeys: 0 };
+  const keysFound: { key: string; length: number; problems: number; skills: number; goals: number }[] = [];
+  for (let i = 0; i < window.localStorage.length; i++) {
+    const key = window.localStorage.key(i);
+    if (!key) continue;
+    const raw = window.localStorage.getItem(key) || "";
+    let problems = 0;
+    let skills = 0;
+    let goals = 0;
+    try {
+      const p = JSON.parse(raw);
+      if (Array.isArray(p.problems)) problems = p.problems.length;
+      if (Array.isArray(p.skills)) skills = p.skills.length;
+      if (Array.isArray(p.goals)) goals = p.goals.length;
+    } catch {
+      /* ignore */
+    }
+    keysFound.push({ key, length: raw.length, problems, skills, goals });
+  }
+  return { keysFound, totalKeys: window.localStorage.length };
+}
+
 export function saveBrain(state: BrainState, userId?: string): void {
   if (typeof window === "undefined") return;
   try {
+    const currentScore = countBrainItems(state);
+    const targetKey = getDbKey(userId);
+
+    // Safeguard: Never overwrite a key that has lots of data with an empty state!
+    const existingRaw = window.localStorage.getItem(targetKey);
+    if (existingRaw && currentScore === 0) {
+      try {
+        const existingParsed = JSON.parse(existingRaw);
+        const existingScore = countBrainItems(existingParsed);
+        if (existingScore > 0) {
+          // Keep existing data, do not wipe!
+          return;
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+
     const serialized = JSON.stringify(state);
-    window.localStorage.setItem(getDbKey(userId), serialized);
-    // Keep a safety copy in the default DB_KEY if state has real data
-    if (hasMeaningfulData(state)) {
+    window.localStorage.setItem(targetKey, serialized);
+
+    // Keep backups whenever there is real content
+    if (currentScore > 0) {
       window.localStorage.setItem(DB_KEY, serialized);
+      window.localStorage.setItem("brainos.db.safety_backup", serialized);
     }
   } catch {
-    // Storage full or unavailable — keep in memory.
+    // Storage full or unavailable
   }
 }
 

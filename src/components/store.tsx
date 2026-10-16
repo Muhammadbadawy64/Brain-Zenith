@@ -10,7 +10,17 @@ import {
   useState,
 } from "react";
 import { BrainState } from "@/lib/types";
-import { DB_KEY, loadBrain, saveBrain, migrate, getDbKey, hasMeaningfulData } from "@/lib/db";
+import {
+  DB_KEY,
+  loadBrain,
+  saveBrain,
+  migrate,
+  getDbKey,
+  hasMeaningfulData,
+  scanAllStorageSnapshots,
+  StorageSnapshot,
+  diagnoseLocalStorage,
+} from "@/lib/db";
 import * as actionsLib from "@/lib/actions";
 
 import { useAuth } from "@/components/auth-provider";
@@ -29,10 +39,21 @@ type WrappedActions = {
     : never;
 };
 
-interface BrainContextValue {
+export interface RecoverResult {
+  success: boolean;
+  message: string;
+  recoveredCount: number;
+  sourceKey?: string;
+}
+
+export interface BrainContextValue {
   state: BrainState;
   ready: boolean;
   actions: WrappedActions;
+  recoverData: () => RecoverResult;
+  restoreFromSnapshot: (snapshot: StorageSnapshot) => boolean;
+  restoreFromJSON: (jsonStr: string) => boolean;
+  getSnapshots: () => StorageSnapshot[];
 }
 
 const BrainContext = createContext<BrainContextValue | null>(null);
@@ -173,9 +194,111 @@ export function BrainProvider({ children }: { children: React.ReactNode }) {
     return wrapped as WrappedActions;
   }, [apply]);
 
+  const recoverData = useCallback((): RecoverResult => {
+    const snapshots = scanAllStorageSnapshots();
+    if (!snapshots.length) {
+      return {
+        success: false,
+        message: "لم يتم العثور على أي نسخ بيانات في التخزين المحلي لهذا المتصفح.",
+        recoveredCount: 0,
+      };
+    }
+    const best = snapshots[0];
+    if (best.score === 0 || best.totalItems === 0) {
+      return {
+        success: false,
+        message: "تم فحص التخزين المحلي ولكن لم نجد مشاكل أو مهارات سابقة في هذا المتصفح.",
+        recoveredCount: 0,
+      };
+    }
+
+    const adopted = { ...best.state };
+    if (user?.id) {
+      adopted.user.id = user.id;
+      if (user.name) adopted.user.name = user.name;
+    }
+    adopted.lastUpdated = Date.now();
+    saveBrain(adopted, user?.id);
+    stateRef.current = adopted;
+    setState(adopted);
+
+    return {
+      success: true,
+      message: `تم بنجاح استرداد ${best.problemsCount} مشكلة و ${best.skillsCount} مهارة و ${best.goalsCount} هدف! 🎉`,
+      recoveredCount: best.totalItems,
+      sourceKey: best.key,
+    };
+  }, [user]);
+
+  const restoreFromSnapshot = useCallback(
+    (snapshot: StorageSnapshot): boolean => {
+      try {
+        const adopted = { ...snapshot.state };
+        if (user?.id) {
+          adopted.user.id = user.id;
+          if (user.name) adopted.user.name = user.name;
+        }
+        adopted.lastUpdated = Date.now();
+        saveBrain(adopted, user?.id);
+        stateRef.current = adopted;
+        setState(adopted);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [user]
+  );
+
+  const restoreFromJSON = useCallback(
+    (jsonStr: string): boolean => {
+      try {
+        const parsed = migrate(JSON.parse(jsonStr));
+        if (!parsed) return false;
+        if (user?.id) {
+          parsed.user.id = user.id;
+          if (user.name) parsed.user.name = user.name;
+        }
+        parsed.lastUpdated = Date.now();
+        saveBrain(parsed, user?.id);
+        stateRef.current = parsed;
+        setState(parsed);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [user]
+  );
+
+  const getSnapshots = useCallback((): StorageSnapshot[] => {
+    return scanAllStorageSnapshots();
+  }, []);
+
+  // Expose on window for easy developer/console access
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      (window as unknown as { brainZenith: unknown }).brainZenith = {
+        recoverData,
+        restoreFromSnapshot,
+        restoreFromJSON,
+        getSnapshots,
+        diagnose: diagnoseLocalStorage,
+      };
+    }
+  }, [recoverData, restoreFromSnapshot, restoreFromJSON, getSnapshots]);
+
   const value = useMemo<BrainContextValue>(
-    () => ({ state: state ?? (null as unknown as BrainState), ready: state !== null, actions }),
-    [state, actions]
+    () => ({
+      state: state ?? (null as unknown as BrainState),
+      ready: state !== null,
+      actions,
+      recoverData,
+      restoreFromSnapshot,
+      restoreFromJSON,
+      getSnapshots,
+    }),
+    [state, actions, recoverData, restoreFromSnapshot, restoreFromJSON, getSnapshots]
   );
 
   if (!state) {
