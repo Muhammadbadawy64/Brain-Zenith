@@ -150,7 +150,7 @@ export function BrainProvider({ children }: { children: React.ReactNode }) {
       const sb = createClient();
       if (!sb) return;
 
-      const timer = setTimeout(async () => {
+      const saveToCloud = async () => {
         try {
           setSyncStatus("syncing");
           const { error } = await sb.from("user_states").upsert(
@@ -172,9 +172,19 @@ export function BrainProvider({ children }: { children: React.ReactNode }) {
           console.warn("Cloud save error:", err);
           setSyncStatus("error");
         }
-      }, 700);
+      };
 
-      return () => clearTimeout(timer);
+      const timer = setTimeout(saveToCloud, 700);
+
+      const onPageHide = () => {
+        saveToCloud();
+      };
+      window.addEventListener("pagehide", onPageHide);
+
+      return () => {
+        clearTimeout(timer);
+        window.removeEventListener("pagehide", onPageHide);
+      };
     }
   }, [state, user]);
 
