@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -13,7 +12,7 @@ import {
   Plus,
   Puzzle,
   Flower2,
-  LayoutDashboard,
+  FolderOpen,
   Calendar,
   CalendarDays,
   History,
@@ -35,6 +34,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/confirm";
+import { AiVaultDialog } from "@/components/ai-vault-dialog";
 import { cn } from "@/lib/utils";
 
 const ARABIC_DAYS = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
@@ -61,8 +61,11 @@ export default function JournalPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [vaultOpen, setVaultOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleteTargetDate, setDeleteTargetDate] = useState<string | null>(null);
+
+  const vaultCount = (state.aiVault || []).length;
 
   const entry = useMemo(
     () => state.journal?.find((j) => j.date === currentDate),
@@ -133,6 +136,31 @@ export default function JournalPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       setAiResult(data);
+
+      // Automatically store extracted ideas and problems in AI Vault
+      const vaultItems: any[] = [];
+      if (Array.isArray(data.ideas)) {
+        for (const id of data.ideas) {
+          vaultItems.push({
+            title: id,
+            kind: "idea",
+            source: `يوميات ${fmtDate(currentDate)}`,
+          });
+        }
+      }
+      if (Array.isArray(data.problems)) {
+        for (const pb of data.problems) {
+          vaultItems.push({
+            title: pb,
+            kind: "problem",
+            source: `يوميات ${fmtDate(currentDate)}`,
+          });
+        }
+      }
+      if (vaultItems.length > 0) {
+        actions.addAiVaultItems(vaultItems);
+      }
+
       celebrate("message");
     } catch (err: any) {
       alert("حصلت مشكلة في التحليل: " + err.message);
@@ -209,16 +237,8 @@ export default function JournalPage() {
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
-      {/* Breadcrumb back navigation */}
-      <div className="flex items-center justify-between text-xs text-zinc-400">
-        <Link
-          href="/app"
-          className="group inline-flex items-center gap-1.5 rounded-lg border border-white/5 bg-white/[0.02] px-3 py-1.5 text-zinc-400 transition hover:border-emerald-500/30 hover:bg-emerald-500/10 hover:text-emerald-300"
-        >
-          <LayoutDashboard className="size-3.5 text-emerald-400 transition group-hover:-translate-x-0.5" />
-          <span>الرجوع للمركز القيادي</span>
-        </Link>
-
+      {/* Top Status Bar */}
+      <div className="flex items-center justify-end text-xs text-zinc-400">
         {/* Sync status */}
         <div className="flex items-center gap-2">
           {isSaving ? (
@@ -245,6 +265,20 @@ export default function JournalPage() {
             <Button
               variant="outline"
               size="sm"
+              onClick={() => setVaultOpen(true)}
+              className="gap-1.5 border-fuchsia-500/30 bg-fuchsia-500/10 font-bold text-fuchsia-300 hover:bg-fuchsia-500/20"
+            >
+              <FolderOpen className="size-4" />
+              <span>سجل توليدات الذكاء</span>
+              {vaultCount > 0 && (
+                <span className="rounded-full bg-fuchsia-500/20 px-1.5 py-0.2 text-[0.68rem] font-mono tabular-nums text-fuchsia-300">
+                  {vaultCount}
+                </span>
+              )}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
               onClick={() => setArchiveOpen(true)}
               className="gap-1.5 border-white/10 bg-white/[0.03] font-bold text-zinc-200 hover:bg-white/[0.08]"
             >
@@ -256,16 +290,6 @@ export default function JournalPage() {
                 </span>
               )}
             </Button>
-            <Link href="/app">
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-1.5 border-emerald-500/30 bg-emerald-500/10 font-bold text-emerald-300 hover:bg-emerald-500/20"
-              >
-                <LayoutDashboard className="size-4" />
-                <span>المركز</span>
-              </Button>
-            </Link>
           </div>
         }
       />
@@ -464,7 +488,7 @@ export default function JournalPage() {
             exit={{ opacity: 0, y: -12 }}
             className="flex flex-col gap-4"
           >
-            <div className="flex items-center justify-between px-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
               <div className="flex items-center gap-2">
                 <span className="grid size-7 place-items-center rounded-lg bg-brain-gradient text-white shadow-sm">
                   <Sparkles className="size-4" />
@@ -472,15 +496,29 @@ export default function JournalPage() {
                 <span className="text-base font-extrabold text-white">
                   المستخرجات الذكية من تدوينتك
                 </span>
+                <span className="text-[0.7rem] text-emerald-400 font-medium hidden sm:inline">
+                  (تم حفظها تلقائياً في السجل 🗄️)
+                </span>
               </div>
-              <Button
-                variant="ghost"
-                size="xs"
-                onClick={() => setAiResult(null)}
-                className="text-xs text-zinc-500 hover:text-zinc-300"
-              >
-                إخفاء المستخرجات
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="xs"
+                  onClick={() => setVaultOpen(true)}
+                  className="gap-1 border-fuchsia-500/30 bg-fuchsia-500/10 text-xs font-bold text-fuchsia-300 hover:bg-fuchsia-500/20"
+                >
+                  <FolderOpen className="size-3" />
+                  <span>فتح سجل التوليدات</span>
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => setAiResult(null)}
+                  className="text-xs text-zinc-500 hover:text-zinc-300"
+                >
+                  إخفاء
+                </Button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -667,6 +705,13 @@ export default function JournalPage() {
         confirmLabel="نعم، احذف التدوينة"
         tone="destructive"
         onConfirm={confirmDelete}
+      />
+
+      {/* AI Generations Vault Dialog */}
+      <AiVaultDialog
+        open={vaultOpen}
+        onOpenChange={setVaultOpen}
+        defaultKind="all"
       />
     </div>
   );
