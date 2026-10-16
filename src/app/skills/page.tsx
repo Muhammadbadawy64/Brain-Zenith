@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import {
   TrendingUp,
@@ -403,6 +403,26 @@ function SkillCard({
 }) {
   const { state, actions } = useBrain();
   const [expanded, setExpanded] = useState(true);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(`skill_subskills_expanded_${skill.id}`);
+      if (saved !== null) {
+        setExpanded(saved === "true");
+      }
+    } catch {}
+  }, [skill.id]);
+
+  const toggleExpanded = () => {
+    setExpanded((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(`skill_subskills_expanded_${skill.id}`, String(next));
+      } catch {}
+      return next;
+    });
+  };
+
   const [newSubName, setNewSubName] = useState("");
   const [newSubStatus, setNewSubStatus] = useState<"active" | "planned">("active");
   const [newSubLevel, setNewSubLevel] = useState(2);
@@ -521,7 +541,11 @@ function SkillCard({
         {skill.isUmbrella && (
           <div className="rounded-xl border border-white/8 bg-white/[0.02] p-3 flex flex-col gap-2.5">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
+              <div
+                className="flex items-center gap-2 cursor-pointer select-none"
+                onClick={toggleExpanded}
+                title={expanded ? "إخفاء الفروع" : "عرض الفروع"}
+              >
                 <span className="text-xs font-bold text-zinc-300">المهارات المتفرعة</span>
                 <span className="text-[0.65rem] text-zinc-500 font-feature-latin">
                   ({activeSubs.length} مكتسبة · {plannedSubs.length} في الخطة)
@@ -541,8 +565,8 @@ function SkillCard({
                   size="icon-sm"
                   variant="ghost"
                   className="h-6 w-6 text-zinc-400 hover:text-white"
-                  onClick={() => setExpanded(!expanded)}
-                  title={expanded ? "طي" : "عرض"}
+                  onClick={toggleExpanded}
+                  title={expanded ? "إخفاء الفروع" : "عرض الفروع"}
                 >
                   {expanded ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
                 </Button>
