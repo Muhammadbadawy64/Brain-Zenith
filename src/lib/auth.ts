@@ -134,6 +134,9 @@ function emit(user: AuthUser | null): void {
 
 export function onAuthChange(cb: Listener): () => void {
   listeners.add(cb);
+  if (AUTH_MODE === "supabase" && typeof window !== "undefined") {
+    getSupabase();
+  }
   return () => listeners.delete(cb);
 }
 
@@ -272,6 +275,12 @@ function getSupabase(): SupabaseClient | null {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     { auth: { persistSession: true, autoRefreshToken: true } }
   );
+
+  supabaseClient.auth.onAuthStateChange((_event, session) => {
+    const user = supabaseUserFromSession(session?.user ?? null) ?? null;
+    emit(user);
+  });
+
   return supabaseClient;
 }
 
@@ -311,7 +320,9 @@ const supabaseAuth = {
     if (error) return { error: err(mapSupabase(error)) };
     if (data.session) {
       const user = supabaseUserFromSession(data.user);
-      return { user: user && { ...user, name: input.name.trim() } };
+      const resUser = user && { ...user, name: input.name.trim() };
+      if (resUser) emit(resUser);
+      return { user: resUser };
     }
     // Email confirmation enabled — we return the "go check your inbox" marker.
     return { error: err("EMAIL_CONFIRM_REQUIRED") };
@@ -325,7 +336,9 @@ const supabaseAuth = {
       password: input.password,
     });
     if (error) return { error: err(mapSupabase(error)) };
-    return { user: supabaseUserFromSession(data.user) };
+    const user = supabaseUserFromSession(data.user);
+    if (user) emit(user);
+    return { user };
   },
 
   async signInGoogle(): Promise<AuthResult> {
@@ -333,7 +346,7 @@ const supabaseAuth = {
     if (!sb) return { error: err("NOT_CONFIGURED") };
     const { error } = await sb.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: `${window.location.origin}/app` },
+      options: { redirectTo: `${window.location.origin}/auth/callback?next=/app` },
     });
     if (error) return { error: err(mapSupabase(error)) };
     return {};
@@ -343,6 +356,7 @@ const supabaseAuth = {
     const sb = getSupabase();
     if (!sb) return;
     await sb.auth.signOut();
+    emit(null);
   },
 
   async requestPasswordReset(input: { email: string }): Promise<{ ok: boolean; demoToken?: string }> {
@@ -360,7 +374,9 @@ const supabaseAuth = {
     const { error } = await sb.auth.updateUser({ password: input.newPassword });
     if (error) return { error: err(mapSupabase(error)) };
     const { data } = await sb.auth.getSession();
-    return { user: supabaseUserFromSession(data.session?.user ?? null) };
+    const user = supabaseUserFromSession(data.session?.user ?? null);
+    if (user) emit(user);
+    return { user };
   },
 
   async updateProfile(patch: Partial<Pick<AuthUser, "name" | "onboardingCompleted" | "gender" | "birthdate">>): Promise<AuthResult> {
@@ -373,7 +389,9 @@ const supabaseAuth = {
     if (patch.birthdate !== undefined) meta.birthdate = patch.birthdate;
     const { data, error } = await sb.auth.updateUser({ data: meta });
     if (error) return { error: err(mapSupabase(error)) };
-    return { user: supabaseUserFromSession(data.user) };
+    const user = supabaseUserFromSession(data.user);
+    if (user) emit(user);
+    return { user };
   },
 };
 

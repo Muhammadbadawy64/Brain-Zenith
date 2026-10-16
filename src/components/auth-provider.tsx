@@ -35,7 +35,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(u);
       setPending(false);
     });
-    const off = onAuthChange((u) => setUser(u));
+    const off = onAuthChange((u) => {
+      if (!alive) return;
+      setUser(u);
+      setPending(false);
+    });
     return () => {
       alive = false;
       off();

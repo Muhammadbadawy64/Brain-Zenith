@@ -840,6 +840,11 @@ export function ShellRouter({ children }: { children: React.ReactNode }) {
     !isPublic && APP_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));
   const isOnboarding = pathname.startsWith("/onboarding");
 
+  const isAuthOrLanding = pathname === "/" || pathname === "/login" || pathname === "/signup";
+  const isLandingPreview =
+    typeof window !== "undefined" &&
+    (window.location.search.includes("landing=1") || window.location.search.includes("preview=1"));
+
   useEffect(() => {
     if (pending) return;
     if (isOnboarding && !user) {
@@ -848,10 +853,13 @@ export function ShellRouter({ children }: { children: React.ReactNode }) {
       router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     } else if (isApp && user && !user.onboardingCompleted) {
       router.replace("/onboarding");
+    } else if (isAuthOrLanding && user && !isLandingPreview) {
+      const target = user.onboardingCompleted ? "/app" : "/onboarding";
+      router.replace(target);
     }
-  }, [pending, user, isApp, isOnboarding, pathname, router]);
+  }, [pending, user, isApp, isOnboarding, isAuthOrLanding, isLandingPreview, pathname, router]);
 
-  if (pending) {
+  if (pending || (isAuthOrLanding && user && !isLandingPreview)) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-[#0D0D12]">
         <div className="grid size-14 animate-pulse-glow place-items-center rounded-2xl bg-brain-gradient text-white shadow-[0_10px_30px_-8px_rgba(217,70,239,0.8)]">

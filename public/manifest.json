@@ -3,6 +3,8 @@
   "short_name": "BrainZenith",
   "description": "نظام تشغيل شغفك - يحول تشتتك لرسالة",
   "start_url": "/app",
+  "scope": "/",
+  "id": "/",
   "display": "standalone",
   "background_color": "#0D0D12",
   "theme_color": "#0D0D12",
