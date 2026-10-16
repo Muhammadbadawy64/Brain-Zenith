@@ -1,6 +1,7 @@
 export const STORAGE_VERSION = 1;
 
 export type ProblemStatus = "active" | "solving" | "solved";
+export type ProblemPriority = "high" | "medium" | "low";
 
 export interface PersonaSide {
   text: string;
@@ -150,6 +151,7 @@ export interface Problem {
   area: string;
   personalStory: string;
   status: ProblemStatus;
+  priority?: ProblemPriority;
   lessons: string[];
   createdAt: string;
   solvedAt?: string;

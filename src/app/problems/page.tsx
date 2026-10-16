@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { useBrain } from "@/components/store";
 import { problemPatterns } from "@/lib/derive";
-import { Problem } from "@/lib/types";
+import { Problem, ProblemPriority } from "@/lib/types";
 import {
   GlassCard,
   PageHeader,
@@ -49,11 +49,52 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
+export const PRIORITIES = [
+  {
+    id: "high" as const,
+    label: "ضرورة قصوى",
+    shortLabel: "قصوى",
+    icon: "🔴",
+    badgeClass: "border-rose-500/40 bg-rose-500/15 text-rose-300 shadow-[0_0_12px_rgba(244,63,94,0.15)]",
+    activeClass: "border-rose-500 bg-rose-500/20 text-rose-200 ring-2 ring-rose-500/40",
+    dotClass: "bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.6)]",
+    desc: "أولوية قصوى ومحتاجة حل فوري",
+    order: 3,
+  },
+  {
+    id: "medium" as const,
+    label: "متوسطة",
+    shortLabel: "متوسطة",
+    icon: "🟡",
+    badgeClass: "border-amber-500/40 bg-amber-500/15 text-amber-300",
+    activeClass: "border-amber-500 bg-amber-500/20 text-amber-200 ring-2 ring-amber-500/40",
+    dotClass: "bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.5)]",
+    desc: "مهمة لكن مش طارئة",
+    order: 2,
+  },
+  {
+    id: "low" as const,
+    label: "ضعيفة",
+    shortLabel: "ضعيفة",
+    icon: "⚪",
+    badgeClass: "border-zinc-500/30 bg-zinc-500/10 text-zinc-400",
+    activeClass: "border-zinc-400 bg-zinc-500/20 text-zinc-200 ring-2 ring-zinc-400/40",
+    dotClass: "bg-zinc-400",
+    desc: "تأثيرها محدود أو مؤجلة",
+    order: 1,
+  },
+] as const;
+
+export function getPriorityMeta(priority?: ProblemPriority) {
+  return PRIORITIES.find((p) => p.id === (priority || "medium")) ?? PRIORITIES[1];
+}
+
 type ProblemForm = {
   title: string;
   area: string;
   story: string;
   approach: string;
+  priority: ProblemPriority;
 };
 
 export default function ProblemsPage() {
@@ -61,8 +102,15 @@ export default function ProblemsPage() {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [areaFilter, setAreaFilter] = useState("all");
+  const [priorityFilter, setPriorityFilter] = useState<"all" | ProblemPriority>("all");
   const [mode, setMode] = useState<{ kind: "new" } | { kind: "edit"; id: string } | null>(null);
-  const [form, setForm] = useState<ProblemForm>({ title: "", area: "", story: "", approach: "" });
+  const [form, setForm] = useState<ProblemForm>({
+    title: "",
+    area: "",
+    story: "",
+    approach: "",
+    priority: "high",
+  });
   const [solveTarget, setSolveTarget] = useState<Problem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Problem | null>(null);
   const [extractTarget, setExtractTarget] = useState<Problem | null>(null);
@@ -84,6 +132,22 @@ export default function ProblemsPage() {
     [state.problems]
   );
 
+  const priorityOrder: Record<ProblemPriority, number> = {
+    high: 3,
+    medium: 2,
+    low: 1,
+  };
+  const getPriorityVal = (p: Problem) => priorityOrder[p.priority || "medium"];
+
+  const priorityCounts = useMemo(() => {
+    const counts: Record<ProblemPriority, number> = { high: 0, medium: 0, low: 0 };
+    for (const p of state.problems) {
+      const pr = p.priority || "medium";
+      counts[pr] = (counts[pr] || 0) + 1;
+    }
+    return counts;
+  }, [state.problems]);
+
   const filtered = useMemo(() => {
     let list = state.problems;
     if (query.trim()) {
@@ -96,15 +160,19 @@ export default function ProblemsPage() {
       );
     }
     if (areaFilter !== "all") list = list.filter((p) => p.area === areaFilter);
-    return list;
-  }, [state.problems, query, areaFilter]);
+    if (priorityFilter !== "all") list = list.filter((p) => (p.priority || "medium") === priorityFilter);
+    return [...list].sort((a, b) => getPriorityVal(b) - getPriorityVal(a));
+  }, [state.problems, query, areaFilter, priorityFilter]);
 
   const solving = useMemo(
     () => filtered.filter((p) => p.status === "solving"),
     [filtered]
   );
   const backlog = useMemo(
-    () => state.problems.filter((p) => p.status === "active"),
+    () =>
+      state.problems
+        .filter((p) => p.status === "active")
+        .sort((a, b) => getPriorityVal(b) - getPriorityVal(a)),
     [state.problems]
   );
   const archive = useMemo(
@@ -152,7 +220,7 @@ export default function ProblemsPage() {
   }, [form.title, state.problems, mode]);
 
   const openNew = () => {
-    setForm({ title: "", area: "", story: "", approach: "" });
+    setForm({ title: "", area: "", story: "", approach: "", priority: "high" });
     setMode({ kind: "new" });
   };
 
@@ -162,8 +230,19 @@ export default function ProblemsPage() {
       area: p.area,
       story: p.personalStory,
       approach: state.solutions.find((s) => s.id === p.solutionId)?.approach ?? "",
+      priority: p.priority || "medium",
     });
     setMode({ kind: "edit", id: p.id });
+  };
+
+  const cyclePriority = (p: Problem, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    const order: ProblemPriority[] = ["high", "medium", "low"];
+    const current = p.priority || "medium";
+    const nextIdx = (order.indexOf(current) + 1) % order.length;
+    const nextPriority = order[nextIdx];
+    actions.updateProblem(p.id, { priority: nextPriority });
+    celebrate("message");
   };
 
   const saveForm = () => {
@@ -173,12 +252,14 @@ export default function ProblemsPage() {
         title: form.title.trim(),
         area: form.area.trim() || "عام",
         personalStory: form.story,
+        priority: form.priority,
       });
     } else {
       const newId = actions.addProblem({
         title: form.title.trim(),
         area: form.area.trim() || "عام",
         personalStory: form.story,
+        priority: form.priority,
       });
       if (newId && form.approach.trim()) {
         actions.addProblemAttempt(newId, `محاولتي الأولى: ${form.approach.trim()}`);
@@ -194,6 +275,7 @@ export default function ProblemsPage() {
       title: form.title.trim(),
       area: form.area.trim() || "عام",
       personalStory: form.story,
+      priority: form.priority,
     });
     if (newId) actions.mergeProblems(duplicate.id, newId);
     setMode(null);
@@ -393,37 +475,77 @@ export default function ProblemsPage() {
         </motion.div>
       )}
 
-      {(state.problems.length > 0 || query || areaFilter !== "all") && (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <div className="relative flex-1">
-            <span className="absolute inset-y-0 right-3 grid place-items-center text-zinc-500">
-              <SearchIcon />
-            </span>
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="دوّر في المشاكل..."
-              className="pr-10"
-            />
+      {(state.problems.length > 0 || query || areaFilter !== "all" || priorityFilter !== "all") && (
+        <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative flex-1">
+              <span className="absolute inset-y-0 right-3 grid place-items-center text-zinc-500">
+                <SearchIcon />
+              </span>
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="دوّر في المشاكل..."
+                className="pr-10"
+              />
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <Button
+                variant={areaFilter === "all" ? "default" : "outline"}
+                size="sm"
+                onClick={() => setAreaFilter("all")}
+              >
+                كل المجالات
+              </Button>
+              {areas.slice(0, 6).map((a) => (
+                <Button
+                  key={a}
+                  variant={areaFilter === a ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setAreaFilter(a)}
+                >
+                  {a}
+                </Button>
+              ))}
+            </div>
           </div>
-          <div className="flex flex-wrap gap-1.5">
+
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <span className="text-xs font-bold text-zinc-400 ms-1 me-0.5">الأولوية:</span>
             <Button
-              variant={areaFilter === "all" ? "default" : "outline"}
-              size="sm"
-              onClick={() => setAreaFilter("all")}
+              variant={priorityFilter === "all" ? "default" : "outline"}
+              size="xs"
+              className="h-7 text-xs"
+              onClick={() => setPriorityFilter("all")}
             >
               الكل
             </Button>
-            {areas.slice(0, 6).map((a) => (
-              <Button
-                key={a}
-                variant={areaFilter === a ? "default" : "outline"}
-                size="sm"
-                onClick={() => setAreaFilter(a)}
-              >
-                {a}
-              </Button>
-            ))}
+            {PRIORITIES.map((pr) => {
+              const count = priorityCounts[pr.id];
+              const isSelected = priorityFilter === pr.id;
+              return (
+                <Button
+                  key={pr.id}
+                  variant={isSelected ? "default" : "outline"}
+                  size="xs"
+                  className={cn(
+                    "h-7 text-xs gap-1.5",
+                    isSelected && pr.id === "high" && "bg-rose-600 hover:bg-rose-500 text-white border-rose-500",
+                    isSelected && pr.id === "medium" && "bg-amber-600 hover:bg-amber-500 text-white border-amber-500",
+                    isSelected && pr.id === "low" && "bg-zinc-700 hover:bg-zinc-600 text-white border-zinc-600"
+                  )}
+                  onClick={() => setPriorityFilter(pr.id)}
+                >
+                  <span>{pr.icon}</span>
+                  <span>{pr.label}</span>
+                  {count > 0 && (
+                    <span className="rounded-full bg-white/20 px-1.5 py-0.2 text-[0.65rem] tabular-nums font-mono">
+                      {count}
+                    </span>
+                  )}
+                </Button>
+              );
+            })}
           </div>
         </div>
       )}
@@ -440,7 +562,7 @@ export default function ProblemsPage() {
             </GradientButton>
           }
         />
-      ) : solving.length === 0 && (query.trim() || areaFilter !== "all") ? (
+      ) : solving.length === 0 && (query.trim() || areaFilter !== "all" || priorityFilter !== "all") ? (
         <div className="rounded-2xl border border-dashed border-white/10 p-8 text-center text-sm text-zinc-500">
           مفيش نتيجة مطابقة للفلتر ده وسط المشاكل اللي تحت التركيز.
         </div>
@@ -485,18 +607,34 @@ export default function ProblemsPage() {
                 >
                   <GlassCard hover className="flex h-full flex-col gap-2.5 p-4">
                     <div className="flex items-start justify-between gap-2">
-                      <button onClick={() => openEdit(p)} className="text-left">
-                        <div className="text-sm font-bold leading-snug hover:text-violet-200">
-                          {p.title}
+                      <div className="flex-1 min-w-0">
+                        <button onClick={() => openEdit(p)} className="text-right w-full block">
+                          <div className="text-sm font-bold leading-snug hover:text-violet-200">
+                            {p.title}
+                          </div>
+                        </button>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          <Badge variant="outline" className="bg-white/[0.02] text-[0.65rem]">
+                            {p.area}
+                          </Badge>
+                          <button
+                            type="button"
+                            onClick={(e) => cyclePriority(p, e)}
+                            title="اضغط لتغيير الأولوية (قصوى / متوسطة / ضعيفة)"
+                            className={cn(
+                              "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[0.65rem] font-bold transition hover:scale-105 active:scale-95 cursor-pointer",
+                              getPriorityMeta(p.priority).badgeClass
+                            )}
+                          >
+                            <span className={cn("size-1.5 rounded-full", getPriorityMeta(p.priority).dotClass)} />
+                            <span>{getPriorityMeta(p.priority).label}</span>
+                          </button>
                         </div>
-                        <Badge variant="outline" className="mt-1 bg-white/[0.02] text-[0.65rem]">
-                          {p.area}
-                        </Badge>
-                      </button>
+                      </div>
                       <button
                         onClick={() => setDeleteTarget(p)}
                         aria-label="حذف"
-                        className="text-zinc-600 transition hover:text-rose-400"
+                        className="text-zinc-600 transition hover:text-rose-400 shrink-0"
                       >
                         <Trash2 className="size-4" />
                       </button>
@@ -643,6 +781,15 @@ export default function ProblemsPage() {
                       <Badge variant="outline" className="bg-white/[0.02] text-[0.65rem]">
                         {p.area}
                       </Badge>
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[0.62rem] font-bold",
+                          getPriorityMeta(p.priority).badgeClass
+                        )}
+                      >
+                        <span className={cn("size-1.5 rounded-full", getPriorityMeta(p.priority).dotClass)} />
+                        <span>{getPriorityMeta(p.priority).label}</span>
+                      </span>
                       {(p.attempts?.length ?? 0) > 0 && (
                         <span className="text-[0.65rem] text-amber-300">
                           🧪 {p.attempts?.length}
@@ -700,6 +847,15 @@ export default function ProblemsPage() {
                         <Badge variant="outline" className="bg-white/[0.02] text-[0.65rem]">
                           {p.area}
                         </Badge>
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[0.62rem] font-bold",
+                            getPriorityMeta(p.priority).badgeClass
+                          )}
+                        >
+                          <span className={cn("size-1.5 rounded-full", getPriorityMeta(p.priority).dotClass)} />
+                          <span>{getPriorityMeta(p.priority).label}</span>
+                        </span>
                         {p.solvedAt && (
                           <span className="font-feature-latin text-[0.65rem] text-zinc-500">
                             اتحلت {fmtDate(p.solvedAt)}
@@ -795,6 +951,36 @@ export default function ProblemsPage() {
             </div>
 
             <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <Label className="text-xs font-bold text-zinc-300">أولوية المشكلة</Label>
+                <span className="text-[0.68rem] text-zinc-500">
+                  {getPriorityMeta(form.priority).desc}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {PRIORITIES.map((pr) => {
+                  const isSelected = form.priority === pr.id;
+                  return (
+                    <button
+                      key={pr.id}
+                      type="button"
+                      onClick={() => setForm({ ...form, priority: pr.id })}
+                      className={cn(
+                        "flex items-center justify-center gap-1.5 rounded-xl border p-2.5 transition text-xs font-bold cursor-pointer",
+                        isSelected
+                          ? pr.activeClass
+                          : "border-white/10 bg-white/[0.02] text-zinc-400 hover:border-white/20 hover:bg-white/[0.05]"
+                      )}
+                    >
+                      <span>{pr.icon}</span>
+                      <span>{pr.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
               <Label className="text-xs text-zinc-500">التصنيف/المجال</Label>
               <Input
                 placeholder="مثلاً: الهوية المهنية"
@@ -848,9 +1034,20 @@ export default function ProblemsPage() {
               <Label className="text-xs text-zinc-500">المراجعة النهائية</Label>
               <div className="rounded-xl border border-white/8 bg-white/[0.02] p-3">
                 <div className="text-base font-black">{form.title || "بدون عنوان"}</div>
-                <Badge variant="outline" className="mt-1 text-[0.65rem]">
-                  {form.area || "عام"}
-                </Badge>
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  <Badge variant="outline" className="text-[0.65rem]">
+                    {form.area || "عام"}
+                  </Badge>
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[0.62rem] font-bold",
+                      getPriorityMeta(form.priority).badgeClass
+                    )}
+                  >
+                    <span className={cn("size-1.5 rounded-full", getPriorityMeta(form.priority).dotClass)} />
+                    <span>{getPriorityMeta(form.priority).label}</span>
+                  </span>
+                </div>
                 {form.story && (
                   <p className="mt-2 text-xs leading-relaxed text-zinc-400">{form.story}</p>
                 )}

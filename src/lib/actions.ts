@@ -22,6 +22,7 @@ import {
   Note,
   ParkedItem,
   Problem,
+  ProblemPriority,
   ReviveCondition,
   Skill,
   SubSkill,
@@ -425,7 +426,12 @@ export function mergeSkills(s: BrainState, keepId: string, removeId: string): Br
 
 export function addProblem(
   s: BrainState,
-  input: { title: string; area: string; personalStory: string }
+  input: {
+    title: string;
+    area: string;
+    personalStory: string;
+    priority?: ProblemPriority;
+  }
 ): R {
   const state = clone(s);
   const problem: Problem = {
@@ -434,6 +440,7 @@ export function addProblem(
     area: input.area,
     personalStory: input.personalStory,
     status: "active",
+    priority: input.priority || "medium",
     lessons: [],
     createdAt: nowIso(),
   };
@@ -1184,6 +1191,7 @@ export function completeOnboarding(
       area: input.problemArea || "عام",
       personalStory: input.problemStory,
       status: "active" as const,
+      priority: "medium" as const,
       lessons: [] as string[],
       createdAt: nowIso(),
     };
@@ -1628,6 +1636,7 @@ export function saveLifeWheelSnapshot(
       area: role.name,
       personalStory: "",
       status: "active",
+      priority: "medium",
       lessons: [],
       createdAt: nowIso(),
     });
