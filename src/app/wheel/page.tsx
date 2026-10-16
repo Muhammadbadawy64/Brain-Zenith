@@ -2,7 +2,22 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { CircleDot, Plus, Pencil, Trash2, RefreshCw, History, Target, X, ChevronDown } from "lucide-react";
+import {
+  CircleDot,
+  Plus,
+  Pencil,
+  Trash2,
+  RefreshCw,
+  History,
+  Target,
+  X,
+  ChevronDown,
+  ChevronUp,
+  Check,
+  Sparkles,
+  ShieldAlert,
+  Lightbulb,
+} from "lucide-react";
 import { useBrain } from "@/components/store";
 import { lifeWheelAverage, wheelBalance } from "@/lib/derive";
 import { startOfWeek } from "@/lib/db";
@@ -269,64 +284,110 @@ export default function WheelPage() {
         </GlassCard>
       )}
 
-      <div className="mt-4">
-        <PageHeader 
-          icon={<CircleDot className="size-6 text-indigo-400" />} 
-          title="تحليل SWOT" 
-          subtitle="نقاط القوة، الضعف، الفرص والتهديدات - واجه نفسك بشفافية للتعرف على محددات نموك." 
-        />
-        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="mt-6 flex flex-col gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <PageHeader 
+            icon={<CircleDot className="size-6 text-indigo-400" />} 
+            title="تحليل SWOT" 
+            subtitle="نقاط القوة، الضعف، الفرص والتهديدات - مرقمة ومرتبة واجه بها نفسك بشفافية لتحديد أولويات نموك." 
+          />
+          {((state.swot?.strengths?.length || 0) +
+            (state.swot?.weaknesses?.length || 0) +
+            (state.swot?.opportunities?.length || 0) +
+            (state.swot?.threats?.length || 0)) > 0 && (
+            <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
+              <span className="flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1 text-[0.68rem] font-bold text-emerald-300">
+                <Sparkles className="size-3" />
+                عوامل إيجابية (قوة وفرص): {(state.swot?.strengths?.length || 0) + (state.swot?.opportunities?.length || 0)}
+              </span>
+              <span className="flex items-center gap-1.5 rounded-full border border-amber-500/20 bg-amber-500/10 px-2.5 py-1 text-[0.68rem] font-bold text-amber-300">
+                <ShieldAlert className="size-3" />
+                عوامل حذر (ضعف وتحديات): {(state.swot?.weaknesses?.length || 0) + (state.swot?.threats?.length || 0)}
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {/* Strengths */}
-          <GlassCard className="border-emerald-500/20 bg-emerald-500/[0.02]">
-            <SectionLabel className="text-emerald-300">
-              <Plus className="size-4" /> نقاط القوة (Strengths)
-            </SectionLabel>
-            <p className="mt-1 mb-3 text-xs text-zinc-400">إيه المهارات والموارد والمميزات اللي بتخليك تتفوق وتنجز؟</p>
-            <TagInput 
-              placeholder="أضف نقطة قوة واضغط Enter..."
-              value={state.swot?.strengths || []}
-              onChange={(v) => actions.updateSwot("strengths", v)}
-            />
-          </GlassCard>
+          <SwotQuadrant
+            title="نقاط القوة (Strengths)"
+            subtitle="إيه المهارات والموارد والمميزات اللي بتخليك تتفوق وتنجز؟"
+            badgeLabel="نقاط قوة"
+            icon={<Sparkles className="size-4 text-emerald-400" />}
+            items={state.swot?.strengths || []}
+            onChange={(items) => actions.updateSwot("strengths", items)}
+            placeholder="أضف نقطة قوة جديدة واضغط Enter..."
+            color={{
+              border: "border-emerald-500/25",
+              bg: "bg-emerald-500/[0.02]",
+              text: "text-emerald-300",
+              badge: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+              numBadge: "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40",
+              hoverBorder: "hover:border-emerald-500/30",
+              addBtn: "bg-emerald-600 hover:bg-emerald-500 text-white",
+            }}
+          />
 
           {/* Weaknesses */}
-          <GlassCard className="border-rose-500/20 bg-rose-500/[0.02]">
-            <SectionLabel className="text-rose-300">
-              <Trash2 className="size-4" /> نقاط الضعف (Weaknesses)
-            </SectionLabel>
-            <p className="mt-1 mb-3 text-xs text-zinc-400">إيه العوائق الداخلية أو المهارات اللي ناقصاك وبتبطأك؟</p>
-            <TagInput 
-              placeholder="أضف نقطة ضعف واضغط Enter..."
-              value={state.swot?.weaknesses || []}
-              onChange={(v) => actions.updateSwot("weaknesses", v)}
-            />
-          </GlassCard>
+          <SwotQuadrant
+            title="نقاط الضعف (Weaknesses)"
+            subtitle="إيه العوائق الداخلية أو المهارات اللي ناقصاك وبتبطأك؟"
+            badgeLabel="نقاط ضعف"
+            icon={<ShieldAlert className="size-4 text-rose-400" />}
+            items={state.swot?.weaknesses || []}
+            onChange={(items) => actions.updateSwot("weaknesses", items)}
+            placeholder="أضف نقطة ضعف لتطويرها واضغط Enter..."
+            color={{
+              border: "border-rose-500/25",
+              bg: "bg-rose-500/[0.02]",
+              text: "text-rose-300",
+              badge: "bg-rose-500/15 text-rose-300 border-rose-500/30",
+              numBadge: "bg-rose-500/20 text-rose-300 border border-rose-500/40",
+              hoverBorder: "hover:border-rose-500/30",
+              addBtn: "bg-rose-600 hover:bg-rose-500 text-white",
+            }}
+          />
 
           {/* Opportunities */}
-          <GlassCard className="border-sky-500/20 bg-sky-500/[0.02]">
-            <SectionLabel className="text-sky-300">
-              <Target className="size-4" /> الفرص (Opportunities)
-            </SectionLabel>
-            <p className="mt-1 mb-3 text-xs text-zinc-400">إيه المتغيرات أو الفرص الخارجية اللي ممكن تستغلها لصالحك؟</p>
-            <TagInput 
-              placeholder="أضف فرصة واضغط Enter..."
-              value={state.swot?.opportunities || []}
-              onChange={(v) => actions.updateSwot("opportunities", v)}
-            />
-          </GlassCard>
+          <SwotQuadrant
+            title="الفرص (Opportunities)"
+            subtitle="إيه المتغيرات أو الفرص الخارجية اللي ممكن تستغلها لصالحك؟"
+            badgeLabel="فرص"
+            icon={<Target className="size-4 text-sky-400" />}
+            items={state.swot?.opportunities || []}
+            onChange={(items) => actions.updateSwot("opportunities", items)}
+            placeholder="أضف فرصة واعدة واضغط Enter..."
+            color={{
+              border: "border-sky-500/25",
+              bg: "bg-sky-500/[0.02]",
+              text: "text-sky-300",
+              badge: "bg-sky-500/15 text-sky-300 border-sky-500/30",
+              numBadge: "bg-sky-500/20 text-sky-300 border border-sky-500/40",
+              hoverBorder: "hover:border-sky-500/30",
+              addBtn: "bg-sky-600 hover:bg-sky-500 text-white",
+            }}
+          />
 
           {/* Threats */}
-          <GlassCard className="border-amber-500/20 bg-amber-500/[0.02]">
-            <SectionLabel className="text-amber-300">
-              <CircleDot className="size-4" /> التهديدات (Threats)
-            </SectionLabel>
-            <p className="mt-1 mb-3 text-xs text-zinc-400">إيه التحديات والمخاطر الخارجية اللي ممكن تأثر على مسارك؟</p>
-            <TagInput 
-              placeholder="أضف تهديد واضغط Enter..."
-              value={state.swot?.threats || []}
-              onChange={(v) => actions.updateSwot("threats", v)}
-            />
-          </GlassCard>
+          <SwotQuadrant
+            title="التهديدات (Threats)"
+            subtitle="إيه التحديات والمخاطر الخارجية اللي ممكن تأثر على مسارك؟"
+            badgeLabel="تهديدات"
+            icon={<CircleDot className="size-4 text-amber-400" />}
+            items={state.swot?.threats || []}
+            onChange={(items) => actions.updateSwot("threats", items)}
+            placeholder="أضف تهديد أو تحدي لتفاديه واضغط Enter..."
+            color={{
+              border: "border-amber-500/25",
+              bg: "bg-amber-500/[0.02]",
+              text: "text-amber-300",
+              badge: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+              numBadge: "bg-amber-500/20 text-amber-300 border border-amber-500/40",
+              hoverBorder: "hover:border-amber-500/30",
+              addBtn: "bg-amber-600 hover:bg-amber-500 text-white",
+            }}
+          />
         </div>
       </div>
 
@@ -599,3 +660,247 @@ export default function WheelPage() {
     </div>
   );
 }
+
+interface SwotQuadrantProps {
+  title: string;
+  subtitle: string;
+  icon: React.ReactNode;
+  items: string[];
+  onChange: (items: string[]) => void;
+  placeholder: string;
+  badgeLabel: string;
+  color: {
+    border: string;
+    bg: string;
+    text: string;
+    badge: string;
+    numBadge: string;
+    hoverBorder: string;
+    addBtn: string;
+  };
+}
+
+function SwotQuadrant({
+  title,
+  subtitle,
+  icon,
+  items,
+  onChange,
+  placeholder,
+  badgeLabel,
+  color,
+}: SwotQuadrantProps) {
+  const [inputVal, setInputVal] = useState("");
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [editingText, setEditingText] = useState("");
+
+  const handleAdd = () => {
+    const trimmed = inputVal.trim();
+    if (!trimmed) return;
+    onChange([...items, trimmed]);
+    setInputVal("");
+    celebrate("solve");
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      handleAdd();
+    }
+  };
+
+  const handleRemove = (index: number) => {
+    onChange(items.filter((_, i) => i !== index));
+    if (editingIndex === index) {
+      setEditingIndex(null);
+    }
+  };
+
+  const handleMoveUp = (index: number) => {
+    if (index === 0) return;
+    const newItems = [...items];
+    const temp = newItems[index - 1];
+    newItems[index - 1] = newItems[index];
+    newItems[index] = temp;
+    onChange(newItems);
+  };
+
+  const handleMoveDown = (index: number) => {
+    if (index === items.length - 1) return;
+    const newItems = [...items];
+    const temp = newItems[index + 1];
+    newItems[index + 1] = newItems[index];
+    newItems[index] = temp;
+    onChange(newItems);
+  };
+
+  const startEdit = (index: number) => {
+    setEditingIndex(index);
+    setEditingText(items[index]);
+  };
+
+  const saveEdit = () => {
+    if (editingIndex === null) return;
+    const trimmed = editingText.trim();
+    if (!trimmed) {
+      handleRemove(editingIndex);
+    } else {
+      const newItems = [...items];
+      newItems[editingIndex] = trimmed;
+      onChange(newItems);
+    }
+    setEditingIndex(null);
+  };
+
+  return (
+    <GlassCard className={cn("relative flex flex-col gap-3 p-4 overflow-hidden transition-all", color.border, color.bg)}>
+      {/* Header with counter */}
+      <div className="flex items-center justify-between gap-2">
+        <SectionLabel className={cn("flex items-center gap-1.5 font-bold text-sm", color.text)}>
+          {icon}
+          {title}
+        </SectionLabel>
+        <Badge variant="outline" className={cn("text-[0.65rem] font-mono px-2 py-0.5", color.badge)}>
+          {items.length} {badgeLabel}
+        </Badge>
+      </div>
+
+      <p className="text-[0.7rem] text-zinc-400 leading-relaxed -mt-1">{subtitle}</p>
+
+      {/* Numbered List of Points */}
+      <div className="flex flex-col gap-1.5 mt-1 min-h-[60px]">
+        {items.length === 0 ? (
+          <div className="flex items-center justify-center py-5 rounded-xl border border-dashed border-white/5 bg-white/[0.01] text-[0.72rem] text-zinc-500">
+            لا توجد نقاط مسجلة بعد — اكتب بالأسفل لإضافة النقطة رقم 1
+          </div>
+        ) : (
+          items.map((item, idx) => (
+            <div
+              key={idx}
+              className={cn(
+                "group relative flex items-center justify-between gap-2 rounded-xl border border-white/5 bg-white/[0.02] p-2 transition-all hover:bg-white/[0.04]",
+                color.hoverBorder
+              )}
+            >
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                {/* Number Badge */}
+                <span
+                  className={cn(
+                    "grid size-5 shrink-0 place-items-center rounded-md font-mono text-[0.7rem] font-bold shadow-sm",
+                    color.numBadge
+                  )}
+                >
+                  {idx + 1}
+                </span>
+
+                {/* Content or Inline Edit Input */}
+                {editingIndex === idx ? (
+                  <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                    <Input
+                      value={editingText}
+                      onChange={(e) => setEditingText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          saveEdit();
+                        } else if (e.key === "Escape") {
+                          setEditingIndex(null);
+                        }
+                      }}
+                      autoFocus
+                      className="h-7 text-xs bg-black/45 border-white/20 py-0 flex-1"
+                    />
+                    <button
+                      type="button"
+                      onClick={saveEdit}
+                      className="grid size-6 place-items-center rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 transition shrink-0"
+                      title="حفظ التعديل"
+                    >
+                      <Check className="size-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingIndex(null)}
+                      className="grid size-6 place-items-center rounded bg-white/5 text-zinc-400 hover:text-white transition shrink-0"
+                      title="إلغاء"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  </div>
+                ) : (
+                  <span className="text-xs text-zinc-200 leading-relaxed break-words flex-1 min-w-0 font-medium">
+                    {item}
+                  </span>
+                )}
+              </div>
+
+              {/* Action Buttons: Reorder, Edit, Delete */}
+              {editingIndex !== idx && (
+                <div className="flex items-center gap-0.5 opacity-80 group-hover:opacity-100 transition-opacity shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleMoveUp(idx)}
+                    disabled={idx === 0}
+                    className="grid size-6 place-items-center rounded text-zinc-500 hover:text-zinc-200 hover:bg-white/5 disabled:opacity-20 transition"
+                    title="تحريك لأعلى"
+                  >
+                    <ChevronUp className="size-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleMoveDown(idx)}
+                    disabled={idx === items.length - 1}
+                    className="grid size-6 place-items-center rounded text-zinc-500 hover:text-zinc-200 hover:bg-white/5 disabled:opacity-20 transition"
+                    title="تحريك لأسفل"
+                  >
+                    <ChevronDown className="size-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => startEdit(idx)}
+                    className="grid size-6 place-items-center rounded text-zinc-500 hover:text-zinc-200 hover:bg-white/5 transition"
+                    title="تعديل النقطة"
+                  >
+                    <Pencil className="size-2.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRemove(idx)}
+                    className="grid size-6 place-items-center rounded text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition"
+                    title="حذف"
+                  >
+                    <Trash2 className="size-2.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Add New Item Input */}
+      <div className="flex items-center gap-2 pt-2 border-t border-white/5">
+        <span className={cn("grid size-6 shrink-0 place-items-center rounded-md font-mono text-[0.65rem] font-bold border", color.badge)}>
+          {items.length + 1}
+        </span>
+        <Input
+          value={inputVal}
+          onChange={(e) => setInputVal(e.target.value)}
+          onKeyDown={handleKeyDown}
+          placeholder={placeholder}
+          className="h-8 text-xs bg-white/[0.02] border-white/10 hover:border-white/20 transition flex-1"
+        />
+        <Button
+          size="sm"
+          onClick={handleAdd}
+          disabled={!inputVal.trim()}
+          className={cn("h-8 px-3 text-xs font-bold gap-1 shrink-0", color.addBtn)}
+        >
+          <Plus className="size-3" />
+          أضف
+        </Button>
+      </div>
+    </GlassCard>
+  );
+}
+
