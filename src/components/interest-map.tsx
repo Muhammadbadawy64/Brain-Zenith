@@ -25,8 +25,8 @@ const initialPositions = (brain: BrainState) => {
 };
 
 function nodeRadius(interest: { enthusiasm: number; timeInvestedHrs: number }) {
-  const size = 20 + interest.enthusiasm * 1.7 + Math.min(interest.timeInvestedHrs * 0.12, 16);
-  return Math.min(size, 56);
+  const size = 26 + interest.enthusiasm * 1.6 + Math.min(interest.timeInvestedHrs * 0.12, 16);
+  return Math.min(Math.max(size, 32), 58);
 }
 
 function drawLinkLabel(text: string, color: string, dashed: boolean, mid: { x: number; y: number }, key: string) {
@@ -283,6 +283,19 @@ export function InterestMap({
             const r = nodeRadius(interest);
             const isPromoted = promoted.has(interest.id);
             const isSel = drawSel === interest.id;
+
+            const words = interest.name.trim().split(/\s+/);
+            let line1 = interest.name;
+            let line2 = "";
+            if (interest.name.length > 12 && words.length > 1) {
+              const mid = Math.ceil(words.length / 2);
+              line1 = words.slice(0, mid).join(" ");
+              line2 = words.slice(mid).join(" ");
+              if (line2.length > 14) line2 = line2.slice(0, 13) + "…";
+            } else if (interest.name.length > 14) {
+              line1 = interest.name.slice(0, 13) + "…";
+            }
+
             return (
               <g
                 key={interest.id}
@@ -291,6 +304,7 @@ export function InterestMap({
                 onClick={() => onNodeClick(interest.id)}
                 style={drawMode ? undefined : { pointerEvents: "auto" }}
               >
+                <title>{`${interest.name} (${interest.relatedSkillIds.length} مهارة)`}</title>
                 <circle cx={pos.x} cy={pos.y} r={r + 12} fill={interest.color} opacity={0.14} className="animate-pulse-glow" />
                 <circle cx={pos.x} cy={pos.y} r={r} fill={interest.color} opacity={0.22} />
                 <circle
@@ -300,7 +314,6 @@ export function InterestMap({
                   fill="none"
                   stroke={isSel ? "#ffffff" : interest.color}
                   strokeWidth={isSel ? 3 : 2}
-                  strokeDasharray={isSel ? undefined : undefined}
                   strokeOpacity={0.9}
                 />
                 {isPromoted && (
@@ -314,27 +327,76 @@ export function InterestMap({
                     strokeDasharray="3 3"
                   />
                 )}
-                <text
-                  textAnchor="middle"
-                  dy="1"
-                  fontSize={r > 36 ? 14 : 12}
-                  fontWeight={700}
-                  fill="#ffffff"
-                  fontFamily="var(--font-tajawal)"
-                  style={{ pointerEvents: "none" }}
-                >
-                  {interest.name}
-                </text>
-                <text
-                  textAnchor="middle"
-                  dy={r > 36 ? 16 : 14}
-                  fontSize={10}
-                  fill="rgba(255,255,255,0.75)"
-                  fontFamily="var(--font-inter)"
-                  style={{ pointerEvents: "none" }}
-                >
-                  {interest.relatedSkillIds.length} مهارة
-                </text>
+                {line2 ? (
+                  <>
+                    <text
+                      x={pos.x}
+                      y={pos.y - 10}
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                      fontSize={11}
+                      fontWeight={700}
+                      fill="#ffffff"
+                      fontFamily="var(--font-tajawal)"
+                      style={{ pointerEvents: "none" }}
+                    >
+                      {line1}
+                    </text>
+                    <text
+                      x={pos.x}
+                      y={pos.y + 3}
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                      fontSize={11}
+                      fontWeight={700}
+                      fill="#ffffff"
+                      fontFamily="var(--font-tajawal)"
+                      style={{ pointerEvents: "none" }}
+                    >
+                      {line2}
+                    </text>
+                    <text
+                      x={pos.x}
+                      y={pos.y + 16}
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                      fontSize={9}
+                      fill="rgba(255,255,255,0.75)"
+                      fontFamily="var(--font-inter)"
+                      style={{ pointerEvents: "none" }}
+                    >
+                      {interest.relatedSkillIds.length} مهارة
+                    </text>
+                  </>
+                ) : (
+                  <>
+                    <text
+                      x={pos.x}
+                      y={pos.y - 3}
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                      fontSize={r > 36 ? 13 : 11.5}
+                      fontWeight={700}
+                      fill="#ffffff"
+                      fontFamily="var(--font-tajawal)"
+                      style={{ pointerEvents: "none" }}
+                    >
+                      {line1}
+                    </text>
+                    <text
+                      x={pos.x}
+                      y={pos.y + 13}
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                      fontSize={9.5}
+                      fill="rgba(255,255,255,0.75)"
+                      fontFamily="var(--font-inter)"
+                      style={{ pointerEvents: "none" }}
+                    >
+                      {interest.relatedSkillIds.length} مهارة
+                    </text>
+                  </>
+                )}
               </g>
             );
           })}
