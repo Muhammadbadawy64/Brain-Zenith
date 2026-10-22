@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Lock, Unlock, Plus, Minus, RotateCcw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { BrainState, IntersectionCluster } from "@/lib/types";
 import { findIntersections } from "@/lib/derive";
@@ -68,6 +69,62 @@ export function InterestMap({
     initialPositions(brain)
   );
   const [drawSel, setDrawSel] = useState<string | null>(null);
+  const [isLocked, setIsLocked] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("passion_map_locked");
+      if (saved !== null) {
+        setIsLocked(saved === "true");
+      }
+    } catch {}
+  }, []);
+
+  const resetView = () => {
+    setView({ tx: 0, ty: 0, s: 1 });
+    setNodes(initialPositions(brain));
+  };
+
+  const toggleLock = () => {
+    const next = !isLocked;
+    setIsLocked(next);
+    try {
+      localStorage.setItem("passion_map_locked", String(next));
+    } catch {}
+    if (next) {
+      resetView();
+    }
+  };
+
+  const zoomIn = () => {
+    if (isLocked) return;
+    setView((v) => {
+      const s = Math.min(2.5, v.s * 1.25);
+      const k = s / v.s;
+      const cx = W / 2;
+      const cy = H / 2;
+      return {
+        s,
+        tx: cx - (cx - v.tx) * k,
+        ty: cy - (cy - v.ty) * k,
+      };
+    });
+  };
+
+  const zoomOut = () => {
+    if (isLocked) return;
+    setView((v) => {
+      const s = Math.max(0.5, v.s / 1.25);
+      const k = s / v.s;
+      const cx = W / 2;
+      const cy = H / 2;
+      return {
+        s,
+        tx: cx - (cx - v.tx) * k,
+        ty: cy - (cy - v.ty) * k,
+      };
+    });
+  };
 
   const panState = useRef<{ mode: "pan" | "node"; id?: string; sx: number; sy: number; nx: number; ny: number } | null>(null);
   const moved = useRef(false);
@@ -136,6 +193,7 @@ export function InterestMap({
 
   const onWheel = (e: React.WheelEvent) => {
     e.preventDefault();
+    if (isLocked) return;
     setView((v) => {
       const rect = svgRef.current?.getBoundingClientRect();
       if (!rect) return v;
@@ -152,7 +210,7 @@ export function InterestMap({
   };
 
   const onBgDown = (e: React.PointerEvent) => {
-    if (drawMode) return;
+    if (drawMode || isLocked) return;
     moved.current = false;
     const p = toLocal(e);
     panState.current = { mode: "pan", sx: p.x, sy: p.y, nx: view.tx, ny: view.ty };
@@ -187,7 +245,7 @@ export function InterestMap({
   };
 
   const onNodeDown = (e: React.PointerEvent, id: string) => {
-    if (drawMode) return;
+    if (drawMode || isLocked) return;
     moved.current = false;
     const p = toLocal(e);
     const pos = effectivePos(id);
@@ -212,22 +270,72 @@ export function InterestMap({
 
   return (
     <div className="relative">
-      <div className="absolute left-4 top-4 z-10 flex flex-col gap-2">
+      {/* Floating HUD Controls */}
+      <div className="absolute left-3 top-3 z-10 flex items-center gap-1 rounded-full border border-white/10 bg-zinc-950/80 p-1 shadow-lg backdrop-blur-md">
+        {/* Lock/Unlock Toggle */}
         <button
-          onClick={() => {
-            setView({ tx: 0, ty: 0, s: 1 });
-            setNodes(initialPositions(brain));
-          }}
-          className="grid size-8 place-items-center rounded-full bg-zinc-800/80 text-zinc-400 shadow backdrop-blur transition hover:bg-zinc-700 hover:text-zinc-100"
-          title="استعادة حجم الخريطة وأماكن الدوائر"
+          type="button"
+          onClick={toggleLock}
+          className={cn(
+            "flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold transition",
+            isLocked
+              ? "bg-violet-600/30 text-violet-300 border border-violet-500/40 shadow-sm"
+              : "text-zinc-400 hover:text-zinc-100 hover:bg-white/10"
+          )}
+          title={isLocked ? "الخريطة مثبتة — اضغط لإلغاء القفل والتحريك الحر" : "الخريطة حرة — اضغط لتثبيتها على الوضع الافتراضي"}
         >
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9V6a2 2 0 0 1 2-2h3"/><path d="M16 4h3a2 2 0 0 1 2 2v3"/><path d="M16 20h3a2 2 0 0 0 2-2v-3"/><path d="M3 15v3a2 2 0 0 0 2 2h3"/><path d="M9 12h6"/><path d="M12 9v6"/></svg>
+          {isLocked ? <Lock className="size-3.5 text-violet-300" /> : <Unlock className="size-3.5" />}
+          <span className="text-[0.68rem]">{isLocked ? "مثبتة" : "حرة"}</span>
+        </button>
+
+        <div className="h-4 w-px bg-white/10 mx-0.5" />
+
+        {/* Zoom In */}
+        <button
+          type="button"
+          disabled={isLocked}
+          onClick={zoomIn}
+          className={cn(
+            "grid size-7 place-items-center rounded-full text-zinc-300 transition",
+            isLocked
+              ? "opacity-30 cursor-not-allowed text-zinc-600"
+              : "hover:bg-white/15 hover:text-white active:scale-95"
+          )}
+          title={isLocked ? "مقفول" : "تكبير (+)"}
+        >
+          <Plus className="size-3.5" />
+        </button>
+
+        {/* Zoom Out */}
+        <button
+          type="button"
+          disabled={isLocked}
+          onClick={zoomOut}
+          className={cn(
+            "grid size-7 place-items-center rounded-full text-zinc-300 transition",
+            isLocked
+              ? "opacity-30 cursor-not-allowed text-zinc-600"
+              : "hover:bg-white/15 hover:text-white active:scale-95"
+          )}
+          title={isLocked ? "مقفول" : "تصغير (-)"}
+        >
+          <Minus className="size-3.5" />
+        </button>
+
+        {/* Reset */}
+        <button
+          type="button"
+          onClick={resetView}
+          className="grid size-7 place-items-center rounded-full text-zinc-300 transition hover:bg-white/15 hover:text-white active:scale-95"
+          title="استعادة الوضع الافتراضي"
+        >
+          <RotateCcw className="size-3.5" />
         </button>
       </div>
       <svg
         ref={svgRef}
         viewBox={`0 0 ${W} ${H}`}
-        className="h-auto w-full touch-none cursor-grab active:cursor-grabbing select-none"
+        className={cn("h-auto w-full touch-none select-none", isLocked ? "cursor-default" : "cursor-grab active:cursor-grabbing")}
         role="img"
         aria-label="خريطة الاهتمامات"
         onWheel={onWheel}
@@ -410,8 +518,16 @@ export function InterestMap({
         </defs>
       </svg>
 
-      <div className="pointer-events-none absolute left-2 top-2 flex flex-col gap-1 text-[0.6rem] font-bold text-zinc-500">
-        <span className="rounded-md bg-black/40 px-2 py-1 backdrop-blur">🖐 سحب للتحريك · 🖱 عجلة = تقريب</span>
+      <div className="pointer-events-none absolute left-3 bottom-3 flex flex-col gap-1 text-[0.62rem] font-bold text-zinc-400">
+        {isLocked ? (
+          <span className="rounded-md bg-violet-950/70 border border-violet-500/25 px-2.5 py-1 text-violet-300 backdrop-blur">
+            🔒 الخريطة مثبتة على الوضع الافتراضي
+          </span>
+        ) : (
+          <span className="rounded-md bg-black/50 border border-white/5 px-2.5 py-1 text-zinc-400 backdrop-blur">
+            🖐 سحب للتحريك · 🖱 عجلة أو زراير = تقريب
+          </span>
+        )}
         {drawMode && (
           <span className="rounded-md bg-cyan-500/20 px-2 py-1 text-cyan-200">
             {drawSel ? "اختار اهتمام تاني لربطه (أو الرابط نفسه للمسح)" : "اضغط على أول اهتمام عشان ترسم رابطة"}
