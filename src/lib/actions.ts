@@ -394,9 +394,34 @@ export function unlinkSkillProblem(
   return state;
 }
 
+export function setSkillInterests(
+  s: BrainState,
+  skillId: string,
+  interestIds: string[]
+): BrainState {
+  const state = clone(s);
+  const targetSet = new Set(interestIds);
+  for (const interest of state.interests) {
+    const list = interest.relatedSkillIds ?? [];
+    const has = list.includes(skillId);
+    const shouldHave = targetSet.has(interest.id);
+    if (shouldHave && !has) {
+      interest.relatedSkillIds = [...list, skillId];
+    } else if (!shouldHave && has) {
+      interest.relatedSkillIds = list.filter((id) => id !== skillId);
+    }
+  }
+  return state;
+}
+
 export function deleteSkill(s: BrainState, id: string): BrainState {
   const state = clone(s);
   state.skills = state.skills.filter((x) => x.id !== id);
+  for (const interest of state.interests) {
+    if (interest.relatedSkillIds?.includes(id)) {
+      interest.relatedSkillIds = interest.relatedSkillIds.filter((x) => x !== id);
+    }
+  }
   return state;
 }
 

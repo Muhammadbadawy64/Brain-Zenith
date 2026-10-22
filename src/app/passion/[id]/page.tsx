@@ -46,6 +46,7 @@ export default function InterestDetailPage({
   const [skillName, setSkillName] = useState("");
   const [skillType, setSkillType] = useState<"evergreen" | "technical">("evergreen");
   const [skillLevel, setSkillLevel] = useState(3);
+  const [selectedExistingSkillId, setSelectedExistingSkillId] = useState<string>("");
 
   const clusters = useMemo(() => findIntersections(state), [state]);
   const myClusters = useMemo(
@@ -70,6 +71,7 @@ export default function InterestDetailPage({
   }
 
   const skills = state.skills.filter((s) => interest.relatedSkillIds.includes(s.id));
+  const availableSkills = state.skills.filter((s) => !interest.relatedSkillIds.includes(s.id));
   const linkedProblems = state.problems.filter((p) =>
     interest.relatedProblemIds.includes(p.id)
   );
@@ -267,6 +269,55 @@ export default function InterestDetailPage({
             </Link>
           ))}
         </div>
+
+        {availableSkills.length > 0 && (
+          <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.02] p-3.5">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-xs font-bold text-zinc-300 flex items-center gap-1.5">
+                <Link2 className="size-3.5 text-violet-400" />
+                ربط مهارة موجودة في مكتبتك بهذا المجال
+              </span>
+              <span className="text-[0.65rem] text-zinc-500">
+                {availableSkills.length} مهارة متاحة للربط
+              </span>
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="flex-1">
+                <Select
+                  value={selectedExistingSkillId}
+                  onValueChange={(v) => setSelectedExistingSkillId(v || "")}
+                >
+                  <SelectTrigger className="h-9 text-xs bg-black/30 border-white/10">
+                    <SelectValue placeholder="اختر مهارة من مكتبتك للربط..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {availableSkills.map((sk) => (
+                      <SelectItem key={sk.id} value={sk.id} className="text-xs">
+                        {sk.name} ({sk.type === "evergreen" ? "مستدامة" : "تقنية"} · م {sk.level})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!selectedExistingSkillId}
+                onClick={() => {
+                  if (selectedExistingSkillId) {
+                    actions.toggleInterestSkill(interest.id, selectedExistingSkillId);
+                    setSelectedExistingSkillId("");
+                    celebrate("solve");
+                  }
+                }}
+                className="h-9 gap-1.5 border-violet-500/40 bg-violet-500/10 text-violet-200 hover:bg-violet-500/20"
+              >
+                <Plus className="size-3.5" />
+                ربط المهارة
+              </Button>
+            </div>
+          </div>
+        )}
 
         <div className="mt-4 rounded-xl border border-dashed border-white/10 p-4">
           <div className="mb-3 text-xs font-bold text-zinc-500">

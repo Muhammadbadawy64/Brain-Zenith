@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useEffect } from "react";
+import Link from "next/link";
 import { motion } from "framer-motion";
 import {
   TrendingUp,
@@ -74,6 +75,7 @@ type SkillSort = "planned_first" | "level_desc" | "level_asc" | "newest" | "name
 export default function SkillsPage() {
   const { state, actions } = useBrain();
   const [filter, setFilter] = useState<SkillFilter>("all");
+  const [selectedInterestId, setSelectedInterestId] = useState<string>("all");
   const [sortBy, setSortBy] = useState<SkillSort>("planned_first");
   const [query, setQuery] = useState("");
   const [addOpen, setAddOpen] = useState(false);
@@ -102,6 +104,7 @@ export default function SkillsPage() {
     proof: string;
     isUmbrella: boolean;
     subSkills: SubSkill[];
+    interestIds: string[];
   }>({
     name: "",
     type: "evergreen",
@@ -109,6 +112,7 @@ export default function SkillsPage() {
     proof: "",
     isUmbrella: false,
     subSkills: [],
+    interestIds: [],
   });
 
   const totalPlannedSkills = useMemo(
@@ -123,6 +127,15 @@ export default function SkillsPage() {
     else if (filter === "umbrella") list = list.filter((s) => s.isUmbrella);
     else if (filter === "planned") {
       list = list.filter((s) => (s.subSkills || []).some((sub) => sub.status === "planned"));
+    }
+
+    if (selectedInterestId === "unlinked") {
+      const allLinkedSkillIds = new Set(state.interests.flatMap((i) => i.relatedSkillIds ?? []));
+      list = list.filter((s) => !allLinkedSkillIds.has(s.id));
+    } else if (selectedInterestId !== "all") {
+      const curInterest = state.interests.find((i) => i.id === selectedInterestId);
+      const set = new Set(curInterest?.relatedSkillIds ?? []);
+      list = list.filter((s) => set.has(s.id));
     }
 
     if (query.trim()) {
@@ -153,7 +166,7 @@ export default function SkillsPage() {
       }
       return b.level - a.level;
     });
-  }, [state.skills, filter, query, sortBy]);
+  }, [state.skills, state.interests, filter, selectedInterestId, query, sortBy]);
 
   const skillLinkedProblems = useMemo(
     () => new Set(state.skills.flatMap((s) => s.linkedProblemIds)),
@@ -177,7 +190,7 @@ export default function SkillsPage() {
 
   const saveNew = () => {
     if (!f.name.trim()) return;
-    actions.addSkill({
+    const id = actions.addSkill({
       name: f.name.trim(),
       type: f.type,
       level: f.level,
@@ -185,7 +198,14 @@ export default function SkillsPage() {
       isUmbrella: f.isUmbrella,
       subSkills: f.isUmbrella ? f.subSkills : undefined,
     });
-    setF({ name: "", type: "evergreen", level: 3, proof: "", isUmbrella: false, subSkills: [] });
+    if (id && f.interestIds && f.interestIds.length > 0) {
+      actions.setSkillInterests(id, f.interestIds);
+    }
+    const initialInterests =
+      selectedInterestId !== "all" && selectedInterestId !== "unlinked"
+        ? [selectedInterestId]
+        : [];
+    setF({ name: "", type: "evergreen", level: 3, proof: "", isUmbrella: false, subSkills: [], interestIds: initialInterests });
     setAddOpen(false);
     celebrate("message");
   };
@@ -200,10 +220,14 @@ export default function SkillsPage() {
       isUmbrella: f.isUmbrella,
       subSkills: f.isUmbrella ? f.subSkills : undefined,
     });
+    actions.setSkillInterests(editSkill.id, f.interestIds || []);
     setEditSkill(null);
   };
 
   const openEdit = (s: Skill) => {
+    const linkedInterestIds = state.interests
+      .filter((i) => i.relatedSkillIds?.includes(s.id))
+      .map((i) => i.id);
     setF({
       name: s.name,
       type: s.type,
@@ -211,6 +235,7 @@ export default function SkillsPage() {
       proof: s.proof.join("\n"),
       isUmbrella: !!s.isUmbrella,
       subSkills: s.subSkills ? [...s.subSkills] : [],
+      interestIds: linkedInterestIds,
     });
     setEditSkill(s);
   };
@@ -251,7 +276,25 @@ export default function SkillsPage() {
         title="المهارات المستدامة (Evergreen Skills)"
         subtitle="المهارات المستدامة هي أصولك العابرة لكل اهتماماتك — وربط المهارة بحل مشكلة واقعية يفتح لك ترقية مستواها."
         actions={
-          <GradientButton onClick={() => { setF({ name: "", type: "evergreen", level: 3, proof: "", isUmbrella: false, subSkills: [] }); setAddOpen(true); }} className="gap-1.5">
+          <GradientButton
+            onClick={() => {
+              const initialInterests =
+                selectedInterestId !== "all" && selectedInterestId !== "unlinked"
+                  ? [selectedInterestId]
+                  : [];
+              setF({
+                name: "",
+                type: "evergreen",
+                level: 3,
+                proof: "",
+                isUmbrella: false,
+                subSkills: [],
+                interestIds: initialInterests,
+              });
+              setAddOpen(true);
+            }}
+            className="gap-1.5"
+          >
             <Plus className="size-4" />
             مهارة جديدة
           </GradientButton>
@@ -406,6 +449,72 @@ export default function SkillsPage() {
         </div>
       </div>
 
+      {/* Domains / Interests Filter Bar */}
+      {state.interests.length > 0 && (
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-xs">
+          <span className="text-[0.68rem] font-bold text-zinc-500 shrink-0 ml-1">تصفية بالمجال:</span>
+          <button
+            type="button"
+            onClick={() => setSelectedInterestId("all")}
+            className={cn(
+              "shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition border",
+              selectedInterestId === "all"
+                ? "bg-white/15 text-white border-white/20 shadow-sm"
+                : "bg-white/[0.03] text-zinc-400 border-white/5 hover:bg-white/[0.06] hover:text-zinc-200"
+            )}
+          >
+            كل المجالات ({state.skills.length})
+          </button>
+          {state.interests.map((it) => {
+            const count = state.skills.filter((s) => it.relatedSkillIds?.includes(s.id)).length;
+            const isSelected = selectedInterestId === it.id;
+            return (
+              <button
+                key={it.id}
+                type="button"
+                onClick={() => setSelectedInterestId(it.id)}
+                className={cn(
+                  "shrink-0 flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition border",
+                  isSelected
+                    ? "text-white border-white/25 shadow-sm"
+                    : "bg-white/[0.03] text-zinc-400 border-white/5 hover:bg-white/[0.06] hover:text-zinc-200"
+                )}
+                style={{
+                  backgroundColor: isSelected ? `${it.color || "#8b5cf6"}25` : undefined,
+                  borderColor: isSelected ? it.color || "#8b5cf6" : undefined,
+                }}
+              >
+                <span
+                  className="size-2 rounded-full shrink-0"
+                  style={{ backgroundColor: it.color || "#8b5cf6" }}
+                />
+                <span>{it.name}</span>
+                <span className="text-[0.65rem] opacity-70 tabular-nums">({count})</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setSelectedInterestId("unlinked")}
+            className={cn(
+              "shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition border",
+              selectedInterestId === "unlinked"
+                ? "bg-zinc-800 text-zinc-200 border-zinc-600 shadow-sm"
+                : "bg-white/[0.03] text-zinc-400 border-white/5 hover:bg-white/[0.06] hover:text-zinc-200"
+            )}
+          >
+            عامة / غير مرتبطة (
+            {
+              state.skills.filter((s) => {
+                const allLinked = new Set(state.interests.flatMap((i) => i.relatedSkillIds ?? []));
+                return !allLinked.has(s.id);
+              }).length
+            }
+            )
+          </button>
+        </div>
+      )}
+
       {state.skills.length === 0 ? (
         <EmptyState
           icon={<TrendingUp className="size-7" />}
@@ -546,6 +655,10 @@ function SkillCard({
   const [showAddSub, setShowAddSub] = useState(false);
 
   const problems = state.problems.filter((p) => skill.linkedProblemIds.includes(p.id));
+  const linkedInterests = useMemo(
+    () => state.interests.filter((i) => i.relatedSkillIds?.includes(skill.id)),
+    [state.interests, skill.id]
+  );
 
   const activeSubs = useMemo(
     () => (skill.subSkills || []).filter((s) => s.status === "active"),
@@ -607,6 +720,30 @@ function SkillCard({
                 {skill.type === "evergreen" ? "مستدامة" : "تقنية"}
               </button>
             </div>
+
+            {linkedInterests.length > 0 && (
+              <div className="mt-1 flex flex-wrap items-center gap-1">
+                {linkedInterests.map((it) => (
+                  <Link
+                    key={it.id}
+                    href={`/passion/${it.id}`}
+                    title={`مرتبطة بـ ${it.name}`}
+                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[0.62rem] font-medium transition hover:brightness-125"
+                    style={{
+                      backgroundColor: `${it.color || "#8b5cf6"}18`,
+                      border: `1px solid ${it.color || "#8b5cf6"}40`,
+                      color: it.color || "#c4b5fd",
+                    }}
+                  >
+                    <span
+                      className="size-1.5 rounded-full shrink-0"
+                      style={{ backgroundColor: it.color || "#8b5cf6" }}
+                    />
+                    <span>{it.name}</span>
+                  </Link>
+                ))}
+              </div>
+            )}
 
             <div className="mt-1 flex items-center gap-1.5">
               <div className="flex gap-1">
@@ -905,6 +1042,7 @@ function SkillForm({
     proof: string;
     isUmbrella: boolean;
     subSkills: SubSkill[];
+    interestIds: string[];
   };
   setF: React.Dispatch<
     React.SetStateAction<{
@@ -914,9 +1052,11 @@ function SkillForm({
       proof: string;
       isUmbrella: boolean;
       subSkills: SubSkill[];
+      interestIds: string[];
     }>
   >;
 }) {
+  const { state } = useBrain();
   const [subName, setSubName] = useState("");
   const [subStatus, setSubStatus] = useState<"active" | "planned">("active");
   const [subLevel, setSubLevel] = useState(3);
@@ -1138,6 +1278,58 @@ function SkillForm({
               لم تضف فروع بعد — أضف المهارات المكتسبة أو المخططة من الحقل بالأعلى
             </div>
           )}
+        </div>
+      )}
+
+      {/* Interests Linking */}
+      {state.interests.length > 0 && (
+        <div className="rounded-xl border border-white/8 bg-white/[0.02] p-2.5 flex flex-col gap-1.5">
+          <div className="flex items-center justify-between">
+            <Label className="text-[0.7rem] text-zinc-400 font-medium">
+              ربط بمجال شغف / اهتمام (اختياري)
+            </Label>
+            <span className="text-[0.62rem] text-zinc-500">
+              {f.interestIds.length > 0
+                ? `${f.interestIds.length} مجالات مرتبطة`
+                : "مهارة عامة غير مقيدة"}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-0.5 pt-0.5">
+            {state.interests.map((it) => {
+              const active = f.interestIds.includes(it.id);
+              return (
+                <button
+                  key={it.id}
+                  type="button"
+                  onClick={() => {
+                    setF((prev) => ({
+                      ...prev,
+                      interestIds: active
+                        ? prev.interestIds.filter((x) => x !== it.id)
+                        : [...prev.interestIds, it.id],
+                    }));
+                  }}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition border",
+                    active
+                      ? "text-white shadow-sm"
+                      : "bg-white/[0.03] text-zinc-400 border-white/5 hover:bg-white/[0.06] hover:text-zinc-200"
+                  )}
+                  style={{
+                    backgroundColor: active ? `${it.color || "#8b5cf6"}25` : undefined,
+                    borderColor: active ? it.color || "#8b5cf6" : undefined,
+                  }}
+                >
+                  <span
+                    className="size-2 rounded-full shrink-0"
+                    style={{ backgroundColor: it.color || "#8b5cf6" }}
+                  />
+                  <span>{it.name}</span>
+                  {active && <Check className="size-3 text-white" />}
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
