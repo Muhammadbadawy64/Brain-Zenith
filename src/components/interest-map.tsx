@@ -545,98 +545,178 @@ export function VennView({
   brain: BrainState;
   clusters: IntersectionCluster[];
 }) {
-  const interests = [...brain.interests]
-    .sort((a, b) => b.enthusiasm + b.timeInvestedHrs * 0.1 - (a.enthusiasm + a.timeInvestedHrs * 0.1))
-    .slice(0, 3);
-  if (interests.length < 2) return null;
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => {
+    return [...brain.interests]
+      .sort((a, b) => (b.enthusiasm + b.timeInvestedHrs * 0.1) - (a.enthusiasm + a.timeInvestedHrs * 0.1))
+      .slice(0, 3)
+      .map((i) => i.id);
+  });
+
+  const allInterests = brain.interests;
+  if (allInterests.length < 2) return null;
+
+  // Resolved interests for display
+  const interests = selectedIds
+    .map((id) => allInterests.find((i) => i.id === id))
+    .filter(Boolean) as typeof allInterests;
+
+  // Fallback if less than 2 selected
+  if (interests.length < 2) {
+    interests.push(...allInterests.filter((i) => !selectedIds.includes(i.id)).slice(0, 2 - interests.length));
+  }
 
   const w = 520;
-  const h = 360;
-  const r = 108;
+  const h = 390;
+  const r = 104;
   const centers = [
-    { x: w / 2 - r * 0.55, y: h / 2 - r * 0.28 },
-    { x: w / 2 + r * 0.55, y: h / 2 - r * 0.28 },
-    { x: w / 2, y: h / 2 + r * 0.62 },
+    { x: w / 2 - r * 0.58, y: h / 2 - r * 0.32 + 10 },
+    { x: w / 2 + r * 0.58, y: h / 2 - r * 0.32 + 10 },
+    { x: w / 2, y: h / 2 + r * 0.58 + 5 },
   ];
   const colors = ["#8b5cf6", "#d946ef", "#fbbf24"];
 
-  const pairShared = (a: string, b: string) =>
-    clusters.filter(
-      (c) =>
-        c.interestIds.includes(a) && c.interestIds.includes(b) && c.interestIds.length === 2
-    ).length;
-  const tripleShared = clusters.find(
-    (c) =>
-      interests.length === 3 &&
-      c.interestIds.reduce(
-        (acc, id) => acc && interests.some((i) => i.id === id),
-        true
-      ) &&
-      c.interestIds.length === 3
-  );
+  const pairShared = (a: string, b: string) => {
+    const itA = allInterests.find((i) => i.id === a);
+    const itB = allInterests.find((i) => i.id === b);
+    if (!itA || !itB) return 0;
+    return itA.relatedSkillIds.filter((id) => itB.relatedSkillIds.includes(id)).length;
+  };
 
+  const tripleSharedCount = interests.length === 3
+    ? interests[0].relatedSkillIds.filter(
+        (id) => interests[1].relatedSkillIds.includes(id) && interests[2].relatedSkillIds.includes(id)
+      ).length
+    : 0;
+
+  // Safe inner label positions inside each circle's distinct lobe
   const labelPos = [
-    { x: centers[0].x, y: centers[0].y - r - 16 },
-    { x: centers[1].x, y: centers[1].y - r - 16 },
-    { x: centers[2].x, y: centers[2].y + r + 22 },
+    { x: centers[0].x - 14, y: centers[0].y - r + 30 },
+    { x: centers[1].x + 14, y: centers[1].y - r + 30 },
+    { x: centers[2].x, y: centers[2].y + r - 22 },
   ];
 
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="h-auto w-full" role="img" aria-label="مخطط فين لأهم 3 اهتمامات">
-      {centers.map((c, i) => (
-        <circle
-          key={i}
-          cx={c.x}
-          cy={c.y}
-          r={r}
-          fill={colors[i]}
-          opacity={0.13}
-          stroke={colors[i]}
-          strokeWidth={2}
-          strokeOpacity={0.85}
-        />
-      ))}
-      {interests.map((item, i) => (
-        <text
-          key={item.id}
-          textAnchor="middle"
-          x={labelPos[i].x}
-          y={labelPos[i].y}
-          fontSize={14}
-          fontWeight={700}
-          fill="#fff"
-          fontFamily="var(--font-tajawal)"
-        >
-          {item.name}
-        </text>
-      ))}
-      {interests.length === 3 && (
-        <>
-          {pairShared(interests[0].id, interests[1].id) > 0 && (
-            <text textAnchor="middle" x={(centers[0].x + centers[1].x) / 2} y={centers[0].y - r * 0.25} fontSize={11} fill="#c4b5fd" fontFamily="var(--font-inter)">
-              {pairShared(interests[0].id, interests[1].id)}
-            </text>
-          )}
-          {pairShared(interests[0].id, interests[2].id) > 0 && (
-            <text textAnchor="middle" x={centers[0].x + 8} y={centers[0].y + r * 0.42} fontSize={11} fill="#c4b5fd" fontFamily="var(--font-inter)">
-              {pairShared(interests[0].id, interests[2].id)}
-            </text>
-          )}
-          {pairShared(interests[1].id, interests[2].id) > 0 && (
-            <text textAnchor="middle" x={centers[1].x - 8} y={centers[1].y + r * 0.42} fontSize={11} fill="#c4b5fd" fontFamily="var(--font-inter)">
-              {pairShared(interests[1].id, interests[2].id)}
-            </text>
-          )}
-          {tripleShared && (
-            <text textAnchor="middle" x={w / 2} y={h / 2 + r * 0.14} fontSize={13} fontWeight={800} fill="#f0abfc" fontFamily="var(--font-inter)">
-              {tripleShared.skillIds.length}
-            </text>
-          )}
-        </>
+    <div className="flex flex-col gap-2">
+      {/* Pick 3 selector if user has more than 3 interests */}
+      {allInterests.length > 3 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/5 bg-white/[0.02] px-3 py-2 text-xs">
+          <span className="text-[0.68rem] font-bold text-zinc-400">مقارنة 3 اهتمامات:</span>
+          <div className="flex flex-wrap gap-1.5">
+            {[0, 1, 2].map((slotIdx) => (
+              <select
+                key={slotIdx}
+                value={interests[slotIdx]?.id || ""}
+                onChange={(e) => {
+                  const newId = e.target.value;
+                  setSelectedIds((prev) => {
+                    const next = [...prev];
+                    next[slotIdx] = newId;
+                    return next;
+                  });
+                }}
+                className="h-7 rounded-lg border border-white/10 bg-zinc-900 px-2 text-[0.68rem] font-semibold text-zinc-200 outline-none"
+              >
+                {allInterests.map((it) => (
+                  <option key={it.id} value={it.id}>
+                    {it.name}
+                  </option>
+                ))}
+              </select>
+            ))}
+          </div>
+        </div>
       )}
-      <text x={w / 2 + r * 0.72} y={h - 12} fontSize={9} fill="#a8a29e" textAnchor="end" fontFamily="var(--font-tajawal)">
-        الأرقام = عدد المهارات المشتركة
-      </text>
-    </svg>
+
+      <svg viewBox={`0 0 ${w} ${h}`} className="h-auto w-full" role="img" aria-label="مخطط فين للمقارنة">
+        {centers.slice(0, interests.length).map((c, i) => (
+          <circle
+            key={i}
+            cx={c.x}
+            cy={c.y}
+            r={r}
+            fill={colors[i]}
+            opacity={0.16}
+            stroke={colors[i]}
+            strokeWidth={2}
+            strokeOpacity={0.85}
+          />
+        ))}
+
+        {/* Labels for each circle */}
+        {interests.slice(0, 3).map((item, i) => (
+          <g key={item.id} transform={`translate(${labelPos[i].x}, ${labelPos[i].y})`}>
+            <rect
+              x={-Math.max(26, item.name.length * 4.4)}
+              y={-11}
+              width={Math.max(52, item.name.length * 8.8)}
+              height={22}
+              rx={11}
+              fill="rgba(12,12,18,0.85)"
+              stroke={colors[i]}
+              strokeWidth={1}
+              strokeOpacity={0.6}
+            />
+            <text
+              textAnchor="middle"
+              dy="4.5"
+              fontSize={12}
+              fontWeight={700}
+              fill="#ffffff"
+              fontFamily="var(--font-tajawal)"
+            >
+              {item.name}
+            </text>
+          </g>
+        ))}
+
+        {interests.length >= 2 && (
+          <>
+            {/* Overlap 0-1 */}
+            {pairShared(interests[0].id, interests[1].id) > 0 && (
+              <g transform={`translate(${(centers[0].x + centers[1].x) / 2}, ${centers[0].y - r * 0.16})`}>
+                <rect x="-30" y="-9" width="60" height="18" rx="9" fill="rgba(10,10,16,0.9)" stroke="#c4b5fd" strokeWidth={0.8} />
+                <text textAnchor="middle" dy="3.5" fontSize="9.5" fontWeight={600} fill="#c4b5fd" fontFamily="var(--font-tajawal)">
+                  {pairShared(interests[0].id, interests[1].id)} مهارة
+                </text>
+              </g>
+            )}
+
+            {/* Overlap 0-2 */}
+            {interests.length === 3 && pairShared(interests[0].id, interests[2].id) > 0 && (
+              <g transform={`translate(${centers[0].x + 18}, ${centers[0].y + r * 0.44})`}>
+                <rect x="-30" y="-9" width="60" height="18" rx="9" fill="rgba(10,10,16,0.9)" stroke="#c4b5fd" strokeWidth={0.8} />
+                <text textAnchor="middle" dy="3.5" fontSize="9.5" fontWeight={600} fill="#c4b5fd" fontFamily="var(--font-tajawal)">
+                  {pairShared(interests[0].id, interests[2].id)} مهارة
+                </text>
+              </g>
+            )}
+
+            {/* Overlap 1-2 */}
+            {interests.length === 3 && pairShared(interests[1].id, interests[2].id) > 0 && (
+              <g transform={`translate(${centers[1].x - 18}, ${centers[1].y + r * 0.44})`}>
+                <rect x="-30" y="-9" width="60" height="18" rx="9" fill="rgba(10,10,16,0.9)" stroke="#c4b5fd" strokeWidth={0.8} />
+                <text textAnchor="middle" dy="3.5" fontSize="9.5" fontWeight={600} fill="#c4b5fd" fontFamily="var(--font-tajawal)">
+                  {pairShared(interests[1].id, interests[2].id)} مهارة
+                </text>
+              </g>
+            )}
+
+            {/* Triple Overlap Center */}
+            {interests.length === 3 && tripleSharedCount > 0 && (
+              <g transform={`translate(${w / 2}, ${h / 2 + r * 0.12})`}>
+                <rect x="-44" y="-11" width="88" height="22" rx="11" fill="rgba(10,10,16,0.95)" stroke="#f0abfc" strokeWidth={1.2} />
+                <text textAnchor="middle" dy="4" fontSize="10" fontWeight={800} fill="#f0abfc" fontFamily="var(--font-tajawal)">
+                  {tripleSharedCount} مهارة مشتركة
+                </text>
+              </g>
+            )}
+          </>
+        )}
+
+        <text x={w - 12} y={h - 8} fontSize={9} fill="#71717a" textAnchor="end" fontFamily="var(--font-tajawal)">
+          القيم في التقاطعات = عدد المهارات المشتركة
+        </text>
+      </svg>
+    </div>
   );
 }
