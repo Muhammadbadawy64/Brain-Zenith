@@ -37,6 +37,13 @@ import {
   fmtDate,
 } from "@/components/ui-extras";
 import { ConfirmDialog } from "@/components/confirm";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -554,76 +561,72 @@ export default function ProblemsPage() {
       )}
 
       {(state.problems.length > 0 || query || areaFilter !== "all" || priorityFilter !== "all") && (
-        <div className="flex flex-col gap-2.5">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative flex-1">
-              <span className="absolute inset-y-0 right-3 grid place-items-center text-zinc-500">
-                <SearchIcon />
-              </span>
-              <Input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="دوّر في المشاكل..."
-                className="pr-10"
-              />
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              <Button
-                variant={areaFilter === "all" ? "default" : "outline"}
-                size="sm"
-                onClick={() => setAreaFilter("all")}
-              >
-                كل المجالات
-              </Button>
-              {areas.slice(0, 6).map((a) => (
-                <Button
-                  key={a}
-                  variant={areaFilter === a ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setAreaFilter(a)}
-                >
-                  {a}
-                </Button>
-              ))}
-            </div>
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          {/* Search Input */}
+          <div className="relative flex-1">
+            <span className="absolute inset-y-0 right-3 grid place-items-center text-zinc-500 pointer-events-none">
+              <SearchIcon />
+            </span>
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="دوّر في المشاكل أو المجالات..."
+              className="pr-10 bg-black/20 border-white/10 placeholder:text-zinc-500"
+            />
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-            <span className="text-xs font-bold text-zinc-400 ms-1 me-0.5">الأولوية:</span>
-            <Button
-              variant={priorityFilter === "all" ? "default" : "outline"}
-              size="xs"
-              className="h-7 text-xs"
-              onClick={() => setPriorityFilter("all")}
-            >
-              الكل
-            </Button>
-            {PRIORITIES.map((pr) => {
-              const count = priorityCounts[pr.id];
-              const isSelected = priorityFilter === pr.id;
-              return (
-                <Button
-                  key={pr.id}
-                  variant={isSelected ? "default" : "outline"}
-                  size="xs"
-                  className={cn(
-                    "h-7 text-xs gap-1.5",
-                    isSelected && pr.id === "high" && "bg-rose-600 hover:bg-rose-500 text-white border-rose-500",
-                    isSelected && pr.id === "medium" && "bg-amber-600 hover:bg-amber-500 text-white border-amber-500",
-                    isSelected && pr.id === "low" && "bg-zinc-700 hover:bg-zinc-600 text-white border-zinc-600"
-                  )}
-                  onClick={() => setPriorityFilter(pr.id)}
-                >
-                  <span>{pr.icon}</span>
-                  <span>{pr.label}</span>
-                  {count > 0 && (
-                    <span className="rounded-full bg-white/20 px-1.5 py-0.2 text-[0.65rem] tabular-nums font-mono">
-                      {count}
+          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+            {/* Area Filter Dropdown */}
+            <Select value={areaFilter} onValueChange={(v) => setAreaFilter(v ?? "all")}>
+              <SelectTrigger className="h-9 min-w-[150px] sm:w-[185px] bg-black/30 border-white/10 text-xs text-zinc-200">
+                <SelectValue placeholder="المجال" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">
+                  📁 كل المجالات ({state.problems.length})
+                </SelectItem>
+                {areas.map((a) => (
+                  <SelectItem key={a} value={a}>
+                    {a} ({areaCounts[a] || 0})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            {/* Priority Filter Dropdown */}
+            <Select value={priorityFilter} onValueChange={(v) => setPriorityFilter((v as any) ?? "all")}>
+              <SelectTrigger className="h-9 min-w-[130px] sm:w-[160px] bg-black/30 border-white/10 text-xs text-zinc-200">
+                <SelectValue placeholder="الأولوية" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">
+                  🎯 كل الأولويات ({state.problems.length})
+                </SelectItem>
+                {PRIORITIES.map((pr) => (
+                  <SelectItem key={pr.id} value={pr.id}>
+                    <span className="flex items-center gap-1.5">
+                      <span>{pr.icon}</span>
+                      <span>{pr.label}</span>
+                      <span className="text-zinc-500 font-mono text-[0.7rem]">({priorityCounts[pr.id] || 0})</span>
                     </span>
-                  )}
-                </Button>
-              );
-            })}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            {/* Clear Filters Button */}
+            {hasActiveFilter && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={clearFilters}
+                className="h-9 px-2.5 text-xs text-zinc-400 hover:text-white hover:bg-white/5 gap-1 shrink-0"
+                title="إعادة تعيين الفلاتر"
+              >
+                <X className="size-3.5" />
+                <span className="hidden sm:inline">مسح الفلتر</span>
+              </Button>
+            )}
           </div>
         </div>
       )}
