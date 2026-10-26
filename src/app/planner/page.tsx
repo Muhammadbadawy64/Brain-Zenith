@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ChevronUp,
   Plus,
+  Search,
   Check,
   Trash2,
   Pencil,
@@ -753,24 +754,64 @@ function BacklogPanel({
   onAdd: (courseId: string) => void;
 }) {
   const { actions } = useBrain();
+  const [selectedCourseId, setSelectedCourseId] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [collapsedCourses, setCollapsedCourses] = useState<Record<string, boolean>>({});
 
+  const toggleCourseCollapse = (courseId: string) => {
+    setCollapsedCourses((prev) => ({
+      ...prev,
+      [courseId]: !prev[courseId],
+    }));
+  };
+
+  // Filter backlog by search query
+  const searchedBacklog = useMemo(() => {
+    let list = backlog;
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
+      list = list.filter((l) => l.title.toLowerCase().includes(q));
+    }
+    return list;
+  }, [backlog, searchQuery]);
+
+  // Group by courses
   const grouped = useMemo(() => {
+    const listToGroup =
+      selectedCourseId === "all"
+        ? searchedBacklog
+        : searchedBacklog.filter((l) => l.courseId === selectedCourseId);
+
     return courses
       .map((course) => ({
         course,
-        lessons: backlog.filter((l) => l.courseId === course.id),
+        lessons: listToGroup.filter((l) => l.courseId === course.id),
       }))
       .filter((g) => g.lessons.length > 0);
-  }, [courses, backlog]);
+  }, [courses, searchedBacklog, selectedCourseId]);
 
-  const orphans = backlog.filter((l) => !coursesById.has(l.courseId));
+  const orphans = useMemo(() => {
+    const list = selectedCourseId === "all" ? searchedBacklog : [];
+    return list.filter((l) => !coursesById.has(l.courseId));
+  }, [searchedBacklog, selectedCourseId, coursesById]);
+
+  // Total lessons count per course for the filter tabs
+  const backlogCountsByCourse = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const l of backlog) {
+      if (l.courseId) {
+        counts[l.courseId] = (counts[l.courseId] || 0) + 1;
+      }
+    }
+    return counts;
+  }, [backlog]);
 
   return (
     <GlassCard className="flex h-fit flex-col p-0">
       <button
         type="button"
         onClick={onToggle}
-        className="flex items-center gap-2.5 rounded-2xl px-4 py-3 text-start"
+        className="flex items-center gap-2.5 rounded-2xl px-4 py-3 text-start transition hover:bg-white/[0.02]"
       >
         <span className="grid size-8 place-items-center rounded-lg bg-sky-500/15 text-sky-300">
           <Inbox className="size-4" />
@@ -785,112 +826,230 @@ function BacklogPanel({
       </button>
 
       {open && (
-        <div className="flex flex-col gap-4 border-t border-white/5 p-4">
-          {courses.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {courses.map((course) => {
-                const c = colorOf(course.color);
-                return (
+        <div className="flex flex-col gap-3 border-t border-white/5 p-4">
+          {/* Header Controls: Course filter tabs & Search */}
+          {backlog.length > 0 && (
+            <div className="flex flex-col gap-2.5">
+              {/* Filter Tabs by Course */}
+              {courses.length > 1 && (
+                <div className="flex flex-wrap items-center gap-1.5 pb-1">
                   <button
-                    key={course.id}
                     type="button"
-                    onClick={() => onAdd(course.id)}
-                    className={cn("flex items-center gap-1 rounded-full border px-2 py-1 text-[0.62rem] font-bold text-zinc-300 transition hover:text-white", c.border)}
+                    onClick={() => setSelectedCourseId("all")}
+                    className={cn(
+                      "rounded-full px-2.5 py-1 text-[0.65rem] font-bold transition",
+                      selectedCourseId === "all"
+                        ? "bg-sky-500/20 text-sky-300 border border-sky-500/40"
+                        : "bg-white/[0.03] text-zinc-400 hover:text-white border border-white/8"
+                    )}
                   >
-                    <Plus className="size-3" />
-                    <span className={cn("size-2 rounded-full", c.dot)} />
-                    {course.title}
+                    كل الكورسات ({backlog.length})
                   </button>
-                );
-              })}
+
+                  {courses
+                    .filter((c) => (backlogCountsByCourse[c.id] || 0) > 0)
+                    .map((course) => {
+                      const c = colorOf(course.color);
+                      const isSelected = selectedCourseId === course.id;
+                      const count = backlogCountsByCourse[course.id] || 0;
+                      return (
+                        <button
+                          key={course.id}
+                          type="button"
+                          onClick={() => setSelectedCourseId(isSelected ? "all" : course.id)}
+                          className={cn(
+                            "flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.65rem] font-bold transition",
+                            isSelected
+                              ? cn(c.border, "bg-white/10 text-white ring-1", c.border)
+                              : cn(c.border, "bg-white/[0.02] text-zinc-300 hover:text-white")
+                          )}
+                        >
+                          <span className={cn("size-2 rounded-full", c.dot)} />
+                          <span>{course.title}</span>
+                          <span className="font-feature-latin text-[0.6rem] tabular-nums text-zinc-500 font-mono">
+                            {count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                </div>
+              )}
+
+              {/* Quick Search inside backlog (when backlog > 4) */}
+              {backlog.length > 4 && (
+                <div className="relative">
+                  <Search className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-zinc-500" />
+                  <Input
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="ابحث في الدروس غير المجدولة..."
+                    className="h-8 pr-8 pl-8 text-xs bg-black/25 border-white/10 text-zinc-200 placeholder:text-zinc-500"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery("")}
+                      className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white"
+                      title="مسح البحث"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
+          {/* Lessons list with Max Height & Internal Scroll */}
           {backlog.length === 0 && orphans.length === 0 ? (
             <div className="flex flex-col items-center gap-2 py-6 text-center">
               <span className="grid size-12 place-items-center rounded-2xl bg-emerald-500/10 text-emerald-300">
                 <Check className="size-5" />
               </span>
               <span className="text-xs font-bold text-zinc-300">مفيش دروس عالقة — كل حاجة متجدولة</span>
-              <span className="text-[0.62rem] text-zinc-500">اسحب أي درس وارميه على يوم في التقويم، أو استخدم زر + داخل اليوم.</span>
+              <span className="text-[0.62rem] text-zinc-500">
+                اسحب أي درس وارميه على يوم في التقويم، أو استخدم زر + داخل اليوم.
+              </span>
+            </div>
+          ) : grouped.length === 0 && orphans.length === 0 ? (
+            <div className="flex flex-col items-center gap-1.5 py-6 text-center">
+              <span className="text-xs text-zinc-400">لا توجد دروس تطابق بحثك</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery("");
+                  setSelectedCourseId("all");
+                }}
+                className="text-[0.7rem] text-sky-400 underline hover:text-sky-300"
+              >
+                مسح التصفية
+              </button>
             </div>
           ) : (
-            <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-3.5 max-h-[380px] overflow-y-auto pr-1 overscroll-contain">
               {grouped.map(({ course, lessons: list }) => {
                 const c = colorOf(course.color);
+                const isCollapsed = collapsedCourses[course.id];
                 return (
-                  <div key={course.id} className="flex flex-col gap-1.5">
-                    <div className="flex items-center gap-2 px-0.5">
-                      <span className={cn("size-2.5 rounded-full", c.dot)} />
-                      <span className={cn("text-[0.7rem] font-black", c.text)}>{course.title}</span>
-                      <span className="font-feature-latin text-[0.6rem] tabular-nums text-zinc-600">{list.length}</span>
-                    </div>
-                    {list.map((lesson) => (
-                      <div
-                        key={lesson.id}
-                        draggable
-                        onDragStart={(e) => {
-                          e.dataTransfer.setData("text/plain", lesson.id);
-                          e.dataTransfer.effectAllowed = "move";
-                        }}
-                        className="group/card flex flex-col gap-1.5 rounded-lg border border-white/8 bg-white/[0.02] px-2.5 py-2 transition hover:border-violet-400/30"
+                  <div
+                    key={course.id}
+                    className="flex flex-col gap-1.5 rounded-xl border border-white/5 bg-white/[0.015] p-2"
+                  >
+                    {/* Collapsible Accordion Header */}
+                    <div className="flex items-center justify-between gap-2 px-1 py-0.5">
+                      <button
+                        type="button"
+                        onClick={() => toggleCourseCollapse(course.id)}
+                        className="flex flex-1 items-center gap-2 text-start transition hover:opacity-85"
+                        title={isCollapsed ? "عرض الدروس" : "طي الدروس"}
                       >
-                        <div className="flex items-start gap-1.5">
-                          <GripVertical className="mt-0.5 size-3.5 shrink-0 cursor-grab text-zinc-600" />
-                          <span className="min-w-0 flex-1 text-[0.72rem] leading-snug text-zinc-200">{lesson.title}</span>
-                          <span className="hidden shrink-0 items-center gap-0.5 group-hover/card:flex">
-                            <button
-                              type="button"
-                              aria-label="تعديل"
-                              onClick={() => onEdit(lesson)}
-                              className="grid size-5 place-items-center rounded text-zinc-500 hover:text-violet-300"
-                            >
-                              <Pencil className="size-3" />
-                            </button>
-                            <button
-                              type="button"
-                              aria-label="حذف"
-                              onClick={() => onDelete(lesson)}
-                              className="grid size-5 place-items-center rounded text-zinc-600 hover:text-rose-300"
-                            >
-                              <Trash2 className="size-3" />
-                            </button>
-                          </span>
-                        </div>
-                        {schedulingId === lesson.id ? (
-                          <input
-                            type="date"
-                            autoFocus
-                            defaultValue={localToday()}
-                            onChange={(e) => {
-                              if (e.target.value) {
-                                actions.scheduleLesson(lesson.id, e.target.value);
-                                toast.success("تمت جدولة الدرس ✓");
-                              }
-                              setSchedulingId(null);
-                            }}
-                            onBlur={() => setSchedulingId(null)}
-                            className="h-7 w-full rounded-md border border-white/10 bg-white/5 px-2 text-[0.7rem] text-zinc-200 outline-none [color-scheme:dark]"
-                          />
+                        <span className={cn("size-2.5 rounded-full shrink-0", c.dot)} />
+                        <span className={cn("text-[0.75rem] font-black", c.text)}>{course.title}</span>
+                        <span className="font-feature-latin text-[0.62rem] tabular-nums text-zinc-500 font-mono">
+                          ({list.length})
+                        </span>
+                        {isCollapsed ? (
+                          <ChevronDown className="size-3 text-zinc-500 ms-auto" />
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() => setSchedulingId(lesson.id)}
-                            className="flex items-center gap-1 self-start rounded-md border border-white/10 px-2 py-1 text-[0.62rem] font-bold text-zinc-400 transition hover:border-sky-400/40 hover:text-sky-300"
-                          >
-                            <CalendarPlus className="size-3" />
-                            حدّد يوم
-                          </button>
+                          <ChevronUp className="size-3 text-zinc-500 ms-auto" />
                         )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onAdd(course.id)}
+                        className={cn(
+                          "flex items-center gap-1 rounded-md border px-2 py-0.5 text-[0.62rem] font-bold text-zinc-400 transition hover:text-white shrink-0",
+                          c.border
+                        )}
+                        title="إضافة درس لهذا الكورس"
+                      >
+                        <Plus className="size-2.5" />
+                        <span>درس</span>
+                      </button>
+                    </div>
+
+                    {/* Lesson Cards */}
+                    {!isCollapsed && (
+                      <div className="flex flex-col gap-1.5 pt-1">
+                        {list.map((lesson) => (
+                          <div
+                            key={lesson.id}
+                            draggable
+                            onDragStart={(e) => {
+                              e.dataTransfer.setData("text/plain", lesson.id);
+                              e.dataTransfer.effectAllowed = "move";
+                            }}
+                            className="group/card flex flex-col gap-1.5 rounded-lg border border-white/8 bg-white/[0.02] px-2.5 py-2 transition hover:border-violet-400/30 hover:bg-white/[0.04]"
+                          >
+                            <div className="flex items-start gap-1.5">
+                              <GripVertical className="mt-0.5 size-3.5 shrink-0 cursor-grab text-zinc-600" />
+                              <span className="min-w-0 flex-1 text-[0.72rem] leading-snug text-zinc-200">
+                                {lesson.title}
+                              </span>
+                              <span className="hidden shrink-0 items-center gap-0.5 group-hover/card:flex">
+                                <button
+                                  type="button"
+                                  aria-label="تعديل"
+                                  onClick={() => onEdit(lesson)}
+                                  className="grid size-5 place-items-center rounded text-zinc-500 hover:text-violet-300"
+                                >
+                                  <Pencil className="size-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label="حذف"
+                                  onClick={() => onDelete(lesson)}
+                                  className="grid size-5 place-items-center rounded text-zinc-600 hover:text-rose-300"
+                                >
+                                  <Trash2 className="size-3" />
+                                </button>
+                              </span>
+                            </div>
+                            {schedulingId === lesson.id ? (
+                              <input
+                                type="date"
+                                autoFocus
+                                defaultValue={localToday()}
+                                onChange={(e) => {
+                                  if (e.target.value) {
+                                    actions.scheduleLesson(lesson.id, e.target.value);
+                                    toast.success("تمت جدولة الدرس ✓");
+                                  }
+                                  setSchedulingId(null);
+                                }}
+                                onBlur={() => setSchedulingId(null)}
+                                className="h-7 w-full rounded-md border border-white/10 bg-white/5 px-2 text-[0.7rem] text-zinc-200 outline-none [color-scheme:dark]"
+                              />
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setSchedulingId(lesson.id)}
+                                className="flex items-center gap-1 self-start rounded-md border border-white/10 px-2 py-1 text-[0.62rem] font-bold text-zinc-400 transition hover:border-sky-400/40 hover:text-sky-300"
+                              >
+                                <CalendarPlus className="size-3" />
+                                حدّد يوم
+                              </button>
+                            )}
+                          </div>
+                        ))}
                       </div>
-                    ))}
+                    )}
                   </div>
                 );
               })}
+
               {orphans.map((lesson) => (
-                <div key={lesson.id} className="flex items-center gap-2 rounded-lg border border-white/8 bg-white/[0.02] px-2.5 py-2">
+                <div
+                  key={lesson.id}
+                  className="flex items-center gap-2 rounded-lg border border-white/8 bg-white/[0.02] px-2.5 py-2"
+                >
                   <span className="min-w-0 flex-1 text-[0.72rem] text-zinc-300">{lesson.title}</span>
-                  <button onClick={() => onDelete(lesson)} className="text-zinc-600 hover:text-rose-300" aria-label="حذف">
+                  <button
+                    onClick={() => onDelete(lesson)}
+                    className="text-zinc-600 hover:text-rose-300"
+                    aria-label="حذف"
+                  >
                     <Trash2 className="size-3" />
                   </button>
                 </div>
