@@ -21,6 +21,7 @@ import {
   AlertTriangle,
   FolderOpen,
   Loader2,
+  X,
 } from "lucide-react";
 import { AiVaultDialog } from "@/components/ai-vault-dialog";
 import { useBrain } from "@/components/store";
@@ -189,6 +190,23 @@ export default function ProblemsPage() {
     () => [...new Set(state.problems.map((p) => p.area).filter(Boolean))],
     [state.problems]
   );
+  const areaCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const p of state.problems) {
+      if (p.area) {
+        counts[p.area] = (counts[p.area] || 0) + 1;
+      }
+    }
+    return counts;
+  }, [state.problems]);
+
+  const hasActiveFilter = query.trim().length > 0 || areaFilter !== "all" || priorityFilter !== "all";
+  const clearFilters = () => {
+    setQuery("");
+    setAreaFilter("all");
+    setPriorityFilter("all");
+  };
+
 
   const priorityOrder: Record<ProblemPriority, number> = {
     high: 3,
