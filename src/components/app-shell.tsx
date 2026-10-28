@@ -212,110 +212,115 @@ function NotificationBell({ className, onOpenBrief }: { className?: string; onOp
               onClick={() => setOpen(false)}
             />
             <motion.div
-              initial={{ opacity: 0, y: 8, scale: 0.98 }}
+              initial={{ opacity: 0, y: 6, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 8, scale: 0.98 }}
+              exit={{ opacity: 0, y: 6, scale: 0.98 }}
               transition={{ duration: 0.15 }}
-              className="fixed end-4 sm:end-6 lg:end-auto lg:start-[280px] top-16 z-[999] mt-2 w-[min(92vw,400px)] overflow-hidden rounded-2xl border border-white/20 bg-[#0d0d12] shadow-[0_0_40px_rgba(0,0,0,0.8)]"
+              className="fixed inset-x-3 top-16 z-[999] sm:absolute sm:inset-auto sm:top-full sm:left-0 sm:mt-2 sm:w-[380px] rounded-2xl border border-white/15 bg-[#12121a] shadow-[0_12px_45px_rgba(0,0,0,0.9)] backdrop-blur-2xl"
             >
-              <div className="flex items-center justify-between border-b border-white/5 px-3 py-2.5">
-                <span className="text-sm font-black">الإشعارات</span>
-                <div className="flex items-center gap-2">
-                  {unread > 0 && (
+              {/* Pointer Caret aligning right underneath the bell icon */}
+              <div className="hidden sm:block pointer-events-none absolute -top-1.5 left-3.5 size-3 rotate-45 border-t border-l border-white/15 bg-[#12121a]" />
+
+              <div className="overflow-hidden rounded-2xl">
+                <div className="flex items-center justify-between border-b border-white/5 px-3 py-2.5">
+                  <span className="text-sm font-black">الإشعارات</span>
+                  <div className="flex items-center gap-2">
+                    {unread > 0 && (
+                      <button
+                        onClick={() => actions.markAllAsRead()}
+                        className="text-[0.62rem] font-bold text-violet-300 transition hover:text-violet-200"
+                      >
+                        قرأت الكل ✓
+                      </button>
+                    )}
                     <button
-                      onClick={() => actions.markAllAsRead()}
-                      className="text-[0.62rem] font-bold text-violet-300 transition hover:text-violet-200"
+                      onClick={() => setOpen(false)}
+                      aria-label="إغلاق"
+                      className="grid size-6 place-items-center rounded-md text-zinc-500 transition hover:bg-white/5 hover:text-zinc-200"
                     >
-                      قرأت الكل ✓
+                      <X className="size-3.5" />
                     </button>
-                  )}
+                  </div>
+                </div>
+
+                {notifications.length === 0 ? (
+                  <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+                    <span className="grid size-10 place-items-center rounded-full bg-white/5 text-zinc-500">
+                      <Bell className="size-4" />
+                    </span>
+                    <span className="text-sm font-bold text-zinc-300">لا توجد إشعارات جديدة</span>
+                    <span className="text-[0.65rem] text-zinc-500">
+                      هيوصلك هنا تذكير بالأهداف واليوميات والمراجعة والنشر — وتقدر تفعّل إشعارات الجهاز من الإعدادات.
+                    </span>
+                  </div>
+                ) : (
+                  <ul className="thin-scrollbar max-h-80 overflow-y-auto">
+                    {notifications.map((n, i) => {
+                      const showDate =
+                        i === 0 || notifications[i - 1].createdAt.slice(0, 10) !== n.createdAt.slice(0, 10);
+                      const Icon = NOTIFICATION_ICONS[n.type];
+                      const style = NOTIFICATION_STYLE[n.type];
+                      return (
+                        <li key={n.id}>
+                          {showDate && (
+                            <div className="px-3 pb-1 pt-2.5 text-[0.6rem] font-bold text-zinc-600">
+                              {dayLabel(n.createdAt)}
+                            </div>
+                          )}
+                          <button
+                            onClick={() => {
+                              if (!n.read) actions.markAsRead(n.id);
+                              if (n.actionUrl === BRIEF_ACTION) {
+                                setOpen(false);
+                                onOpenBrief?.();
+                              } else if (n.actionUrl) {
+                                setOpen(false);
+                                router.push(n.actionUrl);
+                              }
+                            }}
+                            className={cn(
+                              "flex w-full items-start gap-2.5 px-3 py-2.5 text-start transition hover:bg-white/[0.04]",
+                              !n.read && "bg-white/5"
+                            )}
+                          >
+                            <span className={cn("mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg", style)}>
+                              <Icon className="size-3.5" />
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-xs font-bold leading-snug text-zinc-200">{n.title}</span>
+                              <span className="mt-0.5 block text-[0.65rem] leading-relaxed text-zinc-500">
+                                {n.message}
+                              </span>
+                            </span>
+                            {!n.read && <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-fuchsia-400" />}
+                            <span
+                              role="button"
+                              tabIndex={0}
+                              aria-label="حذف الإشعار"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                actions.deleteNotification(n.id);
+                              }}
+                              className="grid size-6 shrink-0 place-items-center rounded-md text-zinc-600 transition hover:bg-white/5 hover:text-rose-300"
+                            >
+                              <X className="size-3" />
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+
+                <div className="flex items-center justify-between border-t border-white/5 px-3 py-2">
+                  <span className="text-[0.6rem] text-zinc-600">{notifications.length} إشعار متاح</span>
                   <button
-                    onClick={() => setOpen(false)}
-                    aria-label="إغلاق"
-                    className="grid size-6 place-items-center rounded-md text-zinc-500 transition hover:bg-white/5 hover:text-zinc-200"
+                    onClick={() => actions.clearOldNotifications()}
+                    className="text-[0.6rem] font-bold text-zinc-600 transition hover:text-zinc-300"
                   >
-                    <X className="size-3.5" />
+                    مسح ما قبل 30 يوم
                   </button>
                 </div>
-              </div>
-
-              {notifications.length === 0 ? (
-                <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-                  <span className="grid size-10 place-items-center rounded-full bg-white/5 text-zinc-500">
-                    <Bell className="size-4" />
-                  </span>
-                  <span className="text-sm font-bold text-zinc-300">لا توجد إشعارات جديدة</span>
-                  <span className="text-[0.65rem] text-zinc-500">
-                    هيوصلك هنا تذكير بالأهداف واليوميات والمراجعة والنشر — وتقدر تفعّل إشعارات الجهاز من الإعدادات.
-                  </span>
-                </div>
-              ) : (
-                <ul className="thin-scrollbar max-h-80 overflow-y-auto">
-                  {notifications.map((n, i) => {
-                    const showDate =
-                      i === 0 || notifications[i - 1].createdAt.slice(0, 10) !== n.createdAt.slice(0, 10);
-                    const Icon = NOTIFICATION_ICONS[n.type];
-                    const style = NOTIFICATION_STYLE[n.type];
-                    return (
-                      <li key={n.id}>
-                        {showDate && (
-                          <div className="px-3 pb-1 pt-2.5 text-[0.6rem] font-bold text-zinc-600">
-                            {dayLabel(n.createdAt)}
-                          </div>
-                        )}
-                        <button
-                          onClick={() => {
-                            if (!n.read) actions.markAsRead(n.id);
-                            if (n.actionUrl === BRIEF_ACTION) {
-                              setOpen(false);
-                              onOpenBrief?.();
-                            } else if (n.actionUrl) {
-                              setOpen(false);
-                              router.push(n.actionUrl);
-                            }
-                          }}
-                          className={cn(
-                            "flex w-full items-start gap-2.5 px-3 py-2.5 text-start transition hover:bg-white/[0.04]",
-                            !n.read && "bg-white/5"
-                          )}
-                        >
-                          <span className={cn("mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg", style)}>
-                            <Icon className="size-3.5" />
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block text-xs font-bold leading-snug text-zinc-200">{n.title}</span>
-                            <span className="mt-0.5 block text-[0.65rem] leading-relaxed text-zinc-500">
-                              {n.message}
-                            </span>
-                          </span>
-                          {!n.read && <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-fuchsia-400" />}
-                          <span
-                            role="button"
-                            tabIndex={0}
-                            aria-label="حذف الإشعار"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              actions.deleteNotification(n.id);
-                            }}
-                            className="grid size-6 shrink-0 place-items-center rounded-md text-zinc-600 transition hover:bg-white/5 hover:text-rose-300"
-                          >
-                            <X className="size-3" />
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-
-              <div className="flex items-center justify-between border-t border-white/5 px-3 py-2">
-                <span className="text-[0.6rem] text-zinc-600">{notifications.length} إشعار متاح</span>
-                <button
-                  onClick={() => actions.clearOldNotifications()}
-                  className="text-[0.6rem] font-bold text-zinc-600 transition hover:text-zinc-300"
-                >
-                  مسح ما قبل 30 يوم
-                </button>
               </div>
             </motion.div>
           </>
