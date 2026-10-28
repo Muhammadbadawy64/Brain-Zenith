@@ -149,9 +149,9 @@ export function AccomplishmentsArchiveDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-3xl max-w-[96vw] max-h-[90vh] flex flex-col p-0 overflow-hidden rounded-3xl border border-white/10 bg-[#0d0d12]/98 backdrop-blur-2xl shadow-[0_0_80px_rgba(0,0,0,0.9)] text-start">
+      <DialogContent className="sm:max-w-2xl max-w-[94vw] max-h-[85vh] flex flex-col p-0 overflow-hidden rounded-2xl border border-white/10 bg-[#0d0d12]/98 backdrop-blur-2xl shadow-[0_0_80px_rgba(0,0,0,0.9)] text-start">
         {/* Header */}
-        <div className="relative border-b border-white/8 px-6 pt-6 pb-4">
+        <div className="relative shrink-0 border-b border-white/8 px-5 pt-5 pb-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <div className="grid size-10 place-items-center rounded-2xl bg-gradient-to-tr from-amber-500/20 via-orange-500/20 to-rose-500/20 border border-amber-500/30 text-amber-300 shadow-lg shadow-amber-500/10">
