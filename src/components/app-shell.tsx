@@ -776,10 +776,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
           </div>
           <NavLinks collapsed={collapsed} />
-          <div className={cn("mt-auto space-y-3 pt-4", collapsed && "flex flex-col items-center gap-3")}>
-            <ClarityMeter collapsed={collapsed} />
-            <UserMenu collapsed={collapsed} />
-          </div>
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
@@ -899,8 +895,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <div className="mt-2 flex-1 overflow-y-auto pr-1 thin-scrollbar">
                 <NavLinks onNavigate={() => setMenuOpen(false)} />
               </div>
-              <div className="mt-4 shrink-0 space-y-3 border-t border-white/5 pt-4">
-                <ClarityMeter />
+              <div className="mt-4 shrink-0 border-t border-white/5 pt-3">
                 <UserMenu />
               </div>
             </DialogContent>
