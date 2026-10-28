@@ -2442,3 +2442,30 @@ export function clearAiVault(
   return { state };
 }
 
+
+export function addStreakLog(
+  s: BrainState,
+  title: string,
+  date?: string,
+  category?: "planner" | "problem" | "goal" | "journal" | "studio" | "review" | "manual"
+): R {
+  const state = clone(s);
+  if (!state.streakLogs) state.streakLogs = [];
+  const d = date || today();
+  const id = uid("streak");
+  state.streakLogs.unshift({
+    id,
+    date: d,
+    title: title.trim(),
+    category: category || "manual",
+    createdAt: nowIso(),
+  });
+  return { state, id };
+}
+
+export function removeStreakLog(s: BrainState, id: string): R {
+  const state = clone(s);
+  if (!state.streakLogs) state.streakLogs = [];
+  state.streakLogs = state.streakLogs.filter((item) => item.id !== id);
+  return { state };
+}

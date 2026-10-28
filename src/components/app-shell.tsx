@@ -53,6 +53,8 @@ import { fmtDay } from "@/components/ui-extras";
 import { AppNotificationType } from "@/lib/types";
 import { NotificationEngine } from "@/components/notification-engine";
 import { TodayBriefDialog } from "@/components/today-brief-dialog";
+import { StreakDialog } from "@/components/streak-dialog";
+import { calculateStreak } from "@/lib/streak";
 import { BRIEF_ACTION } from "@/lib/reminders";
 
 interface NavItem {
@@ -89,6 +91,7 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
     group: "النمو",
     items: [
       { href: "/goals", label: "الأهداف", en: "Goals", icon: Target },
+      { href: "/streak", label: "الاستمرارية والشعلة", en: "Consistency & Streak", icon: Flame },
       { href: "/planner", label: "مخطط الدراسة", en: "Study Planner", icon: CalendarDays },
       { href: "/skills", label: "المهارات", en: "Skills", icon: TrendingUp },
       { href: "/persona", label: "التطور", en: "Persona", icon: Sparkles },
@@ -319,6 +322,49 @@ function NotificationBell({ className, onOpenBrief }: { className?: string; onOp
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+
+function StreakButton({ className, onClick }: { className?: string; onClick: () => void }) {
+  const { state } = useBrain();
+  const streak = useMemo(() => calculateStreak(state), [state]);
+  const { isAchievedToday, currentStreak } = streak;
+
+  return (
+    <button
+      onClick={onClick}
+      aria-label="شعلة الاستمرارية"
+      title={
+        isAchievedToday
+          ? `شعلتك مشتعلة! استمرارية ${currentStreak} يوم`
+          : currentStreak > 0
+          ? `الشعلة مطفية اليوم — استمرارية ${currentStreak} يوم سابقة بانتظارك`
+          : "ابدأ شعلتك اليومية"
+      }
+      className={cn(
+        "relative flex h-9 items-center gap-1.5 rounded-lg border px-2.5 transition shrink-0",
+        isAchievedToday
+          ? "border-amber-500/40 bg-amber-500/15 text-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.25)] hover:border-amber-400 hover:text-amber-200"
+          : "border-white/10 bg-white/[0.03] text-zinc-500 hover:border-white/20 hover:text-zinc-300",
+        className
+      )}
+    >
+      <Flame
+        className={cn(
+          "size-4 transition-transform",
+          isAchievedToday
+            ? "text-amber-400 drop-shadow-[0_0_8px_rgba(245,158,11,0.8)] animate-pulse"
+            : "text-zinc-500"
+        )}
+      />
+      <span className="font-mono text-xs font-black tabular-nums">
+        {currentStreak}
+      </span>
+      {!isAchievedToday && currentStreak > 0 && (
+        <span className="absolute -top-1 -right-1 size-2 rounded-full bg-amber-500 animate-ping" />
+      )}
+    </button>
   );
 }
 
@@ -604,6 +650,7 @@ function NavLinks({ collapsed = false, onNavigate }: { collapsed?: boolean; onNa
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [streakOpen, setStreakOpen] = useState(false);
   const [briefOpen, setBriefOpen] = useState(
     () => typeof window !== "undefined" && window.location.search.includes("brief=1")
   );
@@ -669,6 +716,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className={cn("flex items-center gap-2", collapsed ? "flex-col" : "justify-between px-1")}>
             <Logo href="/app" collapsed={collapsed} />
             <div className={cn("flex items-center gap-1.5", collapsed && "flex-col")}>
+              <StreakButton onClick={() => setStreakOpen(true)} />
               <BriefButton onClick={() => setBriefOpen(true)} />
               <NotificationBell onOpenBrief={() => setBriefOpen(true)} />
               <button
@@ -692,6 +740,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <header className="sticky top-0 z-40 flex items-center justify-between border-b border-white/5 bg-[#0d0d12]/70 px-4 py-3 backdrop-blur-xl lg:hidden">
             <Logo href="/app" />
             <div className="flex items-center gap-2">
+              <StreakButton onClick={() => setStreakOpen(true)} />
               <BriefButton onClick={() => setBriefOpen(true)} />
               <NotificationBell onOpenBrief={() => setBriefOpen(true)} />
               <button
@@ -792,6 +841,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
       </AnimatePresence>
 
+      <StreakDialog open={streakOpen} onOpenChange={setStreakOpen} />
       <TodayBriefDialog open={briefOpen} onOpenChange={setBriefOpen} />
     </TooltipProvider>
   );

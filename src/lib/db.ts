@@ -95,6 +95,7 @@ export function emptyBrain(): BrainState {
     focus: [], journal: [], claritySessions: [],
     notifications: [],
     aiVault: [],
+    streakLogs: [],
     settings: {
       enableNotifications: true,
       enableSmartNudges: true,
@@ -274,6 +275,7 @@ export function migrate(raw: unknown): BrainState {
   }
 
   loaded.identityTimeline = loaded.identityTimeline || [];
+  loaded.streakLogs = loaded.streakLogs || [];
   loaded.identitySnapshots = loaded.identitySnapshots || [];
   loaded.weeklyReviews = loaded.weeklyReviews || [];
   loaded.books = loaded.books || [];
