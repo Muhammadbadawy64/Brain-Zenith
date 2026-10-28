@@ -152,7 +152,7 @@ export default function StreakPage() {
           label="الرقم القياسي التاريخي"
           value={bestStreak}
           sub={<span className="text-zinc-400">أطول سلسلة متتالية</span>}
-          accent="purple"
+          accent="violet"
         />
 
         <StatCard
@@ -160,7 +160,7 @@ export default function StreakPage() {
           label="إجمالي الأيام المنجزة"
           value={totalActiveDays}
           sub={<span className="text-zinc-400">يوماً سجلت فيه إنجازات</span>}
-          accent="cyan"
+          accent="fuchsia"
         />
 
         <StatCard
