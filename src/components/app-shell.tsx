@@ -487,32 +487,46 @@ function UserMenu({ collapsed = false, variant = "sidebar" }: { collapsed?: bool
         href="/login"
         title="تسجيل الدخول"
         className={cn(
-          "flex items-center gap-2 rounded-xl border border-violet-400/25 bg-violet-500/10 px-3 py-2.5 text-xs font-bold text-fuchsia-200 transition hover:border-violet-400/50",
-          collapsed && "justify-center px-0"
+          "flex items-center gap-2 rounded-xl border border-violet-400/25 bg-violet-500/10 px-3 py-2 text-xs font-bold text-fuchsia-200 transition hover:border-violet-400/50",
+          variant === "topbar" ? "h-9 px-2.5 py-0" : collapsed ? "justify-center px-0" : "w-full"
         )}
       >
         <LogIn className="size-4" />
-        {!collapsed && "تسجيل الدخول"}
+        {variant !== "topbar" && !collapsed && "تسجيل الدخول"}
       </Link>
     );
   }
 
   return (
     <>
-      <div className="relative" style={{ width: collapsed ? "100%" : undefined }}>
+      <div className="relative" style={{ width: variant === "topbar" ? undefined : collapsed ? "100%" : undefined }}>
         <button
           onClick={() => setOpen((v) => !v)}
           aria-haspopup="menu"
           aria-expanded={open}
           className={cn(
-            "flex items-center gap-2.5 rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2.5 text-start transition hover:border-violet-400/30",
-            collapsed ? "w-full justify-center px-0" : "w-full"
+            "flex items-center text-start transition hover:border-violet-400/30",
+            variant === "topbar"
+              ? "h-9 gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2 hover:bg-white/[0.05]"
+              : collapsed
+              ? "w-full justify-center px-0 gap-2.5 rounded-xl border border-white/8 bg-white/[0.03] py-2.5"
+              : "w-full gap-2.5 rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2.5"
           )}
         >
-          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brain-gradient text-xs font-black text-white">
+          <span className={cn(
+            "grid shrink-0 place-items-center rounded-lg bg-brain-gradient font-black text-white",
+            variant === "topbar" ? "size-6 text-[0.62rem]" : "size-8 text-xs"
+          )}>
             {authInitials(user.name)}
           </span>
-          {!collapsed && (
+          {variant === "topbar" ? (
+            <>
+              <span className="hidden md:block max-w-20 truncate text-xs font-bold text-zinc-300">
+                {user.name.split(" ")[0]}
+              </span>
+              <ChevronUp className={cn("size-3.5 text-zinc-500 transition", !open && "rotate-180")} />
+            </>
+          ) : !collapsed && (
             <>
               <span className="min-w-0 flex-1 leading-tight">
                 <span className="block truncate text-xs font-bold text-zinc-200">{user.name}</span>
@@ -536,8 +550,12 @@ function UserMenu({ collapsed = false, variant = "sidebar" }: { collapsed?: bool
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 6 }}
               className={cn(
-                "absolute bottom-full right-0 z-50 mb-2 overflow-hidden rounded-xl border border-white/10 bg-[#17171f] p-1 shadow-2xl",
-                collapsed ? "w-56" : "w-full"
+                "absolute z-50 overflow-hidden rounded-xl border border-white/10 bg-[#17171f] p-1 shadow-2xl",
+                variant === "topbar"
+                  ? "top-full left-0 mt-2 w-56"
+                  : collapsed
+                  ? "bottom-full right-0 mb-2 w-56"
+                  : "bottom-full right-0 mb-2 w-full"
               )}
             >
               <Link
@@ -562,7 +580,6 @@ function UserMenu({ collapsed = false, variant = "sidebar" }: { collapsed?: bool
           )}
         </AnimatePresence>
       </div>
-
       <Dialog open={confirm} onOpenChange={setConfirm}>
         <DialogContent className="max-w-sm">
           <DialogTitle>تسجيل الخروج؟</DialogTitle>
@@ -742,21 +759,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             collapsed ? "w-[88px]" : "w-64"
           )}
         >
-          <div className={cn("flex items-center gap-2", collapsed ? "flex-col" : "justify-between px-1")}>
+          <div className={cn("flex items-center", collapsed ? "flex-col justify-center gap-2" : "justify-between px-1")}>
             <Logo href="/app" collapsed={collapsed} />
-            <div className={cn("flex items-center gap-1.5", collapsed && "flex-col")}>
-              <StreakButton onClick={() => setStreakOpen(true)} />
-              <BriefButton onClick={() => setBriefOpen(true)} />
-              <NotificationBell onOpenBrief={() => setBriefOpen(true)} />
-              <button
-                onClick={toggleCollapsed}
-                aria-label={collapsed ? "وسّع القائمة" : "اطوي القائمة"}
-                title={collapsed ? "وسّع القائمة" : "اطوي القائمة"}
-                className="grid size-9 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-500 transition hover:border-violet-400/30 hover:text-violet-300"
-              >
-                {collapsed ? <ChevronLeft className="size-4" /> : <ChevronRight className="size-4" />}
-              </button>
-            </div>
+            <button
+              onClick={toggleCollapsed}
+              aria-label={collapsed ? "وسّع القائمة" : "اطوي القائمة"}
+              title={collapsed ? "وسّع القائمة" : "اطوي القائمة"}
+              className="grid size-8 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition hover:border-violet-400/30 hover:text-white"
+            >
+              {collapsed ? <ChevronLeft className="size-4" /> : <ChevronRight className="size-4" />}
+            </button>
           </div>
           <NavLinks collapsed={collapsed} />
           <div className={cn("mt-auto space-y-3 pt-4", collapsed && "flex flex-col items-center gap-3")}>
@@ -766,19 +778,40 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-40 flex items-center justify-between border-b border-white/5 bg-[#0d0d12]/70 px-4 py-3 backdrop-blur-xl lg:hidden">
-            <Logo href="/app" />
-            <div className="flex items-center gap-2">
-              <StreakButton onClick={() => setStreakOpen(true)} />
-              <BriefButton onClick={() => setBriefOpen(true)} />
-              <NotificationBell onOpenBrief={() => setBriefOpen(true)} />
+          {/* Executive Unified Top Bar Header for Both Desktop & Mobile */}
+          <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-white/5 bg-[#0d0d12]/80 px-4 sm:px-6 backdrop-blur-xl">
+            {/* Start (Right in RTL): Mobile Menu Button & Platform Info */}
+            <div className="flex items-center gap-3">
               <button
                 onClick={() => setMenuOpen(true)}
                 aria-label="القائمة"
-                className="grid size-9 place-items-center rounded-lg border border-white/10 text-zinc-300"
+                className="grid size-9 place-items-center rounded-lg border border-white/10 text-zinc-300 lg:hidden hover:bg-white/5"
               >
                 <Menu className="size-5" />
               </button>
+
+              <div className="lg:hidden">
+                <Logo href="/app" />
+              </div>
+
+              {/* Desktop breadcrumb */}
+              <div className="hidden lg:flex items-center gap-2 text-xs text-zinc-400">
+                <span className="size-1.5 rounded-full bg-emerald-400/80 animate-pulse" />
+                <span className="font-bold text-zinc-300">
+                  {NAV_GROUPS.flatMap((g) => g.items).find((i) =>
+                    i.href === "/app" ? pathname === i.href : pathname.startsWith(i.href)
+                  )?.label || "المنصة"}
+                </span>
+              </div>
+            </div>
+
+            {/* End (Left in RTL): Executive Widgets Bar */}
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <ClarityBarPill />
+              <StreakButton onClick={() => setStreakOpen(true)} />
+              <BriefButton onClick={() => setBriefOpen(true)} />
+              <NotificationBell onOpenBrief={() => setBriefOpen(true)} />
+              <UserMenu variant="topbar" />
             </div>
           </header>
 
@@ -906,6 +939,7 @@ const APP_PATHS = [
   "/library",
   "/books",
   "/profile",
+  "/streak",
 ];
 
 export function ShellRouter({ children }: { children: React.ReactNode }) {
