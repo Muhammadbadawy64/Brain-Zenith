@@ -599,3 +599,85 @@ export function getMonthConsistency(
     missedDays,
   };
 }
+
+export interface ArchiveAccomplishmentItem extends DailyAccomplishment {
+  date: string;
+}
+
+export interface MonthlyArchiveItem {
+  year: number;
+  month: number;
+  monthKey: string; // "2026-10"
+  monthName: string; // "أكتوبر 2026"
+  count: number;
+  activeDaysCount: number;
+  items: ArchiveAccomplishmentItem[];
+}
+
+export interface AllAccomplishmentsArchive {
+  totalCount: number;
+  totalActiveDays: number;
+  months: MonthlyArchiveItem[];
+  allAccomplishments: ArchiveAccomplishmentItem[];
+  categoryTotals: Record<string, number>;
+}
+
+/**
+ * Aggregates all accomplishments across the entire platform by month and category.
+ */
+export function getAllAccomplishmentsArchive(state: BrainState): AllAccomplishmentsArchive {
+  const map = getAccomplishmentsByDate(state);
+  const sortedDates = Array.from(map.keys()).sort().reverse();
+
+  const allAccomplishments: ArchiveAccomplishmentItem[] = [];
+  const monthsMap = new Map<
+    string,
+    {
+      year: number;
+      month: number;
+      items: ArchiveAccomplishmentItem[];
+      activeDays: Set<string>;
+    }
+  >();
+  const categoryTotals: Record<string, number> = {};
+
+  for (const date of sortedDates) {
+    const items = map.get(date) || [];
+    const [yStr, mStr] = date.split("-");
+    const year = parseInt(yStr, 10);
+    const month = parseInt(mStr, 10) - 1;
+    const monthKey = `${yStr}-${mStr}`;
+
+    if (!monthsMap.has(monthKey)) {
+      monthsMap.set(monthKey, { year, month, items: [], activeDays: new Set() });
+    }
+    const mData = monthsMap.get(monthKey)!;
+    mData.activeDays.add(date);
+
+    for (const item of items) {
+      const fullItem: ArchiveAccomplishmentItem = { ...item, date };
+      allAccomplishments.push(fullItem);
+      mData.items.push(fullItem);
+      categoryTotals[item.category] = (categoryTotals[item.category] || 0) + 1;
+    }
+  }
+
+  const months: MonthlyArchiveItem[] = Array.from(monthsMap.entries()).map(([monthKey, val]) => ({
+    year: val.year,
+    month: val.month,
+    monthKey,
+    monthName: `${AR_MONTHS[val.month]} ${val.year}`,
+    count: val.items.length,
+    activeDaysCount: val.activeDays.size,
+    items: val.items,
+  }));
+
+  return {
+    totalCount: allAccomplishments.length,
+    totalActiveDays: map.size,
+    months,
+    allAccomplishments,
+    categoryTotals,
+  };
+}
+

@@ -22,6 +22,7 @@ import {
   Clapperboard,
   Radar,
   CalendarDays,
+  History,
 } from "lucide-react";
 import { useBrain } from "@/components/store";
 import {
@@ -44,12 +45,14 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { StreakDialog } from "@/components/streak-dialog";
+import { AccomplishmentsArchiveDialog } from "@/components/accomplishments-archive-dialog";
 
 type StreakTab = "overview" | "peak" | "calendar" | "tiers";
 
 export default function StreakPage() {
   const { state, actions } = useBrain();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<StreakTab>("overview");
 
   // Month navigation state
@@ -119,13 +122,23 @@ export default function StreakPage() {
         title="شعلة الاستمرارية وأسبوع الذروة"
         subtitle="محرك الزخم لمتعدد الشغف: حافظ على شعلتك مشتعلة بأي إنجاز يومي، واكتشف أسبوع الذروة الأفضل في تاريخك."
         actions={
-          <Button
-            onClick={() => setDialogOpen(true)}
-            className="gap-2 bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs h-9 px-3.5 shadow-md shadow-amber-500/20"
-          >
-            <Flame className="size-4" />
-            <span>نافذة الشعلة</span>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              onClick={() => setArchiveOpen(true)}
+              variant="outline"
+              className="gap-2 border-white/10 hover:bg-white/5 text-zinc-300 hover:text-white font-bold text-xs h-9 px-3.5 shadow-sm"
+            >
+              <History className="size-4 text-sky-400" />
+              <span>سجل الإنجازات الشامل</span>
+            </Button>
+            <Button
+              onClick={() => setDialogOpen(true)}
+              className="gap-2 bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs h-9 px-3.5 shadow-md shadow-amber-500/20"
+            >
+              <Flame className="size-4" />
+              <span>نافذة الشعلة</span>
+            </Button>
+          </div>
         }
       />
 
@@ -394,14 +407,25 @@ export default function StreakPage() {
 
           {/* Today's Accomplishments Card */}
           <GlassCard className="p-5 sm:p-6">
-            <div className="flex items-center justify-between border-b border-white/5 pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/5 pb-3">
               <SectionLabel className="mb-0">
                 <CheckCircle2 className="size-4 text-emerald-400" />
                 سجل إنجازات اليوم ({todayAccomplishments.length})
               </SectionLabel>
-              <span className="text-[0.65rem] text-zinc-500">
-                يتم جمعها تلقائياً من جميع أقسام المنظومة
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-[0.65rem] text-zinc-500 hidden sm:inline">
+                  تتجدد تلقائياً كل يوم بدون تراكم
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setArchiveOpen(true)}
+                  className="h-7 px-2.5 text-xs text-sky-400 hover:text-sky-300 hover:bg-sky-500/10 gap-1.5 font-bold"
+                >
+                  <History className="size-3.5" />
+                  <span>عرض الأرشيف الشامل</span>
+                </Button>
+              </div>
             </div>
 
             {todayAccomplishments.length === 0 ? (
@@ -419,13 +443,20 @@ export default function StreakPage() {
                 {todayAccomplishments.map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-white/5 bg-white/[0.02] px-3 py-2 text-xs text-zinc-200"
+                    className="flex items-start justify-between gap-2.5 rounded-xl border border-white/5 bg-white/[0.02] p-3 text-xs text-zinc-200 transition hover:bg-white/[0.04]"
                   >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <CheckCircle2 className="size-4 shrink-0 text-emerald-400" />
-                      <span className="truncate">{item.title}</span>
+                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                      <CheckCircle2 className="size-4 shrink-0 mt-0.5 text-emerald-400" />
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words whitespace-normal text-xs font-semibold leading-relaxed text-zinc-100">
+                          {item.title}
+                        </p>
+                        <span className="text-[0.65rem] text-zinc-400 block mt-0.5">
+                          {item.source}
+                        </span>
+                      </div>
                     </div>
-                    <Badge className="bg-white/10 text-zinc-400 text-[0.62rem] shrink-0 font-normal">
+                    <Badge className="bg-white/10 text-zinc-300 text-[0.62rem] shrink-0 font-normal mt-0.5">
                       {item.categoryLabel}
                     </Badge>
                   </div>
@@ -756,6 +787,9 @@ export default function StreakPage() {
 
       {/* Streak Dialog Modal */}
       <StreakDialog open={dialogOpen} onOpenChange={setDialogOpen} />
+
+      {/* Accomplishments Comprehensive Archive Dialog */}
+      <AccomplishmentsArchiveDialog open={archiveOpen} onOpenChange={setArchiveOpen} />
     </div>
   );
 }
