@@ -219,7 +219,7 @@ export function getAccomplishmentsByDate(state: BrainState): Map<string, DailyAc
           title: `نشر محتوى: ${c.title}`,
           category: "studio",
           categoryLabel: "الاستوديو",
-          source: c.pillarId ? "الأعمدة الإبداعية" : "المحتوى",
+          source: c.platform || "الاستوديو",
           time: c.publishedAt,
         });
       }

@@ -48,7 +48,7 @@ export function StreakDialog({
     try {
       actions.addStreakLog(quickTitle.trim());
       setQuickTitle("");
-      celebrate("sparkle");
+      celebrate("streak");
     } finally {
       setIsSubmitting(false);
     }

@@ -105,7 +105,7 @@ export default function StreakPage() {
     if (!manualTitle.trim()) return;
     actions.addStreakLog(manualTitle.trim(), undefined, manualCategory);
     setManualTitle("");
-    celebrate("sparkle");
+    celebrate("streak");
   };
 
   // Inspecting accomplishments for a day
@@ -118,10 +118,10 @@ export default function StreakPage() {
     <div className="flex flex-col gap-6" dir="rtl">
       {/* Page Header */}
       <PageHeader
-        badge="محرك الاستمرارية والزخم"
+        icon={<Flame className="size-6 text-white" />}
         title="شعلة الإنجاز اليومي وأسبوع الذروة"
-        description="النظام التحفيزي لمتعدد الشغف: حافظ على شعلتك مشتعلة كل يوم بأي إنجاز، واكتشف أسبوع الذروة الأفضل في تاريخك."
-        action={
+        subtitle="النظام التحفيزي لمتعدد الشغف: حافظ على شعلتك مشتعلة كل يوم بأي إنجاز، واكتشف أسبوع الذروة الأفضل في تاريخك."
+        actions={
           <GradientButton onClick={() => setDialogOpen(true)} className="gap-2">
             <Flame className="size-4" />
             <span>نافذة الشعلة</span>
