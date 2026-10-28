@@ -400,6 +400,35 @@ function Logo({ href = "/", collapsed = false }: { href?: string; collapsed?: bo
   );
 }
 
+
+function ClarityBarPill() {
+  const { state } = useBrain();
+  const score = useMemo(() => clarityScore(state), [state]);
+  const level = clarityLevel(score);
+
+  return (
+    <Link
+      href="/message"
+      title={`وضوح الرسالة: ${score}% · ${level.label}`}
+      className="hidden sm:flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 h-9 transition hover:border-violet-400/40 hover:bg-white/[0.05]"
+    >
+      <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-300">
+        <Sparkles className="size-3.5 text-fuchsia-400" />
+        <span className="text-[0.68rem] text-zinc-400 hidden md:inline">الوضوح:</span>
+        <span className="font-feature-latin font-extrabold text-fuchsia-300 tabular-nums">
+          {score}%
+        </span>
+      </div>
+      <div className="h-1.5 w-10 overflow-hidden rounded-full bg-white/10 hidden md:block">
+        <div
+          className="h-full bg-gradient-to-r from-violet-500 to-fuchsia-400 transition-all duration-500"
+          style={{ width: `${score}%` }}
+        />
+      </div>
+    </Link>
+  );
+}
+
 function ClarityMeter({ collapsed = false }: { collapsed?: boolean }) {
   const { state } = useBrain();
   const score = useMemo(() => clarityScore(state), [state]);
@@ -445,7 +474,7 @@ function ClarityMeter({ collapsed = false }: { collapsed?: boolean }) {
   );
 }
 
-function UserMenu({ collapsed = false }: { collapsed?: boolean }) {
+function UserMenu({ collapsed = false, variant = "sidebar" }: { collapsed?: boolean; variant?: "sidebar" | "topbar" }) {
   const { user, signOut, pending } = useAuth();
   const router = useRouter();
   const [open, setOpen] = useState(false);
