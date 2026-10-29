@@ -15,7 +15,6 @@ import {
   ChevronLeft,
   Check,
   Compass,
-  History,
   Home,
   FlaskConical,
   BookOpen,
@@ -89,74 +88,6 @@ function useCountUp(target: number, duration = 800): string {
   return display.toLocaleString("en-US");
 }
 
-function relativeTime(iso: string): string {
-  if (!iso) return "";
-  const diff = Date.now() - new Date(iso).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "لحظات";
-  if (mins < 60) return `منذ ${mins} دقيقة`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `منذ ${hours} ساعة`;
-  const days = Math.floor(hours / 24);
-  if (days === 1) return "منذ يوم";
-  if (days < 7) return `منذ ${days} أيام`;
-  const weeks = Math.floor(days / 7);
-  if (weeks === 1) return "منذ أسبوع";
-  if (weeks < 5) return `منذ ${weeks} أسابيع`;
-  return fmtDate(iso);
-}
-
-function buildFeed(s: BrainState) {
-  type E = {
-    id: string;
-    ts: number;
-    icon: string;
-    title: React.ReactNode;
-    href: string;
-  };
-  const items: E[] = [];
-  for (const p of s.problems) {
-    if (p.createdAt) {
-      items.push({ id: `p-${p.id}`, ts: new Date(p.createdAt).getTime(), icon: "problem", title: `سجّلت مشكلة: ${p.title}`, href: "/problems" });
-    }
-    if (p.status === "solved" && p.solvedAt) {
-      items.push({ id: `ps-${p.id}`, ts: new Date(p.solvedAt).getTime(), icon: "solved", title: `حلّيت مشكلة: ${p.title}`, href: "/problems" });
-    }
-  }
-  for (const c of s.contentItems) {
-    if (c.publishedAt) {
-      items.push({ id: `cp-${c.id}`, ts: new Date(c.publishedAt).getTime(), icon: "published", title: `نشرت: ${c.title}`, href: "/studio" });
-    } else if (c.createdAt) {
-      items.push({ id: `cc-${c.id}`, ts: new Date(c.createdAt).getTime(), icon: "content", title: `أضفت محتوى للمكتبة: ${c.title}`, href: "/studio" });
-    }
-  }
-  if (s.weeklyReviews.length) {
-    const r = [...s.weeklyReviews].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-    items.push({ id: `w-${r.id}`, ts: new Date(r.createdAt).getTime(), icon: "review", title: "ختمت مراجعة الأسبوع", href: "/review" });
-  }
-  for (const g of s.goals) {
-    if (g.createdAt) items.push({ id: `g-${g.id}`, ts: new Date(g.createdAt).getTime(), icon: "goal", title: `حدّدت هدف: ${g.title}`, href: "/goals" });
-  }
-  for (const sk of s.skills) {
-    if (sk.createdAt) items.push({ id: `sk-${sk.id}`, ts: new Date(sk.createdAt).getTime(), icon: "skill", title: `أضفت مهارة: ${sk.name}`, href: "/skills" });
-  }
-  for (const n of s.notes) {
-    if (n.createdAt) items.push({ id: `n-${n.id}`, ts: new Date(n.createdAt).getTime(), icon: "note", title: `كتبت مذكرة في مكتبتك`, href: "/library" });
-  }
-  return items.sort((a, b) => b.ts - a.ts).slice(0, 8);
-}
-
-const FEED_MARK: Record<string, string> = {
-  problem: "•",
-  solved: "✓",
-  published: "✓",
-  content: "▤",
-  review: "★",
-  goal: "◆",
-  skill: "▲",
-  note: "▣",
-};
-
 export default function Dashboard() {
   const { state } = useBrain();
   const router = useRouter();
@@ -171,7 +102,6 @@ export default function Dashboard() {
   const solvedCount = state.problems.filter((p) => p.status === "solved").length;
   const published = state.contentItems.filter((c) => c.status === "published").length;
   const hasMsg = state.message.draft.trim().length > 0;
-  const feed = useMemo(() => buildFeed(state), [state]);
   const dataPoints = state.interests.length + state.problems.length + state.skills.length + state.goals.length + state.notes.length;
 
   const activeNum = useCountUp(activeProblems);
@@ -512,203 +442,209 @@ export default function Dashboard() {
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-        <GlassCard className="flex flex-col items-center gap-3 text-center lg:col-span-2">
+      {/* 1. إيقاعك الأسبوعي — آخر 12 أسبوع (بطاقة مخصصة بعرض كامل) */}
+      <GlassCard className="p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <SectionLabel className="mb-0">
+            <Flame className="size-4 text-amber-400" />
+            <span>إيقاعك الأسبوعي — آخر 12 أسبوع</span>
+          </SectionLabel>
+          <span className="text-[0.68rem] text-zinc-500 font-medium">
+            مراجعة · تسجيل أهداف · حل مشاكل · تطور شخصي
+          </span>
+        </div>
+        <div className="w-full overflow-x-auto pb-1 no-scrollbar">
+          <ActivityHeatGrid activities={weekHeat} weeks={12} />
+        </div>
+      </GlassCard>
+
+      {/* 2. شبكة متوازنة تنفيذية بدون أي فراغات ميتة (Executive Balanced Grid) */}
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
+        {/* Right (in RTL): بطاقة مقياس وضوح الرسالة */}
+        <GlassCard className="flex flex-col items-center gap-4 text-center p-5 lg:col-span-5 self-start">
+          <div className="w-full flex items-center justify-between border-b border-white/5 pb-2.5">
+            <SectionLabel className="mb-0 text-xs text-zinc-400">
+              <Sparkles className="size-3.5 text-fuchsia-400" />
+              <span>مقياس وضوح الرسالة</span>
+            </SectionLabel>
+            <span className="text-[0.68rem] font-bold text-fuchsia-300 font-mono">
+              {score}%
+            </span>
+          </div>
+
           <ProgressRing value={score} color={level.color} label="من 100" />
+
           <div>
-            <div className="font-bold" style={{ color: level.color }}>
+            <div className="text-base font-black" style={{ color: level.color }}>
               {level.label}
             </div>
             <p className="mt-1 max-w-xs text-xs leading-relaxed text-zinc-400">{level.hint}</p>
           </div>
+
           <div className="w-full space-y-2" dir="rtl">
             {actions.map((p) => (
               <Link
                 key={p.key}
                 href="/message"
-                className="flex items-start justify-between gap-2 rounded-lg bg-white/[0.03] px-3 py-2 text-right text-xs leading-relaxed text-zinc-400 transition hover:bg-white/[0.06]"
+                className="flex items-start justify-between gap-2 rounded-xl border border-white/5 bg-white/[0.03] px-3 py-2 text-right text-xs leading-relaxed text-zinc-300 transition hover:border-violet-400/30 hover:bg-white/[0.06]"
               >
                 <span>💡 {p.tip}</span>
-                <Badge variant="outline" className="shrink-0 bg-fuchsia-500/10 text-fuchsia-300">
+                <Badge variant="outline" className="shrink-0 bg-fuchsia-500/10 text-fuchsia-300 border-fuchsia-500/30 font-bold">
                   +{p.max - p.earned} نقطة
                 </Badge>
               </Link>
             ))}
           </div>
+
           {actions.length === 0 && (
-            <p className="text-xs font-bold text-emerald-300">الوضوح مكتمل! خليك منتظم.</p>
+            <p className="text-xs font-bold text-emerald-300">الوضوح مكتمل بنسبة 100%! استمر في تعزيز أدلتك.</p>
           )}
-          <Link href="/message" className="text-sm font-bold text-fuchsia-300 hover:underline">
-            ارفع وضوح رسالتك
+
+          <Link
+            href="/message"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-fuchsia-400/30 bg-fuchsia-500/10 px-4 py-2 text-xs font-bold text-fuchsia-300 transition hover:bg-fuchsia-500/20 hover:border-fuchsia-400/50 mt-1"
+          >
+            <span>ارفع وضوح رسالتك</span>
+            <ChevronLeft className="size-3.5" />
           </Link>
         </GlassCard>
 
-        <div className="flex flex-col gap-4 lg:col-span-3">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <GlassCard className="sm:col-span-2">
-              <div className="mb-3 flex items-center justify-between">
-                <SectionLabel className="mb-0">
-                  <Flame className="size-4 text-amber-300" />
-                  إيقاعك الأسبوعي — آخر 12 أسبوع
-                </SectionLabel>
-                <span className="text-[0.62rem] text-zinc-600">
-                  مراجعة · تسجيل أهداف · حل مشاكل · تطور شخصي
-                </span>
-              </div>
-              <ActivityHeatGrid activities={weekHeat} weeks={12} />
-            </GlassCard>
-
-            <GlassCard>
-              <SectionLabel>
-                <History className="size-4 text-cyan-300" />
-                آخر نشاط (Action feed)
-              </SectionLabel>
-              <div className="flex flex-col gap-2.5">
-                {feed.length === 0 && (
-                  <p className="text-xs leading-relaxed text-zinc-500">
-                    مفيش نشاط لسه — أول خطوة: اضف اهتمام أو سجّل مشكلة.
-                  </p>
-                )}
-                {feed.map((e) => (
-                  <Link
-                    key={e.id}
-                    href={e.href}
-                    className="group flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition hover:bg-white/[0.04]"
-                  >
-                    <span
-                      className={cn(
-                        "grid size-7 shrink-0 place-items-center rounded-lg text-[0.65rem] font-black",
-                        e.icon === "solved" || e.icon === "published"
-                          ? "bg-emerald-500/15 text-emerald-300"
-                          : e.icon === "review"
-                            ? "bg-amber-500/15 text-amber-300"
-                            : "bg-violet-500/15 text-violet-300"
-                      )}
-                    >
-                      {FEED_MARK[e.icon] ?? "•"}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate text-xs font-medium text-zinc-300 group-hover:text-white">
-                      {e.title}
-                    </span>
-                    <span className="shrink-0 text-[0.62rem] text-zinc-600">{relativeTime(new Date(e.ts).toISOString())}</span>
-                  </Link>
-                ))}
-              </div>
-            </GlassCard>
-
-            {patterns.length > 0 ? (
-              <GlassCard className="border-amber-400/20">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="font-bold text-amber-300">براند بيتولد من هنا</div>
-                    <p className="mt-1 text-sm leading-relaxed text-zinc-400">
-                      لاحظنا نمط: معظم مشاكلك المحلولة في{" "}
-                      <Badge variant="outline" className="mx-0.5 bg-amber-500/10 text-amber-200">
-                        {patterns[0].area}
-                      </Badge>
-                      . ده ممكن يكون جزء من رسالتك.
-                    </p>
-                  </div>
-                  <Link href="/problems" className="shrink-0 text-xs font-bold text-amber-300 hover:underline">
-                    استكشف ←
-                  </Link>
-                </div>
-              </GlassCard>
-            ) : (
-              <GlassCard>
-                <div className="flex items-center gap-3">
-                  <BrainMark className="size-10 rounded-xl" iconClassName="size-5.5" />
-                  <div>
-                    <div className="text-sm font-bold">مشاكلك = خامة رسالتك</div>
-                    <p className="text-xs text-zinc-400">
-                      حُل 3 مشاكل في نفس المجال وهتلاقي رسالة بتنولد تلقائيًا.
-                    </p>
-                  </div>
-                </div>
-              </GlassCard>
-            )}
-          </div>
-
-          <GlassCard className="sm:col-span-2">
-            <div className="flex items-center justify-between">
+        {/* Left (in RTL): نبض المنظومة، بانر خامة الرسالة، والبداية السريعة */}
+        <div className="flex flex-col gap-4 lg:col-span-7">
+          {/* A. نبض الحضانة والمختبر متجاوران في بطاقتين متناسقتين */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {/* نبض الحضانة */}
+            <GlassCard className="flex flex-col justify-between gap-3 p-4 border-amber-400/20 hover:border-amber-400/30 transition">
               <div>
-                <div className="flex items-center gap-2">
-                  <Home className="size-4 text-amber-300" />
-                  <span className="text-sm font-black">نبض الحضانة</span>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Home className="size-4 text-amber-300" />
+                    <span className="text-xs font-black text-white">نبض الحضانة</span>
+                  </div>
+                  <Link href="/incubator" className="text-[0.68rem] font-bold text-amber-300 hover:underline">
+                    الحضانة ←
+                  </Link>
                 </div>
-                <p className="mt-1 text-xs text-zinc-400">
+                <p className="mt-2 text-xs leading-relaxed text-zinc-400">
                   {pulse.count === 0 ? (
-                    "الحضانة فاضية — كل شغفك شغال ودمه عالي."
+                    "الحضانة هادئة — كل شغفك نشط ومتحرك."
                   ) : (
                     <>
-                      <span className="font-feature-latin font-bold tabular-nums text-amber-300">{pulse.count}</span>{" "}
-                      عنصر دافي
+                      <span className="font-feature-latin font-bold tabular-nums text-amber-300">{pulse.count}</span> عناصر دافئة
                       {pulse.warmest && (
                         <>
                           {" · "}الأدفى: <span className="font-bold text-amber-200">{pulse.warmest.name}</span>{" "}
                           <span className="font-feature-latin tabular-nums">({pulse.warmest.value}%)</span>
                         </>
                       )}
-                      {" · "}آخر زيارة:
-                      <span className="font-feature-latin tabular-nums">
-                        {" "}{pulse.lastVisitDays === null ? "–" : pulse.lastVisitDays === 0 ? "النهاردة" : `${pulse.lastVisitDays} يوم`}
-                      </span>
                     </>
                   )}
                 </p>
               </div>
-              <Link href="/incubator" className="shrink-0 text-xs font-bold text-amber-300 hover:underline">
-                الحضانة ←
-              </Link>
-            </div>
-          </GlassCard>
+              <div className="border-t border-white/5 pt-2 text-[0.62rem] text-zinc-500">
+                آخر زيارة:{" "}
+                <span className="font-feature-latin font-bold text-zinc-400">
+                  {pulse.lastVisitDays === null ? "–" : pulse.lastVisitDays === 0 ? "اليوم" : `منذ ${pulse.lastVisitDays} يوم`}
+                </span>
+              </div>
+            </GlassCard>
 
-          <GlassCard className="sm:col-span-2">
-            <div className="flex items-center justify-between">
+            {/* نبض المختبر */}
+            <GlassCard className="flex flex-col justify-between gap-3 p-4 border-violet-400/20 hover:border-violet-400/30 transition">
               <div>
-                <div className="flex items-center gap-2">
-                  <FlaskConical className="size-4 text-violet-300" />
-                  <span className="text-sm font-black">نبض المختبر</span>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <FlaskConical className="size-4 text-violet-300" />
+                    <span className="text-xs font-black text-white">نبض المختبر</span>
+                  </div>
+                  <Link href="/experiments" className="text-[0.68rem] font-bold text-violet-300 hover:underline">
+                    المختبر ←
+                  </Link>
                 </div>
-                <p className="mt-1 text-xs text-zinc-400">
+                <p className="mt-2 text-xs leading-relaxed text-zinc-400">
                   {lPulse.active === 0 && lPulse.promoted === 0 ? (
-                    "المختبر فاضي — جرب شغفك 30 يوم قبل ما تحكم عليه."
+                    "المختبر متاح — جرب شغفك 30 يوماً قبل أن تحكم عليه."
                   ) : (
                     <>
-                      <span className="font-feature-latin font-bold tabular-nums text-violet-300">{lPulse.active}</span>{" "}
-                      تجربة شغالة · اترفّع {lPulse.promoted} · اتحضّن {lPulse.parked} · اتساب{" "}
-                      {lPulse.released}
-                      {" · "}نسبة الترقية{" "}
+                      <span className="font-feature-latin font-bold tabular-nums text-violet-300">{lPulse.active}</span> تجارب شغالة
+                      {" · "}الترقية:{" "}
                       <span className="font-feature-latin font-bold tabular-nums text-fuchsia-300">{lPulse.promoteRate}%</span>
                     </>
                   )}
                 </p>
               </div>
-              <Link href="/experiments" className="shrink-0 text-xs font-bold text-violet-300 hover:underline">
-                المختبر ←
-              </Link>
-            </div>
-          </GlassCard>
+              <div className="border-t border-white/5 pt-2 text-[0.62rem] text-zinc-500">
+                اترفّع {lPulse.promoted} · اتحضّن {lPulse.parked} · اتساب {lPulse.released}
+              </div>
+            </GlassCard>
+          </div>
 
-          <GlassCard>
-            <SectionLabel>
-              <Sparkles className="size-4 text-fuchsia-300" />
-              بداية سريعة (Quick add)
+          {/* B. بانر ذكي ومحكم: خامة رسالتك أو النمط المكتشف */}
+          {patterns.length > 0 ? (
+            <GlassCard className="p-4 border-amber-400/30 bg-amber-500/5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-amber-500/20 text-amber-300">
+                    <BrainMark className="size-5" />
+                  </div>
+                  <div>
+                    <div className="text-xs font-black text-amber-300">براند بيتولد من هنا</div>
+                    <p className="mt-0.5 text-xs leading-relaxed text-zinc-300">
+                      لاحظنا نمطاً واعداً: معظم مشاكلك المحلولة في جانب{" "}
+                      <Badge variant="outline" className="mx-1 bg-amber-500/15 text-amber-200 border-amber-500/30 font-bold">
+                        {patterns[0].area}
+                      </Badge>
+                      — هذا حجر أساس قوي لرسالتك.
+                    </p>
+                  </div>
+                </div>
+                <Link href="/problems" className="shrink-0 text-xs font-bold text-amber-300 hover:underline">
+                  استكشف المشاكل ←
+                </Link>
+              </div>
+            </GlassCard>
+          ) : (
+            <GlassCard className="p-4 border-violet-500/20 bg-gradient-to-l from-violet-500/10 via-fuchsia-500/5 to-transparent">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <BrainMark className="size-9 rounded-xl shrink-0" iconClassName="size-5" />
+                  <div>
+                    <div className="text-xs font-black text-white">مشاكلك = خامة رسالتك الحقيقية</div>
+                    <p className="mt-0.5 text-xs text-zinc-400">
+                      حل 3 مشاكل واقعية في نفس المجال، وسيتحول حلها تلقائياً إلى ركائز وقوة لرسالتك.
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  href="/problems"
+                  className="shrink-0 text-xs font-bold text-violet-300 hover:text-violet-200 transition"
+                >
+                  بنك المشاكل ←
+                </Link>
+              </div>
+            </GlassCard>
+          )}
+
+          {/* C. بداية سريعة (Quick Actions) */}
+          <GlassCard className="p-4">
+            <SectionLabel className="mb-2.5 text-xs text-zinc-300">
+              <Sparkles className="size-3.5 text-fuchsia-400" />
+              <span>إجراءات سريعة ومباشرة (Quick Actions)</span>
             </SectionLabel>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               {QUICK_ADD.map((item) => {
                 const Icon = item.icon;
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
-                    className="group flex flex-col items-start gap-2 rounded-xl border border-white/8 bg-white/[0.02] p-3 transition hover:border-violet-400/30 hover:bg-white/[0.05]"
+                    className="group flex flex-col items-start gap-1.5 rounded-xl border border-white/5 bg-white/[0.02] p-2.5 transition hover:border-violet-400/30 hover:bg-white/[0.05]"
                   >
-                    <div className="grid size-8 place-items-center rounded-lg bg-violet-500/15 text-violet-300 transition group-hover:bg-brain-gradient group-hover:text-white">
-                      <Icon className="size-4" />
+                    <div className="grid size-7 place-items-center rounded-lg bg-violet-500/15 text-violet-300 transition group-hover:bg-brain-gradient group-hover:text-white">
+                      <Icon className="size-3.5" />
                     </div>
-                    <span className="text-xs font-bold">{item.label}</span>
-                    <span className="text-[0.65rem] text-zinc-500">{item.hint}</span>
+                    <span className="text-xs font-bold text-zinc-200 group-hover:text-white">{item.label}</span>
+                    <span className="text-[0.62rem] text-zinc-500">{item.hint}</span>
                   </Link>
                 );
               })}
