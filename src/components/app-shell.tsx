@@ -39,6 +39,7 @@ import {
   Lightbulb,
   AlertTriangle,
   MousePointerClick,
+  Clock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BrainMark } from "@/components/logo";
@@ -184,6 +185,26 @@ function NotificationBell({ className, onOpenBrief }: { className?: string; onOp
     return fmtDay(iso);
   };
 
+  const formatNotificationTime = (iso: string) => {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+
+    const hours = d.getHours();
+    const minutes = String(d.getMinutes()).padStart(2, "0");
+    const period = hours >= 12 ? "م" : "ص";
+    const displayHours = hours % 12 || 12;
+    const timeStr = `${displayHours}:${minutes} ${period}`;
+
+    const monthNames = [
+      "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+      "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"
+    ];
+    const dateStr = `${d.getDate()} ${monthNames[d.getMonth()]}`;
+
+    return `${dateStr} · ${timeStr}`;
+  };
+
   return (
     <div className={cn("relative", className)}>
       <button
@@ -287,8 +308,14 @@ function NotificationBell({ className, onOpenBrief }: { className?: string; onOp
                               <Icon className="size-3.5" />
                             </span>
                             <span className="min-w-0 flex-1">
-                              <span className="block text-xs font-bold leading-snug text-zinc-200">{n.title}</span>
-                              <span className="mt-0.5 block text-[0.65rem] leading-relaxed text-zinc-500">
+                              <div className="flex items-start justify-between gap-2">
+                                <span className="block text-xs font-bold leading-snug text-zinc-200">{n.title}</span>
+                                <span className="shrink-0 flex items-center gap-1 font-mono text-[0.62rem] text-zinc-400 bg-white/[0.04] px-1.5 py-0.5 rounded">
+                                  <Clock className="size-2.5 text-zinc-400" />
+                                  <span>{formatNotificationTime(n.createdAt)}</span>
+                                </span>
+                              </div>
+                              <span className="mt-1 block text-[0.68rem] leading-relaxed text-zinc-400">
                                 {n.message}
                               </span>
                             </span>

@@ -46,6 +46,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { StreakDialog } from "@/components/streak-dialog";
 import { AccomplishmentsArchiveDialog } from "@/components/accomplishments-archive-dialog";
+import { TierBadgeIcon, TierEmblem } from "@/components/tier-icon";
 
 type StreakTab = "overview" | "peak" | "calendar" | "tiers";
 
@@ -302,7 +303,7 @@ export default function StreakPage() {
                           : "bg-zinc-800 text-zinc-400 border-zinc-700"
                       )}
                     >
-                      <span>{tier.icon}</span>
+                      <TierBadgeIcon level={tier.level} size="xs" />
                       <span>{tier.name}</span>
                     </span>
                     <span className="text-[0.65rem] text-zinc-500 font-mono">({tier.enName})</span>
@@ -750,9 +751,7 @@ export default function StreakPage() {
                   )}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/5 text-xl">
-                      {t.icon}
-                    </span>
+                    <TierEmblem level={t.level} size="lg" />
                     {isCurrent && (
                       <Badge className="bg-amber-500/20 text-amber-300 border-amber-500/40 text-[0.65rem]">
                         مستواك الحالي

@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { AccomplishmentsArchiveDialog } from "@/components/accomplishments-archive-dialog";
+import { TierBadgeIcon } from "@/components/tier-icon";
 
 /**
  * Compact, high-fidelity animated blazing flame with multi-layered particles and realistic flicker.
@@ -242,7 +243,7 @@ export function StreakDialog({
             <DialogTitle className="mt-1 text-base sm:text-lg font-black text-white">
               {isAchievedToday ? (
                 <span className="flex items-center justify-center gap-1.5">
-                  <span>{tier.icon}</span>
+                  <TierBadgeIcon level={tier.level} size="sm" />
                   <span>اليوم {currentStreak} على التوالي!</span>
                 </span>
               ) : currentStreak > 0 ? (
@@ -266,12 +267,13 @@ export function StreakDialog({
             <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
               <span
                 className={cn(
-                  "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[0.68rem] font-bold shadow-sm",
+                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[0.68rem] font-bold shadow-sm",
                   isAchievedToday
                     ? cn(tier.bgBadge, tier.textBadge, tier.borderBadge)
                     : "bg-zinc-800 text-zinc-400 border-zinc-700"
                 )}
               >
+                <TierBadgeIcon level={tier.level} size="xs" />
                 <span>{tier.name}</span>
                 <span className="font-mono text-[0.6rem]">({tier.enName})</span>
               </span>

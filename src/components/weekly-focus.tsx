@@ -37,15 +37,17 @@ import {
 import { cn } from "@/lib/utils";
 import { FocusSource } from "@/lib/types";
 
-const SUGGESTION_INLINE_LIMIT = 3;
+const SUGGESTION_INLINE_LIMIT = 4;
 
 const DAY_LABELS = ["سبت", "أحد", "إثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة"];
+
+type WheelStrategy = "weakness" | "strength" | "opportunities" | "threats";
 
 const SOURCE_META: Record<string, { label: string; tone: string; icon: any }> = {
   goal: { label: "هدف", tone: "bg-amber-500/15 text-amber-200 border-amber-400/20", icon: Target },
   problem: { label: "مشكلة", tone: "bg-rose-500/15 text-rose-200 border-rose-400/20", icon: Puzzle },
   growth: { label: "المهارات", tone: "bg-fuchsia-500/15 text-fuchsia-200 border-fuchsia-400/20", icon: GraduationCap },
-  wheel: { label: "عجلة الحياة", tone: "bg-emerald-500/15 text-emerald-200 border-emerald-400/20", icon: PieChart },
+  wheel: { label: "عجلة الحياة وSWOT", tone: "bg-emerald-500/15 text-emerald-200 border-emerald-400/20", icon: PieChart },
   studio: { label: "الاستوديو", tone: "bg-violet-500/15 text-violet-200 border-violet-400/20", icon: Video },
   review: { label: "مراجعة", tone: "bg-sky-500/15 text-sky-200 border-sky-400/20", icon: Compass },
   compass: { label: "بوصلة", tone: "bg-zinc-500/15 text-zinc-200 border-zinc-400/20", icon: Compass },
@@ -70,6 +72,7 @@ export function WeeklyFocusWidget() {
 
   const [customTitle, setCustomTitle] = useState("");
   const [customSource, setCustomSource] = useState<FocusSource>("goal");
+  const [wheelStrategy, setWheelStrategy] = useState<WheelStrategy>("weakness");
   const [showAdd, setShowAdd] = useState(false);
   const [showDismissed, setShowDismissed] = useState(false);
   const [showMore, setShowMore] = useState(false);
@@ -81,49 +84,118 @@ export function WeeklyFocusWidget() {
     setShowAdd(false);
   };
 
-      const allSuggestions = useMemo(() => {
+  const allSuggestions = useMemo(() => {
     const s: { title: string; source: FocusSource; sourceId?: string }[] = [];
     if (customSource === "problem") {
-      const activeProbs = state.problems.filter(p => p.status !== "solved");
+      const activeProbs = state.problems.filter((p) => p.status !== "solved");
       for (const p of activeProbs) {
-         s.push({ title: `حل: ${p.title}`, source: "problem", sourceId: p.id });
+        s.push({ title: `حل: ${p.title}`, source: "problem", sourceId: p.id });
       }
     } else if (customSource === "goal") {
-      const activeGoals = state.goals.filter(g => !g.archived);
+      const activeGoals = state.goals.filter((g) => !g.archived);
       for (const g of activeGoals) {
-         s.push({ title: `تقدم في: ${g.title}`, source: "goal", sourceId: g.id });
+        s.push({ title: `تقدم في: ${g.title}`, source: "goal", sourceId: g.id });
       }
     } else if (customSource === "growth") {
       for (const sk of state.skills) {
-         s.push({ title: `تطوير مهارة: ${sk.name}`, source: "growth", sourceId: sk.id });
+        s.push({ title: `تطوير مهارة: ${sk.name}`, source: "growth", sourceId: sk.id });
       }
     } else if (customSource === "studio") {
-      const activeContent = state.contentItems.filter(c => c.status !== "published");
+      const activeContent = state.contentItems.filter((c) => c.status !== "published");
       for (const c of activeContent) {
-         s.push({ title: `نشر: ${c.title}`, source: "studio", sourceId: c.id });
+        s.push({ title: `نشر: ${c.title}`, source: "studio", sourceId: c.id });
       }
     } else if (customSource === "wheel") {
-      if (state.lifeWheel && state.lifeWheel.length > 0) {
-        const latest = state.lifeWheel[state.lifeWheel.length - 1];
-        if (latest.values) {
-          const sorted = Object.entries(latest.values).sort((a, b) => a[1] - b[1]);
-          for (const [roleId] of sorted) {
-             const role = state.roles?.find(r => r.id === roleId);
-             if (!role) continue;
-             const linked = state.problems.filter(p => p.status !== "solved" && p.area === role.name);
-             if (linked.length > 0) {
-               for (const p of linked) {
-                  s.push({ title: `حل مشكلة: ${p.title} (في جانب ${role.name})`, source: "wheel", sourceId: p.id });
-               }
-             } else {
-               s.push({ title: `تحسين: ${role.name}`, source: "wheel" });
-             }
+      const latest = state.lifeWheel && state.lifeWheel.length > 0
+        ? state.lifeWheel[state.lifeWheel.length - 1]
+        : null;
+      const values = latest?.values || {};
+
+      if (wheelStrategy === "weakness") {
+        // 1. Weakness / Gaps from Life Wheel roles (lowest scores first)
+        const sortedLowest = Object.entries(values).sort((a, b) => a[1] - b[1]);
+        for (const [roleId, score] of sortedLowest) {
+          if (score > 6 && sortedLowest.length > 3) continue;
+          const role = state.roles?.find((r) => r.id === roleId);
+          if (!role) continue;
+          const linked = state.problems.filter((p) => p.status !== "solved" && p.area === role.name);
+          if (linked.length > 0) {
+            for (const p of linked) {
+              s.push({
+                title: `سد فجوة: حل مشكلة «${p.title}» (في جانب ${role.name})`,
+                source: "wheel",
+                sourceId: p.id,
+              });
+            }
+          } else {
+            s.push({
+              title: `علاج فجوة: تحسين وتطوير جانب ${role.name} (${score}/10)`,
+              source: "wheel",
+            });
+          }
+        }
+        // 2. Items from SWOT weaknesses
+        if (state.swot?.weaknesses) {
+          for (const w of state.swot.weaknesses) {
+            if (w.trim()) {
+              s.push({
+                title: `معالجة نقطة ضعف: ${w}`,
+                source: "wheel",
+              });
+            }
+          }
+        }
+      } else if (wheelStrategy === "strength") {
+        // 1. Strengths from Life Wheel roles (highest scores >= 7 first)
+        const sortedHighest = Object.entries(values).sort((a, b) => b[1] - a[1]);
+        for (const [roleId, score] of sortedHighest) {
+          if (score < 6) continue;
+          const role = state.roles?.find((r) => r.id === roleId);
+          if (!role) continue;
+          s.push({
+            title: `استثمار نقطة قوة: مضاعفة التميز في ${role.name} (${score}/10)`,
+            source: "wheel",
+          });
+        }
+        // 2. Items from SWOT strengths
+        if (state.swot?.strengths) {
+          for (const str of state.swot.strengths) {
+            if (str.trim()) {
+              s.push({
+                title: `توظيف نقطة قوة: ${str}`,
+                source: "wheel",
+              });
+            }
+          }
+        }
+      } else if (wheelStrategy === "opportunities") {
+        // Items from SWOT opportunities
+        if (state.swot?.opportunities) {
+          for (const opp of state.swot.opportunities) {
+            if (opp.trim()) {
+              s.push({
+                title: `اقتناص فرصة: ${opp}`,
+                source: "wheel",
+              });
+            }
+          }
+        }
+      } else if (wheelStrategy === "threats") {
+        // Items from SWOT threats
+        if (state.swot?.threats) {
+          for (const thr of state.swot.threats) {
+            if (thr.trim()) {
+              s.push({
+                title: `تحصين وتفادي: ${thr}`,
+                source: "wheel",
+              });
+            }
           }
         }
       }
     }
     return s;
-  }, [state, customSource]);
+  }, [state, customSource, wheelStrategy]);
   const suggestions = allSuggestions.slice(0, SUGGESTION_INLINE_LIMIT);
   const hasMore = allSuggestions.length > SUGGESTION_INLINE_LIMIT;
 
@@ -183,10 +255,95 @@ export function WeeklyFocusWidget() {
                )
             })}
           </div>
+
+          {customSource === "wheel" && (
+            <div className="flex flex-col gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.04] p-2.5">
+              <div className="flex items-center justify-between text-[0.65rem] font-bold text-emerald-300">
+                <span className="flex items-center gap-1.5">
+                  <PieChart className="size-3.5 text-emerald-400" />
+                  اختر اتجاه التركيز الاستراتيجي (عجلة الحياة & SWOT):
+                </span>
+                <Link
+                  href="/wheel"
+                  className="text-[0.62rem] text-violet-300 hover:text-violet-200 underline font-normal flex items-center gap-0.5"
+                >
+                  تعديل العجلة وSWOT ←
+                </Link>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setWheelStrategy("weakness")}
+                  className={cn(
+                    "flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-[0.65rem] font-bold border transition",
+                    wheelStrategy === "weakness"
+                      ? "border-rose-500/50 bg-rose-500/20 text-rose-200 shadow-sm"
+                      : "border-white/5 bg-white/[0.02] text-zinc-400 hover:bg-white/5 hover:text-zinc-200"
+                  )}
+                >
+                  <span>⚠️</span>
+                  <span>نقاط الضعف (فجوات)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setWheelStrategy("strength")}
+                  className={cn(
+                    "flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-[0.65rem] font-bold border transition",
+                    wheelStrategy === "strength"
+                      ? "border-emerald-500/50 bg-emerald-500/20 text-emerald-200 shadow-sm"
+                      : "border-white/5 bg-white/[0.02] text-zinc-400 hover:bg-white/5 hover:text-zinc-200"
+                  )}
+                >
+                  <span>💎</span>
+                  <span>نقاط القوة (ازدهار)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setWheelStrategy("opportunities")}
+                  className={cn(
+                    "flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-[0.65rem] font-bold border transition",
+                    wheelStrategy === "opportunities"
+                      ? "border-sky-500/50 bg-sky-500/20 text-sky-200 shadow-sm"
+                      : "border-white/5 bg-white/[0.02] text-zinc-400 hover:bg-white/5 hover:text-zinc-200"
+                  )}
+                >
+                  <span>🚀</span>
+                  <span>الفرص المتاحة</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setWheelStrategy("threats")}
+                  className={cn(
+                    "flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-[0.65rem] font-bold border transition",
+                    wheelStrategy === "threats"
+                      ? "border-amber-500/50 bg-amber-500/20 text-amber-200 shadow-sm"
+                      : "border-white/5 bg-white/[0.02] text-zinc-400 hover:bg-white/5 hover:text-zinc-200"
+                  )}
+                >
+                  <span>🛡️</span>
+                  <span>التهديدات والتحديات</span>
+                </button>
+              </div>
+            </div>
+          )}
           
-          {suggestions.length > 0 && (
-             <div className="mt-1 pt-3 border-t border-white/5">
-               <div className="text-[0.6rem] font-bold text-zinc-500 mb-1.5">مقترحات من لوحتك (اضغط للإضافة):</div>
+          {suggestions.length > 0 ? (
+             <div className="mt-1 pt-2 border-t border-white/5">
+               <div className="text-[0.6rem] font-bold text-zinc-500 mb-1.5">
+                 {customSource === "wheel"
+                   ? wheelStrategy === "weakness"
+                     ? "مقترحات سد الفجوات ونقاط الضعف (اضغط للإضافة):"
+                     : wheelStrategy === "strength"
+                     ? "مقترحات استثمار نقاط القوة ومضاعفة الأثر (اضغط للإضافة):"
+                     : wheelStrategy === "opportunities"
+                     ? "مقترحات اقتناص الفرص الاستراتيجية (اضغط للإضافة):"
+                     : "مقترحات التحصين وتفادي التهديدات (اضغط للإضافة):"
+                   : "مقترحات من لوحتك (اضغط للإضافة):"}
+               </div>
                <div className="flex flex-col gap-1">
                   {suggestions.map((s, i) => (
                     <button key={i} onClick={() => handleAdd(s.title, s.source, s.sourceId)} className="text-right text-xs text-zinc-300 hover:text-white bg-white/5 hover:bg-white/10 rounded-md px-2 py-1.5 transition flex items-center gap-2">
@@ -203,7 +360,28 @@ export function WeeklyFocusWidget() {
                  </button>
                )}
              </div>
-          )}
+          ) : customSource === "wheel" ? (
+            <div className="rounded-lg border border-white/5 bg-white/[0.01] p-3 text-center text-xs text-zinc-400 mt-1">
+              <p className="text-zinc-300 font-bold mb-1">
+                {wheelStrategy === "weakness"
+                  ? "لا توجد نقاط ضعف أو فجوات مسجلة حالياً."
+                  : wheelStrategy === "strength"
+                  ? "لا توجد نقاط قوة مسجلة حالياً في العجلة أو SWOT."
+                  : wheelStrategy === "opportunities"
+                  ? "لم تسجل فرصاً في تحليل SWOT بعد."
+                  : "لم تسجل تهديدات في تحليل SWOT بعد."}
+              </p>
+              <p className="text-[0.65rem] text-zinc-500 mb-2">
+                سجّل تحليلك أو قيّم أدوارك لتتحول تلقائياً إلى تركيزات أسبوعية موجهة.
+              </p>
+              <Link
+                href="/wheel"
+                className="inline-flex items-center gap-1 rounded-md bg-emerald-500/20 px-2.5 py-1 text-[0.68rem] font-bold text-emerald-200 hover:bg-emerald-500/30"
+              >
+                فتح صفحة عجلة الحياة وSWOT ←
+              </Link>
+            </div>
+          ) : null}
 
           <div className="flex justify-end gap-2 mt-1">
              <button onClick={() => setShowAdd(false)} className="text-xs text-zinc-500 hover:text-zinc-300">إلغاء</button>
@@ -267,10 +445,46 @@ export function WeeklyFocusWidget() {
                   >
                     <Check className="size-4" />
                   </button>
-                  <span className="flex-1 truncate text-sm font-bold text-zinc-100">{f.title}</span>
-                  <Badge className={cn("border text-[0.58rem] shrink-0", SOURCE_META[f.source]?.tone)}>
-                    {SOURCE_META[f.source]?.label}
-                  </Badge>
+                  <span className="flex-1 break-words whitespace-normal text-xs sm:text-sm font-bold leading-relaxed text-zinc-100">
+                    {f.title}
+                  </span>
+                  {(() => {
+                    if (f.source === "wheel") {
+                      if (f.title.includes("فجوة") || f.title.includes("ضعف")) {
+                        return (
+                          <Badge className="border border-rose-500/30 bg-rose-500/15 text-rose-300 text-[0.58rem] shrink-0 font-bold">
+                            ⚠️ فجوة / ضعف
+                          </Badge>
+                        );
+                      }
+                      if (f.title.includes("قوة")) {
+                        return (
+                          <Badge className="border border-emerald-500/30 bg-emerald-500/15 text-emerald-300 text-[0.58rem] shrink-0 font-bold">
+                            💎 نقطة قوة
+                          </Badge>
+                        );
+                      }
+                      if (f.title.includes("فرصة")) {
+                        return (
+                          <Badge className="border border-sky-500/30 bg-sky-500/15 text-sky-300 text-[0.58rem] shrink-0 font-bold">
+                            🚀 فرصة واعدة
+                          </Badge>
+                        );
+                      }
+                      if (f.title.includes("تهديد") || f.title.includes("تحصين")) {
+                        return (
+                          <Badge className="border border-amber-500/30 bg-amber-500/15 text-amber-300 text-[0.58rem] shrink-0 font-bold">
+                            🛡️ وقاية / تهديد
+                          </Badge>
+                        );
+                      }
+                    }
+                    return (
+                      <Badge className={cn("border text-[0.58rem] shrink-0", SOURCE_META[f.source]?.tone)}>
+                        {SOURCE_META[f.source]?.label}
+                      </Badge>
+                    );
+                  })()}
                 </div>
 
                 <div className="flex items-center gap-2 justify-between sm:justify-end pl-1 sm:pl-0 mt-2 sm:mt-0">
@@ -325,7 +539,22 @@ export function WeeklyFocusWidget() {
       <Dialog open={showMore} onOpenChange={setShowMore}>
         <DialogContent className="max-h-[calc(100dvh-3rem)] max-w-md gap-2 overflow-hidden">
           <DialogHeader>
-            <DialogTitle>كل مقترحات «{SOURCE_META[customSource]?.label}»</DialogTitle>
+            <DialogTitle>
+              كل مقترحات «{SOURCE_META[customSource]?.label}»
+              {customSource === "wheel" && (
+                <span className="text-xs font-normal text-zinc-400 mr-2">
+                  (
+                  {wheelStrategy === "weakness"
+                    ? "نقاط الضعف والفجوات"
+                    : wheelStrategy === "strength"
+                    ? "نقاط القوة والازدهار"
+                    : wheelStrategy === "opportunities"
+                    ? "الفرص المتاحة"
+                    : "التهديدات والتحديات"}
+                  )
+                </span>
+              )}
+            </DialogTitle>
             <DialogDescription>
               اضغط على أي عنصر لإضافته للخطة الأسبوعية — هيضاف فورًا وتقدر تبدأ خطواته.
             </DialogDescription>
