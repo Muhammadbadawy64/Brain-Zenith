@@ -36,6 +36,7 @@ WeeklyReviewDraft,
   AppNotificationType,
   AppSettings,
   PriorityItem,
+  PriorityGoalItem,
   PriorityLevel,
   PriorityTimeBlock,
   PriorityFrequency,
@@ -2509,6 +2510,7 @@ export function addPriority(
     targetDays: input.targetDays ?? [0, 1, 2, 3, 4, 5, 6],
     weeklyTargetCount: input.weeklyTargetCount ?? 3,
     dailyTargetCount: Math.max(1, input.dailyTargetCount || 1),
+    goals: [],
     dailyCompletions: {},
     timeSpentMinutes: {},
     linkedType: input.linkedType,
@@ -2694,10 +2696,227 @@ export function logPriorityTime(
   return { state, id };
 }
 
+
+export function addPriorityGoal(
+  s: BrainState,
+  priorityId: string,
+  input: {
+    title: string;
+    dailyTargetCount?: number;
+    timeEstimateMinutes?: number;
+    timeBlock?: PriorityTimeBlock;
+    frequency?: PriorityFrequency;
+    targetDays?: number[];
+    weeklyTargetCount?: number;
+  }
+): R {
+  const state = clone(s);
+  if (!state.priorities) state.priorities = [];
+  const p = state.priorities.find((item) => item.id === priorityId);
+  if (!p) return { state };
+  if (!p.goals) p.goals = [];
+
+  const goalId = uid("prg");
+  const newGoal: PriorityGoalItem = {
+    id: goalId,
+    priorityId,
+    title: input.title.trim(),
+    dailyTargetCount: Math.max(1, input.dailyTargetCount || 1),
+    timeEstimateMinutes: input.timeEstimateMinutes || 30,
+    timeBlock: input.timeBlock || "anytime",
+    frequency: input.frequency || "daily",
+    targetDays: input.targetDays ?? [0, 1, 2, 3, 4, 5, 6],
+    weeklyTargetCount: input.weeklyTargetCount ?? 3,
+    completedDates: [],
+    dailyCompletions: {},
+    timeSpentMinutes: {},
+    order: p.goals.length,
+    createdAt: nowIso(),
+    updatedAt: nowIso(),
+  };
+
+  p.goals.push(newGoal);
+  p.updatedAt = nowIso();
+  return { state, id: goalId };
+}
+
+export function updatePriorityGoal(
+  s: BrainState,
+  priorityId: string,
+  goalId: string,
+  patch: Partial<PriorityGoalItem>
+): R {
+  const state = clone(s);
+  if (!state.priorities) state.priorities = [];
+  const p = state.priorities.find((item) => item.id === priorityId);
+  if (p && p.goals) {
+    const idx = p.goals.findIndex((g) => g.id === goalId);
+    if (idx !== -1) {
+      p.goals[idx] = {
+        ...p.goals[idx],
+        ...patch,
+        dailyTargetCount: patch.dailyTargetCount ? Math.max(1, patch.dailyTargetCount) : p.goals[idx].dailyTargetCount || 1,
+        updatedAt: nowIso(),
+      };
+      p.updatedAt = nowIso();
+    }
+  }
+  return { state, id: goalId };
+}
+
+export function deletePriorityGoal(
+  s: BrainState,
+  priorityId: string,
+  goalId: string
+): R {
+  const state = clone(s);
+  if (!state.priorities) state.priorities = [];
+  const p = state.priorities.find((item) => item.id === priorityId);
+  if (p && p.goals) {
+    p.goals = p.goals.filter((g) => g.id !== goalId);
+    p.updatedAt = nowIso();
+  }
+  return { state };
+}
+
+export function togglePriorityGoalForDate(
+  s: BrainState,
+  priorityId: string,
+  goalId: string,
+  date: string
+): R {
+  const state = clone(s);
+  if (!state.priorities) state.priorities = [];
+  const p = state.priorities.find((item) => item.id === priorityId);
+  if (p && p.goals) {
+    const g = p.goals.find((item) => item.id === goalId);
+    if (g) {
+      if (!g.completedDates) g.completedDates = [];
+      if (!g.dailyCompletions) g.dailyCompletions = {};
+      if (!g.timeSpentMinutes) g.timeSpentMinutes = {};
+
+      const target = g.dailyTargetCount || 1;
+      const isCompleted = g.completedDates.includes(date);
+
+      if (isCompleted) {
+        g.completedDates = g.completedDates.filter((d) => d !== date);
+        g.dailyCompletions[date] = 0;
+        g.timeSpentMinutes[date] = 0;
+      } else {
+        g.completedDates.push(date);
+        g.dailyCompletions[date] = target;
+        if (!g.timeSpentMinutes[date] || g.timeSpentMinutes[date] === 0) {
+          g.timeSpentMinutes[date] = g.timeEstimateMinutes || 30;
+        }
+      }
+      g.updatedAt = nowIso();
+      p.updatedAt = nowIso();
+    }
+  }
+  return { state, id: goalId };
+}
+
+export function recordPriorityGoalProgress(
+  s: BrainState,
+  priorityId: string,
+  goalId: string,
+  date: string,
+  delta: number
+): R {
+  const state = clone(s);
+  if (!state.priorities) state.priorities = [];
+  const p = state.priorities.find((item) => item.id === priorityId);
+  if (p && p.goals) {
+    const g = p.goals.find((item) => item.id === goalId);
+    if (g) {
+      if (!g.completedDates) g.completedDates = [];
+      if (!g.dailyCompletions) g.dailyCompletions = {};
+      if (!g.timeSpentMinutes) g.timeSpentMinutes = {};
+
+      const target = g.dailyTargetCount || 1;
+      const current = g.dailyCompletions[date] || 0;
+      const nextCount = Math.max(0, Math.min(target, current + delta));
+      const actualDelta = nextCount - current;
+      g.dailyCompletions[date] = nextCount;
+
+      if (target > 0 && actualDelta !== 0) {
+        const minutesPerRep = Math.max(5, Math.round((g.timeEstimateMinutes || 30) / target));
+        if (actualDelta > 0) {
+          g.timeSpentMinutes[date] = (g.timeSpentMinutes[date] || 0) + (minutesPerRep * actualDelta);
+        } else if (actualDelta < 0) {
+          g.timeSpentMinutes[date] = Math.max(0, (g.timeSpentMinutes[date] || 0) - (minutesPerRep * Math.abs(actualDelta)));
+        }
+      }
+
+      if (nextCount === 0) {
+        g.timeSpentMinutes[date] = 0;
+      }
+
+      if (nextCount >= target) {
+        if (!g.completedDates.includes(date)) {
+          g.completedDates.push(date);
+        }
+      } else {
+        g.completedDates = g.completedDates.filter((d) => d !== date);
+      }
+      g.updatedAt = nowIso();
+      p.updatedAt = nowIso();
+    }
+  }
+  return { state, id: goalId };
+}
+
+export function logPriorityGoalTime(
+  s: BrainState,
+  priorityId: string,
+  goalId: string,
+  date: string,
+  minutes: number
+): R {
+  const state = clone(s);
+  if (!state.priorities) state.priorities = [];
+  const p = state.priorities.find((item) => item.id === priorityId);
+  if (p && p.goals) {
+    const g = p.goals.find((item) => item.id === goalId);
+    if (g && minutes > 0) {
+      if (!g.timeSpentMinutes) g.timeSpentMinutes = {};
+      if (!g.dailyCompletions) g.dailyCompletions = {};
+      if (!g.completedDates) g.completedDates = [];
+
+      g.timeSpentMinutes[date] = (g.timeSpentMinutes[date] || 0) + minutes;
+      const target = g.dailyTargetCount || 1;
+      if (g.dailyCompletions[date] === 0) {
+        g.dailyCompletions[date] = 1;
+        if (target === 1 && !g.completedDates.includes(date)) {
+          g.completedDates.push(date);
+        }
+      }
+      g.updatedAt = nowIso();
+      p.updatedAt = nowIso();
+    }
+  }
+  return { state, id: goalId };
+}
+
 export function deleteAccomplishment(s: BrainState, id: string): R {
   const state = clone(s);
 
-  if (id.startsWith("streak-log-")) {
+  if (id.startsWith("priority-goal-")) {
+    const date = id.slice(-10);
+    const middle = id.substring("priority-goal-".length, id.length - 11);
+    const p = state.priorities?.find((item) => middle.startsWith(item.id));
+    if (p && p.goals) {
+      const gId = middle.substring(p.id.length + 1);
+      const g = p.goals.find((item) => item.id === gId);
+      if (g) {
+        g.completedDates = (g.completedDates || []).filter((d) => d !== date);
+        if (g.dailyCompletions) g.dailyCompletions[date] = 0;
+        if (g.timeSpentMinutes) g.timeSpentMinutes[date] = 0;
+        g.updatedAt = nowIso();
+        p.updatedAt = nowIso();
+      }
+    }
+  } else if (id.startsWith("streak-log-")) {
     const rawId = id.replace("streak-log-", "");
     if (!state.streakLogs) state.streakLogs = [];
     state.streakLogs = state.streakLogs.filter((item) => item.id !== rawId);

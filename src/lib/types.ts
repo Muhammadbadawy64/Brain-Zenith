@@ -430,23 +430,42 @@ export type PriorityLevel = "must" | "should" | "could";
 export type PriorityTimeBlock = "morning" | "afternoon" | "evening" | "anytime";
 export type PriorityFrequency = "daily" | "weekdays" | "custom_days" | "weekly_count";
 
+export interface PriorityGoalItem {
+  id: string;
+  priorityId: string;
+  title: string;
+  dailyTargetCount: number; // عدد المرات باليوم (1, 2, 3, 5, 8...)
+  timeEstimateMinutes: number; // الوقت التقديري بالدقائق
+  timeBlock: PriorityTimeBlock; // morning, afternoon, evening, anytime
+  frequency: PriorityFrequency; // daily, weekdays, custom_days, weekly_count
+  targetDays?: number[]; // الأيام المحددة
+  weeklyTargetCount?: number; // عدد المرات بالأسبوع
+  completedDates: string[]; // التواريخ المكتملة
+  dailyCompletions: Record<string, number>; // date -> عدد المرات المنجزة
+  timeSpentMinutes: Record<string, number>; // date -> الدقائق المنجزة
+  order?: number;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export interface PriorityItem {
   id: string;
   title: string;
   description?: string;
   level: PriorityLevel; // must = 🔥 أولوية حاسمة, should = ⚡ أولوية مساندة, could = 🌿 أولوية مرنة
-  timeEstimateMinutes: number; // e.g. 15, 30, 45, 60, 90, 120
-  timeBlock: PriorityTimeBlock; // morning, afternoon, evening, anytime
-  frequency: PriorityFrequency;
+  goals?: PriorityGoalItem[]; // الأهداف والأنشطة المرتبطة التابعة للأولوية
+  timeEstimateMinutes?: number; // e.g. 15, 30, 45, 60, 90, 120
+  timeBlock?: PriorityTimeBlock; // morning, afternoon, evening, anytime
+  frequency?: PriorityFrequency;
   targetDays?: number[]; // 0=Sun, 1=Mon, 2=Tue, 3=Wed, 4=Thu, 5=Fri, 6=Sat (matching JS Date.getDay())
   weeklyTargetCount?: number; // e.g. 3 times per week
-  dailyTargetCount?: number; // عدد المرات في اليوم (مثال: 5 للصلوات)
-  dailyCompletions?: Record<string, number>; // date "YYYY-MM-DD" -> عدد المرات المنجزة (مثال: 3 من 5)
-  timeSpentMinutes?: Record<string, number>; // date "YYYY-MM-DD" -> الدقائق المقضية فعلياً أو عبر المؤقت
+  dailyTargetCount?: number; // عدد المرات في اليوم
+  dailyCompletions?: Record<string, number>; // date "YYYY-MM-DD" -> عدد المرات المنجزة
+  timeSpentMinutes?: Record<string, number>; // date "YYYY-MM-DD" -> الدقائق المقضية فعلياً
   linkedType?: "passion" | "goal" | "problem" | "skill" | "custom";
   linkedId?: string;
   linkedTitle?: string;
-  completedDates: string[]; // array of ISO date strings "YYYY-MM-DD"
+  completedDates?: string[]; // array of ISO date strings "YYYY-MM-DD"
   archived?: boolean;
   order?: number;
   createdAt: string;

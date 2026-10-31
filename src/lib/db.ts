@@ -281,7 +281,29 @@ export function migrate(raw: unknown): BrainState {
   );
   loaded.identitySnapshots = loaded.identitySnapshots || [];
   loaded.weeklyReviews = loaded.weeklyReviews || [];
-  loaded.priorities = loaded.priorities || [];
+  loaded.priorities = (loaded.priorities || []).map((p) => {
+    if (!p.goals) p.goals = [];
+    if (p.goals.length === 0 && (p.dailyTargetCount || (p.completedDates && p.completedDates.length > 0) || p.timeEstimateMinutes)) {
+      p.goals.push({
+        id: p.id + "-g1",
+        priorityId: p.id,
+        title: p.linkedTitle || p.title,
+        dailyTargetCount: p.dailyTargetCount || 1,
+        timeEstimateMinutes: p.timeEstimateMinutes || 30,
+        timeBlock: p.timeBlock || "anytime",
+        frequency: p.frequency || "daily",
+        targetDays: p.targetDays || [0, 1, 2, 3, 4, 5, 6],
+        weeklyTargetCount: p.weeklyTargetCount || 3,
+        completedDates: p.completedDates || [],
+        dailyCompletions: p.dailyCompletions || {},
+        timeSpentMinutes: p.timeSpentMinutes || {},
+        order: 0,
+        createdAt: p.createdAt || nowIso(),
+        updatedAt: p.updatedAt || nowIso(),
+      });
+    }
+    return p;
+  });
   loaded.books = loaded.books || [];
   loaded.courses = loaded.courses || [];
   loaded.lessons = loaded.lessons || [];

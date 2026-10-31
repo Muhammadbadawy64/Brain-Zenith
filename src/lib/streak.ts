@@ -259,10 +259,25 @@ export function getAccomplishmentsByDate(state: BrainState): Map<string, DailyAc
     }
   }
 
-  // 7. Priorities
+  // 7. Priorities & Linked Goals
   if (state.priorities) {
     for (const pr of state.priorities) {
-      if (pr.completedDates) {
+      if (pr.archived) continue;
+      if (pr.goals && pr.goals.length > 0) {
+        for (const g of pr.goals) {
+          if (g.completedDates) {
+            for (const cd of g.completedDates) {
+              pushItem(cd, {
+                id: `priority-goal-${pr.id}-${g.id}-${cd}`,
+                title: `${pr.title}: ${g.title}`,
+                category: "goal",
+                categoryLabel: "أولوياتي",
+                source: pr.level === "must" ? "أولوية حاسمة 🔥" : "أولويات اليوم ⚡",
+              });
+            }
+          }
+        }
+      } else if (pr.completedDates) {
         for (const cd of pr.completedDates) {
           pushItem(cd, {
             id: `priority-${pr.id}-${cd}`,

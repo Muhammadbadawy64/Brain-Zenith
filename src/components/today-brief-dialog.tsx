@@ -30,7 +30,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ARABIC_MONTHS, celebrate } from "@/components/ui-extras";
 import { cn } from "@/lib/utils";
-import type { CheckinStatus } from "@/lib/types";
+import type { CheckinStatus, PriorityLevel, PriorityTimeBlock } from "@/lib/types";
 
 const WEEKDAYS = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 
@@ -140,38 +140,99 @@ export function TodayBriefDialog({
     [state.problems]
   );
 
-  const todayPriorities = useMemo(() => {
+  const todayPriorityItems = useMemo(() => {
     const dayOfWeek = now.getDay();
-    const list = (state.priorities ?? []).filter((p) => {
-      if (p.archived) return false;
-      if (p.frequency === "daily") return true;
-      if (p.frequency === "weekdays") return dayOfWeek !== 5; // الجمعة إجازة
-      if (p.frequency === "custom_days" && p.targetDays) return p.targetDays.includes(dayOfWeek);
-      if (p.frequency === "weekly_count") return true;
-      return true;
+    const items: Array<{
+      id: string;
+      priorityId: string;
+      priorityTitle: string;
+      priorityLevel: PriorityLevel;
+      goalId?: string;
+      title: string;
+      target: number;
+      count: number;
+      done: boolean;
+      timeEstimateMinutes: number;
+      timeBlock?: PriorityTimeBlock;
+    }> = [];
+
+    (state.priorities ?? []).forEach((p) => {
+      if (p.archived) return;
+      const goals = p.goals ?? [];
+      if (goals.length > 0) {
+        goals.forEach((g) => {
+          let scheduled = false;
+          if (g.frequency === "daily") scheduled = true;
+          else if (g.frequency === "weekdays") scheduled = dayOfWeek !== 5;
+          else if (g.frequency === "custom_days" && g.targetDays) scheduled = g.targetDays.includes(dayOfWeek);
+          else if (g.frequency === "weekly_count") scheduled = true;
+          else scheduled = true;
+
+          if (scheduled) {
+            const isCompleted = (g.completedDates ?? []).includes(td);
+            const target = g.dailyTargetCount || 1;
+            const count = g.dailyCompletions?.[td] ?? (isCompleted ? target : 0);
+            const done = isCompleted || (target > 1 && count >= target);
+            items.push({
+              id: `${p.id}-${g.id}`,
+              priorityId: p.id,
+              priorityTitle: p.title,
+              priorityLevel: p.level,
+              goalId: g.id,
+              title: g.title,
+              target,
+              count,
+              done,
+              timeEstimateMinutes: g.timeEstimateMinutes || 0,
+              timeBlock: g.timeBlock,
+            });
+          }
+        });
+      } else {
+        let scheduled = false;
+        if (p.frequency === "daily") scheduled = true;
+        else if (p.frequency === "weekdays") scheduled = dayOfWeek !== 5;
+        else if (p.frequency === "custom_days" && p.targetDays) scheduled = p.targetDays.includes(dayOfWeek);
+        else if (p.frequency === "weekly_count") scheduled = true;
+        else scheduled = true;
+
+        if (scheduled) {
+          const isCompleted = (p.completedDates ?? []).includes(td);
+          const target = p.dailyTargetCount || 1;
+          const count = p.dailyCompletions?.[td] ?? (isCompleted ? target : 0);
+          const done = isCompleted || (target > 1 && count >= target);
+          items.push({
+            id: p.id,
+            priorityId: p.id,
+            priorityTitle: p.title,
+            priorityLevel: p.level,
+            goalId: undefined,
+            title: p.linkedTitle ? `${p.title} · ${p.linkedTitle}` : p.title,
+            target,
+            count,
+            done,
+            timeEstimateMinutes: p.timeEstimateMinutes || 0,
+            timeBlock: p.timeBlock,
+          });
+        }
+      }
     });
 
-    return list.sort((a, b) => {
-      const aDone = (a.completedDates ?? []).includes(td) ? 1 : 0;
-      const bDone = (b.completedDates ?? []).includes(td) ? 1 : 0;
-      if (aDone !== bDone) return aDone - bDone;
-      const weight = { must: 0, should: 1, could: 2 };
-      return (weight[a.level] ?? 1) - (weight[b.level] ?? 1);
+    return items.sort((a, b) => {
+      if (a.done !== b.done) return (a.done ? 1 : 0) - (b.done ? 1 : 0);
+      const weight: Record<string, number> = { must: 0, should: 1, could: 2 };
+      return (weight[a.priorityLevel] ?? 1) - (weight[b.priorityLevel] ?? 1);
     });
   }, [state.priorities, now, td]);
 
   const totalLessons = todayLessons.length;
   const doneLessons = todayLessons.filter((l) => l.completed).length;
   const pendingGoals = activeGoals.filter((g) => !(g.checkins ?? []).some((c) => c.date === td)).length;
-  const donePrioritiesCount = todayPriorities.filter((p) => {
-    const target = p.dailyTargetCount || 1;
-    const count = p.dailyCompletions?.[td] ?? 0;
-    return (p.completedDates ?? []).includes(td) || (target > 1 && count >= target);
-  }).length;
-  const pendingPrioritiesCount = todayPriorities.length - donePrioritiesCount;
+  const donePrioritiesCount = todayPriorityItems.filter((item) => item.done).length;
+  const pendingPrioritiesCount = todayPriorityItems.length - donePrioritiesCount;
 
   const allClear =
-    (totalLessons > 0 || todayPriorities.length > 0 || activeGoals.length > 0) &&
+    (totalLessons > 0 || todayPriorityItems.length > 0 || activeGoals.length > 0) &&
     doneLessons === totalLessons &&
     pendingPrioritiesCount === 0 &&
     pendingGoals === 0 &&
@@ -216,53 +277,53 @@ export function TodayBriefDialog({
         ) : (
           <div className="flex flex-col gap-3">
             {/* 0. Today's Priorities */}
-            {todayPriorities.length > 0 ? (
+            {todayPriorityItems.length > 0 ? (
               <SectionCard
                 icon={<ListTodo className="size-3.5 text-amber-400" />}
                 title="أولوياتك لليوم"
                 count={pendingPrioritiesCount}
               >
                 <div className="flex flex-col gap-1.5">
-                  {todayPriorities.map((p) => {
-                    const isCompleted = (p.completedDates ?? []).includes(td);
-                    const target = p.dailyTargetCount || 1;
-                    const count = p.dailyCompletions?.[td] ?? (isCompleted ? target : 0);
-                    const done = isCompleted || (target > 1 && count >= target);
+                  {todayPriorityItems.map((item) => {
                     const levelLabel =
-                      p.level === "must" ? "🔥 حاسمة" : p.level === "should" ? "⚡ مساندة" : "🌿 مرنة";
+                      item.priorityLevel === "must" ? "🔥 حاسمة" : item.priorityLevel === "should" ? "⚡ مساندة" : "🌿 مرنة";
                     const levelStyle =
-                      p.level === "must"
+                      item.priorityLevel === "must"
                         ? "text-amber-300 border-amber-500/30 bg-amber-500/10"
-                        : p.level === "should"
+                        : item.priorityLevel === "should"
                         ? "text-sky-300 border-sky-500/30 bg-sky-500/10"
                         : "text-emerald-300 border-emerald-500/30 bg-emerald-500/10";
                     const timeBlockLabel =
-                      p.timeBlock === "morning"
+                      item.timeBlock === "morning"
                         ? "☀️ صباحاً"
-                        : p.timeBlock === "afternoon"
+                        : item.timeBlock === "afternoon"
                         ? "🌤️ ظهراً"
-                        : p.timeBlock === "evening"
+                        : item.timeBlock === "evening"
                         ? "🌙 مساءً"
                         : null;
 
                     return (
                       <div
-                        key={p.id}
+                        key={item.id}
                         className={cn(
                           "flex items-center gap-2.5 rounded-xl border border-white/5 bg-white/[0.02] px-2.5 py-2 transition",
-                          done && "opacity-60 bg-white/[0.01]"
+                          item.done && "opacity-60 bg-white/[0.01]"
                         )}
                       >
                         <button
                           type="button"
-                          aria-label={done ? "إلغاء الإنجاز" : "علّم كمنجز"}
+                          aria-label={item.done ? "إلغاء الإنجاز" : "علّم كمنجز"}
                           onClick={() => {
-                            actions.togglePriorityForDate(p.id, td);
-                            if (!done) celebrate("streak");
+                            if (item.goalId) {
+                              actions.togglePriorityGoalForDate(item.priorityId, item.goalId, td);
+                            } else {
+                              actions.togglePriorityForDate(item.priorityId, td);
+                            }
+                            if (!item.done) celebrate("streak");
                           }}
                           className={cn(
                             "grid size-5 shrink-0 place-items-center rounded-md border transition",
-                            done
+                            item.done
                               ? "border-transparent bg-emerald-500 text-white"
                               : "border-white/25 text-transparent hover:border-amber-400/50"
                           )}
@@ -273,38 +334,42 @@ export function TodayBriefDialog({
                           <span
                             className={cn(
                               "block truncate text-[0.78rem] font-bold",
-                              done ? "text-zinc-500 line-through" : "text-zinc-100"
+                              item.done ? "text-zinc-500 line-through" : "text-zinc-100"
                             )}
                           >
-                            {p.title}
+                            {item.title}
                           </span>
-                          {p.linkedTitle && (
+                          {item.goalId && (
                             <span className="block truncate text-[0.62rem] text-amber-300/80 font-medium">
-                              🎯 {p.linkedTitle}
+                              🎯 {item.priorityTitle}
                             </span>
                           )}
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
-                          {target > 1 && (
+                          {item.target > 1 && (
                             <button
                               type="button"
                               title="تسجيل تكرار"
                               onClick={() => {
-                                actions.recordPriorityProgress(p.id, td, 1);
-                                if (count + 1 >= target) celebrate("streak");
+                                if (item.goalId) {
+                                  actions.recordPriorityGoalProgress(item.priorityId, item.goalId, td, 1);
+                                } else {
+                                  actions.recordPriorityProgress(item.priorityId, td, 1);
+                                }
+                                if (item.count + 1 >= item.target) celebrate("streak");
                               }}
                               className="rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[0.65rem] font-bold text-amber-300 hover:bg-amber-500/20 active:scale-95 transition"
                             >
-                              {count}/{target} +
+                              {item.count}/{item.target} +
                             </button>
                           )}
                           <span className={cn("rounded-md border px-1.5 py-0.5 text-[0.6rem] font-bold", levelStyle)}>
                             {levelLabel}
                           </span>
-                          {p.timeEstimateMinutes > 0 && (
+                          {item.timeEstimateMinutes > 0 && (
                             <span className="flex items-center gap-1 text-[0.6rem] text-zinc-400 font-mono">
                               <Clock className="size-2.5" />
-                              <span>{p.timeEstimateMinutes}د</span>
+                              <span>{item.timeEstimateMinutes}د</span>
                             </span>
                           )}
                           {timeBlockLabel && (
@@ -318,7 +383,7 @@ export function TodayBriefDialog({
                   })}
                   <div className="flex items-center justify-between border-t border-white/5 pt-2 mt-1">
                     <span className="text-[0.65rem] text-zinc-500 font-mono">
-                      {donePrioritiesCount} من {todayPriorities.length} أولويات مكتملة
+                      {donePrioritiesCount} من {todayPriorityItems.length} أهداف ومسارات مكتملة
                     </span>
                     <button
                       type="button"
