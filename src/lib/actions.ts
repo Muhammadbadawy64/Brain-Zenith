@@ -2489,6 +2489,7 @@ export function addPriority(
     frequency?: PriorityFrequency;
     targetDays?: number[];
     weeklyTargetCount?: number;
+    dailyTargetCount?: number;
     linkedType?: "passion" | "goal" | "problem" | "skill" | "custom";
     linkedId?: string;
     linkedTitle?: string;
@@ -2507,6 +2508,9 @@ export function addPriority(
     frequency: input.frequency || "daily",
     targetDays: input.targetDays ?? [0, 1, 2, 3, 4, 5, 6],
     weeklyTargetCount: input.weeklyTargetCount ?? 3,
+    dailyTargetCount: Math.max(1, input.dailyTargetCount || 1),
+    dailyCompletions: {},
+    timeSpentMinutes: {},
     linkedType: input.linkedType,
     linkedId: input.linkedId,
     linkedTitle: input.linkedTitle,
@@ -2532,6 +2536,7 @@ export function updatePriority(
     state.priorities[idx] = {
       ...state.priorities[idx],
       ...patch,
+      dailyTargetCount: patch.dailyTargetCount ? Math.max(1, patch.dailyTargetCount) : state.priorities[idx].dailyTargetCount || 1,
       updatedAt: nowIso(),
     };
   }
@@ -2566,11 +2571,24 @@ export function togglePriorityForDate(
   const p = state.priorities.find((item) => item.id === id);
   if (p) {
     if (!p.completedDates) p.completedDates = [];
-    const exists = p.completedDates.includes(date);
-    if (exists) {
+    if (!p.dailyCompletions) p.dailyCompletions = {};
+    if (!p.timeSpentMinutes) p.timeSpentMinutes = {};
+
+    const target = p.dailyTargetCount || 1;
+    const isCompleted = p.completedDates.includes(date);
+
+    if (isCompleted) {
+      // Uncheck
       p.completedDates = p.completedDates.filter((d) => d !== date);
+      p.dailyCompletions[date] = 0;
     } else {
+      // Mark as completed
       p.completedDates.push(date);
+      p.dailyCompletions[date] = target;
+      // Auto-credit estimated time if no time logged yet
+      if (!p.timeSpentMinutes[date] || p.timeSpentMinutes[date] === 0) {
+        p.timeSpentMinutes[date] = p.timeEstimateMinutes || 30;
+      }
       // Auto streak checkin if date is today
       if (date === today()) {
         if (!state.streakLogs) state.streakLogs = [];
@@ -2581,6 +2599,82 @@ export function togglePriorityForDate(
           category: "goal",
           createdAt: nowIso(),
         });
+      }
+    }
+    p.updatedAt = nowIso();
+  }
+  return { state, id };
+}
+
+export function recordPriorityProgress(
+  s: BrainState,
+  id: string,
+  date: string,
+  delta: number
+): R {
+  const state = clone(s);
+  if (!state.priorities) state.priorities = [];
+  const p = state.priorities.find((item) => item.id === id);
+  if (p) {
+    if (!p.completedDates) p.completedDates = [];
+    if (!p.dailyCompletions) p.dailyCompletions = {};
+    if (!p.timeSpentMinutes) p.timeSpentMinutes = {};
+
+    const target = p.dailyTargetCount || 1;
+    const current = p.dailyCompletions[date] || 0;
+    const nextCount = Math.max(0, Math.min(target, current + delta));
+    p.dailyCompletions[date] = nextCount;
+
+    // Credit proportional time on increment
+    if (delta > 0 && target > 0) {
+      const minutesPerRep = Math.max(5, Math.round((p.timeEstimateMinutes || 30) / target));
+      p.timeSpentMinutes[date] = (p.timeSpentMinutes[date] || 0) + minutesPerRep;
+    }
+
+    if (nextCount >= target) {
+      if (!p.completedDates.includes(date)) {
+        p.completedDates.push(date);
+      }
+      if (date === today()) {
+        if (!state.streakLogs) state.streakLogs = [];
+        state.streakLogs.unshift({
+          id: uid("streak"),
+          date,
+          title: `إنجاز أولوية: ${p.title} (${nextCount}/${target})`,
+          category: "goal",
+          createdAt: nowIso(),
+        });
+      }
+    } else {
+      p.completedDates = p.completedDates.filter((d) => d !== date);
+    }
+    p.updatedAt = nowIso();
+  }
+  return { state, id };
+}
+
+export function logPriorityTime(
+  s: BrainState,
+  id: string,
+  date: string,
+  minutes: number
+): R {
+  const state = clone(s);
+  if (!state.priorities) state.priorities = [];
+  const p = state.priorities.find((item) => item.id === id);
+  if (p && minutes > 0) {
+    if (!p.timeSpentMinutes) p.timeSpentMinutes = {};
+    if (!p.dailyCompletions) p.dailyCompletions = {};
+    if (!p.completedDates) p.completedDates = [];
+
+    p.timeSpentMinutes[date] = (p.timeSpentMinutes[date] || 0) + minutes;
+    
+    // If spent at least the estimated time and not completed yet, advance rep
+    const target = p.dailyTargetCount || 1;
+    if (p.dailyCompletions[date] === 0) {
+      p.dailyCompletions[date] = 1;
+      if (target === 1 && !p.completedDates.includes(date)) {
+        p.completedDates.push(date);
       }
     }
     p.updatedAt = nowIso();

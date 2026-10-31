@@ -163,7 +163,11 @@ export function TodayBriefDialog({
   const totalLessons = todayLessons.length;
   const doneLessons = todayLessons.filter((l) => l.completed).length;
   const pendingGoals = activeGoals.filter((g) => !(g.checkins ?? []).some((c) => c.date === td)).length;
-  const donePrioritiesCount = todayPriorities.filter((p) => (p.completedDates ?? []).includes(td)).length;
+  const donePrioritiesCount = todayPriorities.filter((p) => {
+    const target = p.dailyTargetCount || 1;
+    const count = p.dailyCompletions?.[td] ?? 0;
+    return (p.completedDates ?? []).includes(td) || (target > 1 && count >= target);
+  }).length;
   const pendingPrioritiesCount = todayPriorities.length - donePrioritiesCount;
 
   const allClear =
@@ -220,7 +224,10 @@ export function TodayBriefDialog({
               >
                 <div className="flex flex-col gap-1.5">
                   {todayPriorities.map((p) => {
-                    const done = (p.completedDates ?? []).includes(td);
+                    const isCompleted = (p.completedDates ?? []).includes(td);
+                    const target = p.dailyTargetCount || 1;
+                    const count = p.dailyCompletions?.[td] ?? (isCompleted ? target : 0);
+                    const done = isCompleted || (target > 1 && count >= target);
                     const levelLabel =
                       p.level === "must" ? "🔥 حاسمة" : p.level === "should" ? "⚡ مساندة" : "🌿 مرنة";
                     const levelStyle =
@@ -273,6 +280,19 @@ export function TodayBriefDialog({
                           </span>
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
+                          {target > 1 && (
+                            <button
+                              type="button"
+                              title="تسجيل تكرار"
+                              onClick={() => {
+                                actions.recordPriorityProgress(p.id, td, 1);
+                                if (count + 1 >= target) celebrate("streak");
+                              }}
+                              className="rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[0.65rem] font-bold text-amber-300 hover:bg-amber-500/20 active:scale-95 transition"
+                            >
+                              {count}/{target} +
+                            </button>
+                          )}
                           <span className={cn("rounded-md border px-1.5 py-0.5 text-[0.6rem] font-bold", levelStyle)}>
                             {levelLabel}
                           </span>

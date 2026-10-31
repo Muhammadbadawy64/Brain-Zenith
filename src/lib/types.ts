@@ -440,6 +440,9 @@ export interface PriorityItem {
   frequency: PriorityFrequency;
   targetDays?: number[]; // 0=Sun, 1=Mon, 2=Tue, 3=Wed, 4=Thu, 5=Fri, 6=Sat (matching JS Date.getDay())
   weeklyTargetCount?: number; // e.g. 3 times per week
+  dailyTargetCount?: number; // عدد المرات في اليوم (مثال: 5 للصلوات)
+  dailyCompletions?: Record<string, number>; // date "YYYY-MM-DD" -> عدد المرات المنجزة (مثال: 3 من 5)
+  timeSpentMinutes?: Record<string, number>; // date "YYYY-MM-DD" -> الدقائق المقضية فعلياً أو عبر المؤقت
   linkedType?: "passion" | "goal" | "problem" | "skill" | "custom";
   linkedId?: string;
   linkedTitle?: string;

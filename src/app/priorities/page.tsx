@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -30,7 +30,12 @@ import {
   Layers,
   Timer,
   Zap,
+  Play,
+  Pause,
+  Repeat,
+  Minus,
 } from "lucide-react";
+import { toast } from "sonner";
 import { useBrain } from "@/components/store";
 import {
   GlassCard,
@@ -135,7 +140,7 @@ export default function PrioritiesPage() {
   const [filterLevel, setFilterLevel] = useState<"all" | PriorityLevel>("all");
   const [showArchived, setShowArchived] = useState(false);
 
-  // Dialog State
+  // Dialog State (Create / Edit)
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<PriorityItem | null>(null);
 
@@ -148,15 +153,78 @@ export default function PrioritiesPage() {
   const [frequency, setFrequency] = useState<PriorityFrequency>("daily");
   const [targetDays, setTargetDays] = useState<number[]>([6, 0, 1, 2, 3, 4, 5]);
   const [weeklyTargetCount, setWeeklyTargetCount] = useState(3);
+  const [dailyTargetCount, setDailyTargetCount] = useState(1);
   const [linkedType, setLinkedType] = useState<"passion" | "goal" | "problem" | "skill" | "custom" | "none">("none");
   const [linkedId, setLinkedId] = useState<string>("");
 
   // Quick inline add for today
   const [inlineTitle, setInlineTitle] = useState("");
 
+  // Focus Timer Dialog State
+  const [timerItem, setTimerItem] = useState<PriorityItem | null>(null);
+  const [timerDialogOpen, setTimerDialogOpen] = useState(false);
+  const [timerSecondsRemaining, setTimerSecondsRemaining] = useState(25 * 60);
+  const [timerTotalDuration, setTimerTotalDuration] = useState(25 * 60);
+  const [timerIsRunning, setTimerIsRunning] = useState(false);
+  const timerIntervalRef = useRef<any>(null);
+
   const td = today();
   const now = new Date();
   const currentDayOfWeek = now.getDay();
+
+  // Timer Tick Hook
+  useEffect(() => {
+    if (timerIsRunning) {
+      timerIntervalRef.current = setInterval(() => {
+        setTimerSecondsRemaining((prev) => {
+          if (prev <= 1) {
+            clearInterval(timerIntervalRef.current);
+            setTimerIsRunning(false);
+            if (timerItem) {
+              const loggedMins = Math.max(1, Math.round(timerTotalDuration / 60));
+              actions.logPriorityTime(timerItem.id, td, loggedMins);
+              celebrate("streak");
+              toast.success(`أحسنت! أتممت جلسة التركيز وتم احتساب ${loggedMins} دقيقة ⏱️✨`);
+            }
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    } else {
+      clearInterval(timerIntervalRef.current);
+    }
+
+    return () => clearInterval(timerIntervalRef.current);
+  }, [timerIsRunning, timerItem, timerTotalDuration, td, actions]);
+
+  const openTimer = (item: PriorityItem, defaultMinutes = 25) => {
+    setTimerItem(item);
+    const secs = defaultMinutes * 60;
+    setTimerTotalDuration(secs);
+    setTimerSecondsRemaining(secs);
+    setTimerIsRunning(false);
+    setTimerDialogOpen(true);
+  };
+
+  const handleStopAndCreditTimer = () => {
+    if (!timerItem) return;
+    const elapsedSeconds = timerTotalDuration - timerSecondsRemaining;
+    const elapsedMinutes = Math.round(elapsedSeconds / 60);
+    if (elapsedMinutes >= 1) {
+      actions.logPriorityTime(timerItem.id, td, elapsedMinutes);
+      celebrate("streak");
+      toast.success(`تم تسجيل ${elapsedMinutes} دقيقة مقضية في أولوية «${timerItem.title}» 👍`);
+    }
+    setTimerIsRunning(false);
+    setTimerDialogOpen(false);
+  };
+
+  const handleQuickLogTime = (item: PriorityItem, minutesToAdd: number) => {
+    actions.logPriorityTime(item.id, td, minutesToAdd);
+    celebrate("streak");
+    toast.success(`تمت إضافة ${minutesToAdd} دقيقة لإنجاز «${item.title}» ⏱️`);
+  };
 
   // Filter helper: Is a priority planned for a specific day?
   const isScheduledForDay = (item: PriorityItem, dayIndex: number) => {
@@ -188,18 +256,15 @@ export default function PrioritiesPage() {
   const todayPct = totalToday > 0 ? Math.round((doneToday / totalToday) * 100) : 0;
 
   const totalPlannedMinutesToday = todayPriorities.reduce((acc, p) => acc + (p.timeEstimateMinutes || 0), 0);
-  const donePlannedMinutesToday = todayPriorities
-    .filter((p) => (p.completedDates ?? []).includes(td))
-    .reduce((acc, p) => acc + (p.timeEstimateMinutes || 0), 0);
+  const donePlannedMinutesToday = todayPriorities.reduce((acc, p) => {
+    const isCompleted = (p.completedDates ?? []).includes(td);
+    const spent = p.timeSpentMinutes?.[td];
+    if (spent !== undefined && spent > 0) return acc + spent;
+    return isCompleted ? acc + (p.timeEstimateMinutes || 0) : acc;
+  }, 0);
 
   const topMustPriority = todayPriorities.find((p) => p.level === "must");
   const isTopMustDone = topMustPriority ? (topMustPriority.completedDates ?? []).includes(td) : false;
-
-  // Week metrics
-  const weekStart = startOfWeek(now);
-  const weekDaysDates = useMemo(() => {
-    return Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
-  }, [weekStart]);
 
   const activePriorities = useMemo(() => {
     return (state.priorities ?? []).filter((p) => (showArchived ? true : !p.archived));
@@ -221,6 +286,7 @@ export default function PrioritiesPage() {
     setFrequency("daily");
     setTargetDays([6, 0, 1, 2, 3, 4, 5]);
     setWeeklyTargetCount(3);
+    setDailyTargetCount(1);
     setLinkedType("none");
     setLinkedId("");
     setDialogOpen(true);
@@ -237,6 +303,7 @@ export default function PrioritiesPage() {
     setFrequency(item.frequency);
     setTargetDays(item.targetDays || [6, 0, 1, 2, 3, 4, 5]);
     setWeeklyTargetCount(item.weeklyTargetCount || 3);
+    setDailyTargetCount(item.dailyTargetCount || 1);
     setLinkedType(item.linkedType || "none");
     setLinkedId(item.linkedId || "");
     setDialogOpen(true);
@@ -268,6 +335,7 @@ export default function PrioritiesPage() {
         frequency,
         targetDays,
         weeklyTargetCount,
+        dailyTargetCount,
         linkedType: linkedType === "none" ? undefined : linkedType,
         linkedId: linkedType === "none" ? undefined : linkedId,
         linkedTitle,
@@ -283,6 +351,7 @@ export default function PrioritiesPage() {
         frequency,
         targetDays,
         weeklyTargetCount,
+        dailyTargetCount,
         linkedType: linkedType === "none" ? undefined : linkedType,
         linkedId: linkedType === "none" ? undefined : linkedId,
         linkedTitle,
@@ -304,6 +373,7 @@ export default function PrioritiesPage() {
       timeEstimateMinutes: 30,
       timeBlock: "anytime",
       frequency: "daily",
+      dailyTargetCount: 1,
       targetDays: [6, 0, 1, 2, 3, 4, 5],
     });
 
@@ -323,7 +393,7 @@ export default function PrioritiesPage() {
       <PageHeader
         icon={<ListTodo className="size-6 text-amber-400" />}
         title="أولوياتي وإيقاع اليوم"
-        subtitle="محرك تشغيل طاقتك لمتعدد الشغف: رتّب أولوياتك الحاسمة، حدد أوقاتها وتكرارها، وتخلص من شتات الاختيار."
+        subtitle="محرك تشغيل طاقتك لمتعدد الشغف: رتّب أولوياتك الحاسمة، حدد أوقاتها وتكرارها، وتتبع الوقت المنجز فعلياً بدون شتات."
         actions={
           <div className="flex items-center gap-2">
             <Button
@@ -386,7 +456,7 @@ export default function PrioritiesPage() {
           value={formatMinutes(totalPlannedMinutesToday)}
           sub={
             <span className="text-zinc-400 text-[0.68rem]">
-              أنجزت منها:{" "}
+              أنجزت وقضيت:{" "}
               <span className="font-bold text-emerald-400 font-mono">
                 {formatMinutes(donePlannedMinutesToday)}
               </span>
@@ -497,7 +567,7 @@ export default function PrioritiesPage() {
               <Input
                 value={inlineTitle}
                 onChange={(e) => setInlineTitle(e.target.value)}
-                placeholder="أضف أولوية سريعة لليوم (مثال: كتابة مسودة رسالة البراند، تمرين 30 دقيقة...)"
+                placeholder="أضف أولوية سريعة لليوم (مثال: قراءة 20 صفحة، الصلاة على وقتها، تمرين...)"
                 className="h-9 border-none bg-transparent text-xs text-white placeholder:text-zinc-500 focus-visible:ring-0"
               />
               <Button
@@ -533,7 +603,10 @@ export default function PrioritiesPage() {
           ) : (
             <div className="grid grid-cols-1 gap-3">
               {todayPriorities.map((item) => {
-                const done = (item.completedDates ?? []).includes(td);
+                const targetReps = item.dailyTargetCount || 1;
+                const completedReps = item.dailyCompletions?.[td] ?? ((item.completedDates ?? []).includes(td) ? targetReps : 0);
+                const isFullyDone = completedReps >= targetReps;
+                const spentMinutes = item.timeSpentMinutes?.[td] || (isFullyDone ? item.timeEstimateMinutes : 0);
                 const cfg = LEVEL_CONFIG[item.level];
                 const tb = TIME_BLOCKS[item.timeBlock];
                 const TbIcon = tb.icon;
@@ -545,30 +618,57 @@ export default function PrioritiesPage() {
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
                     className={cn(
-                      "group relative flex items-start sm:items-center justify-between gap-3 rounded-2xl border p-3.5 sm:p-4 transition-all",
-                      done
-                        ? "border-emerald-500/20 bg-emerald-500/[0.03] opacity-75"
+                      "group relative flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3.5 rounded-2xl border p-3.5 sm:p-4 transition-all",
+                      isFullyDone
+                        ? "border-emerald-500/25 bg-emerald-500/[0.03] opacity-80"
                         : cn("bg-white/[0.02] hover:bg-white/[0.04]", cfg.bgRing)
                     )}
                   >
-                    <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
-                      {/* Checkbox */}
-                      <button
-                        type="button"
-                        aria-label={done ? "إلغاء الإنجاز" : "علّم كمنجز"}
-                        onClick={() => {
-                          actions.togglePriorityForDate(item.id, td);
-                          if (!done) celebrate("streak");
-                        }}
-                        className={cn(
-                          "grid size-6 sm:size-7 shrink-0 place-items-center rounded-lg border transition-all mt-0.5 sm:mt-0",
-                          done
-                            ? "border-emerald-400 bg-emerald-500 text-white shadow-[0_0_12px_rgba(16,185,129,0.4)]"
-                            : "border-white/20 bg-white/5 text-transparent hover:border-amber-400 hover:text-amber-400/50"
-                        )}
-                      >
-                        <Check className="size-4 stroke-[3]" />
-                      </button>
+                    <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1 w-full">
+                      {/* Interactive Primary Check / Toggle */}
+                      {targetReps === 1 ? (
+                        <button
+                          type="button"
+                          aria-label={isFullyDone ? "إلغاء الإنجاز" : "علّم كمنجز"}
+                          onClick={() => {
+                            actions.togglePriorityForDate(item.id, td);
+                            if (!isFullyDone) celebrate("streak");
+                          }}
+                          className={cn(
+                            "grid size-6 sm:size-7 shrink-0 place-items-center rounded-lg border transition-all mt-0.5 sm:mt-0",
+                            isFullyDone
+                              ? "border-emerald-400 bg-emerald-500 text-white shadow-[0_0_12px_rgba(16,185,129,0.4)]"
+                              : "border-white/20 bg-white/5 text-transparent hover:border-amber-400 hover:text-amber-400/50"
+                          )}
+                        >
+                          <Check className="size-4 stroke-[3]" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          title={`أنجزت ${completedReps} من ${targetReps} مرات`}
+                          onClick={() => {
+                            actions.togglePriorityForDate(item.id, td);
+                            if (!isFullyDone) celebrate("streak");
+                          }}
+                          className={cn(
+                            "grid size-6 sm:size-7 shrink-0 place-items-center rounded-lg border transition-all mt-0.5 sm:mt-0",
+                            isFullyDone
+                              ? "border-emerald-400 bg-emerald-500 text-white shadow-[0_0_12px_rgba(16,185,129,0.4)]"
+                              : completedReps > 0
+                              ? "border-amber-400/50 bg-amber-500/20 text-amber-300 font-bold font-mono text-[0.65rem]"
+                              : "border-white/20 bg-white/5 text-transparent hover:border-amber-400"
+                          )}
+                        >
+                          {isFullyDone ? (
+                            <Check className="size-4 stroke-[3]" />
+                          ) : completedReps > 0 ? (
+                            <span>{completedReps}</span>
+                          ) : (
+                            <Check className="size-3.5" />
+                          )}
+                        </button>
+                      )}
 
                       {/* Content */}
                       <div className="min-w-0 flex-1">
@@ -576,7 +676,7 @@ export default function PrioritiesPage() {
                           <span
                             className={cn(
                               "text-sm sm:text-base font-bold transition",
-                              done ? "text-zinc-500 line-through" : "text-white"
+                              isFullyDone ? "text-zinc-500 line-through" : "text-white"
                             )}
                           >
                             {item.title}
@@ -592,6 +692,13 @@ export default function PrioritiesPage() {
                               <span>{item.linkedTitle}</span>
                             </span>
                           )}
+
+                          {/* Multi-rep Counter Badge */}
+                          {targetReps > 1 && (
+                            <span className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[0.65rem] font-bold font-mono text-amber-300">
+                              {completedReps} من {targetReps} مرات اليوم
+                            </span>
+                          )}
                         </div>
 
                         {item.description && (
@@ -600,11 +707,76 @@ export default function PrioritiesPage() {
                           </p>
                         )}
 
-                        <div className="mt-2 flex flex-wrap items-center gap-3 text-[0.68rem] text-zinc-400">
-                          <span className="flex items-center gap-1 font-mono text-zinc-300">
-                            <Clock className="size-3 text-sky-400" />
-                            <span>{formatMinutes(item.timeEstimateMinutes)}</span>
-                          </span>
+                        {/* Multi-rep Interactive Buttons (e.g. for Prayer 5x) */}
+                        {targetReps > 1 && (
+                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                            <span className="text-[0.65rem] text-zinc-400 me-1">تسجيل التكرار:</span>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={completedReps <= 0}
+                                onClick={() => actions.recordPriorityProgress(item.id, td, -1)}
+                                className="grid size-6 place-items-center rounded-md border border-white/10 bg-white/5 text-zinc-400 hover:text-white disabled:opacity-30 disabled:pointer-events-none"
+                              >
+                                <Minus className="size-3" />
+                              </button>
+
+                              {/* Visual dots / pills */}
+                              <div className="flex items-center gap-1">
+                                {Array.from({ length: targetReps }).map((_, idx) => {
+                                  const pillActive = idx < completedReps;
+                                  return (
+                                    <button
+                                      key={idx}
+                                      type="button"
+                                      onClick={() => {
+                                        const newCount = idx + 1;
+                                        const delta = newCount - completedReps;
+                                        actions.recordPriorityProgress(item.id, td, delta);
+                                        if (newCount === targetReps) celebrate("streak");
+                                      }}
+                                      className={cn(
+                                        "size-5 rounded-md font-mono text-[0.62rem] font-bold transition border",
+                                        pillActive
+                                          ? "border-emerald-500/50 bg-emerald-500/20 text-emerald-300"
+                                          : "border-white/10 bg-white/[0.02] text-zinc-500 hover:border-white/30 hover:text-zinc-300"
+                                      )}
+                                    >
+                                      {idx + 1}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+
+                              <button
+                                type="button"
+                                disabled={completedReps >= targetReps}
+                                onClick={() => {
+                                  actions.recordPriorityProgress(item.id, td, 1);
+                                  if (completedReps + 1 >= targetReps) celebrate("streak");
+                                }}
+                                className="grid size-6 place-items-center rounded-md border border-white/10 bg-white/5 text-zinc-400 hover:text-white disabled:opacity-30 disabled:pointer-events-none"
+                              >
+                                <Plus className="size-3" />
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="mt-2.5 flex flex-wrap items-center gap-3 text-[0.68rem] text-zinc-400">
+                          {/* Time estimation and actual logged time */}
+                          <div className="flex items-center gap-1.5 font-mono">
+                            <span className="flex items-center gap-1 text-sky-300">
+                              <Clock className="size-3 text-sky-400" />
+                              <span>{formatMinutes(item.timeEstimateMinutes)} مقدرة</span>
+                            </span>
+
+                            {spentMinutes > 0 && (
+                              <span className="bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 px-1.5 py-0.2 rounded font-bold">
+                                أنجزت: {spentMinutes}د ✓
+                              </span>
+                            )}
+                          </div>
 
                           <span className="flex items-center gap-1">
                             <TbIcon className={cn("size-3", tb.color)} />
@@ -624,8 +796,19 @@ export default function PrioritiesPage() {
                       </div>
                     </div>
 
-                    {/* Actions */}
-                    <div className="flex items-center gap-1 shrink-0 self-start sm:self-center">
+                    {/* Quick Focus Timer & Actions */}
+                    <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center w-full sm:w-auto justify-end border-t sm:border-t-0 border-white/5 pt-2 sm:pt-0">
+                      {/* Timer Launcher Button */}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => openTimer(item, Math.min(60, item.timeEstimateMinutes || 25))}
+                        className="h-8 gap-1.5 border-white/10 hover:border-amber-400/40 hover:bg-amber-500/10 text-zinc-300 hover:text-amber-200 text-xs px-2.5"
+                      >
+                        <Timer className="size-3.5 text-amber-400" />
+                        <span>مؤقت / تسجيل وقت</span>
+                      </Button>
+
                       <Button
                         variant="ghost"
                         size="sm"
@@ -658,7 +841,7 @@ export default function PrioritiesPage() {
         <div className="flex flex-col gap-4">
           <div className="flex items-center justify-between">
             <span className="text-xs text-zinc-400">
-              خريطة توزيع أولوياتك على مدار أيام الأسبوع لضمان توازن طاقتك:
+              خريطة توزيع أولوياتك وتكرارها على مدار أيام الأسبوع لضمان توازن طاقتك:
             </span>
           </div>
 
@@ -713,9 +896,16 @@ export default function PrioritiesPage() {
                               key={p.id}
                               className="rounded-lg border border-white/5 bg-white/[0.02] p-1.5 text-start"
                             >
-                              <div className="flex items-center gap-1 text-[0.72rem] font-bold text-zinc-200 truncate">
-                                <span>{cfg.icon}</span>
-                                <span className="truncate">{p.title}</span>
+                              <div className="flex items-center justify-between gap-1 text-[0.72rem] font-bold text-zinc-200 truncate">
+                                <span className="flex items-center gap-1 truncate">
+                                  <span>{cfg.icon}</span>
+                                  <span className="truncate">{p.title}</span>
+                                </span>
+                                {(p.dailyTargetCount || 1) > 1 && (
+                                  <span className="font-mono text-[0.6rem] text-amber-300 bg-amber-500/10 px-1 rounded shrink-0">
+                                    ×{p.dailyTargetCount}
+                                  </span>
+                                )}
                               </div>
                               <div className="mt-0.5 flex items-center justify-between text-[0.58rem] text-zinc-500 font-mono">
                                 <span>{p.timeEstimateMinutes}د</span>
@@ -781,9 +971,16 @@ export default function PrioritiesPage() {
                   >
                     <div>
                       <div className="flex items-start justify-between gap-2">
-                        <span className={cn("rounded-md border px-2 py-0.5 text-[0.65rem] font-bold", cfg.badgeStyle)}>
-                          {cfg.icon} {cfg.label}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className={cn("rounded-md border px-2 py-0.5 text-[0.65rem] font-bold", cfg.badgeStyle)}>
+                            {cfg.icon} {cfg.label}
+                          </span>
+                          {(item.dailyTargetCount || 1) > 1 && (
+                            <span className="rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[0.62rem] font-bold font-mono text-amber-300">
+                              {item.dailyTargetCount} مرات/يوم
+                            </span>
+                          )}
+                        </div>
 
                         <div className="flex items-center gap-1">
                           <Button
@@ -851,7 +1048,7 @@ export default function PrioritiesPage() {
                             ? `${item.weeklyTargetCount} مرات أسبوعياً`
                             : "أيام محددة"}
                         </span>
-                        <span>أنجزت {(item.completedDates ?? []).length} مرة</span>
+                        <span>أنجزت {(item.completedDates ?? []).length} يوم</span>
                       </div>
                     </div>
                   </GlassCard>
@@ -861,6 +1058,122 @@ export default function PrioritiesPage() {
           )}
         </div>
       )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* DIALOG: FOCUS TIMER & TIME LOGGER */}
+      {/* ------------------------------------------------------------- */}
+      <Dialog open={timerDialogOpen} onOpenChange={setTimerDialogOpen}>
+        <DialogContent className="max-w-md bg-[#0d0d12] border-white/10 text-center">
+          <DialogHeader>
+            <DialogTitle className="text-base font-black text-white flex items-center justify-center gap-2">
+              <Timer className="size-5 text-amber-400" />
+              <span>مؤقت التركيز وتسجيل الوقت</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-zinc-400">
+              {timerItem ? `أولوية: «${timerItem.title}»` : "جلسة تركيز وإنجاز"}
+            </DialogDescription>
+          </DialogHeader>
+
+          {timerItem && (
+            <div className="flex flex-col items-center gap-5 my-3">
+              {/* Big Digital Countdown Display */}
+              <div className="relative flex flex-col items-center justify-center size-44 rounded-full border border-amber-500/30 bg-gradient-to-b from-amber-500/10 to-transparent shadow-[0_0_35px_rgba(245,158,11,0.15)]">
+                <span className="font-mono text-4xl font-black text-white tracking-wider">
+                  {String(Math.floor(timerSecondsRemaining / 60)).padStart(2, "0")}:
+                  {String(timerSecondsRemaining % 60).padStart(2, "0")}
+                </span>
+                <span className="text-[0.65rem] text-zinc-400 mt-1 font-bold">
+                  {timerIsRunning ? "الجلسة جارية... ركّز! ⚡" : "جاهز للبدء"}
+                </span>
+              </div>
+
+              {/* Timer Controls */}
+              <div className="flex items-center gap-2">
+                <Button
+                  onClick={() => setTimerIsRunning((r) => !r)}
+                  className={cn(
+                    "gap-2 font-bold text-xs h-10 px-5 shadow-md",
+                    timerIsRunning
+                      ? "bg-rose-500 hover:bg-rose-600 text-white"
+                      : "bg-amber-500 hover:bg-amber-400 text-black shadow-amber-500/20"
+                  )}
+                >
+                  {timerIsRunning ? (
+                    <>
+                      <Pause className="size-4" />
+                      <span>إيقاف مؤقت</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="size-4" />
+                      <span>بدء التركيز</span>
+                    </>
+                  )}
+                </Button>
+
+                <Button
+                  variant="outline"
+                  onClick={handleStopAndCreditTimer}
+                  className="gap-1.5 h-10 border-white/10 hover:border-emerald-400/50 hover:bg-emerald-500/10 text-emerald-300 text-xs px-4"
+                >
+                  <Check className="size-4" />
+                  <span>إنهاء واحتساب الوقت</span>
+                </Button>
+              </div>
+
+              {/* Preset Durations */}
+              <div className="w-full border-t border-white/5 pt-3">
+                <span className="text-[0.68rem] text-zinc-400 block mb-2 font-bold">
+                  اختر مدة الجلسة:
+                </span>
+                <div className="flex flex-wrap justify-center gap-1.5">
+                  {[15, 25, 30, 45, 60].map((mins) => (
+                    <button
+                      key={mins}
+                      type="button"
+                      onClick={() => {
+                        setTimerIsRunning(false);
+                        setTimerTotalDuration(mins * 60);
+                        setTimerSecondsRemaining(mins * 60);
+                      }}
+                      className={cn(
+                        "rounded-lg px-2.5 py-1 text-xs font-mono font-bold transition border",
+                        timerTotalDuration === mins * 60
+                          ? "border-amber-500/50 bg-amber-500/20 text-amber-300"
+                          : "border-white/5 bg-white/[0.02] text-zinc-400 hover:text-zinc-200"
+                      )}
+                    >
+                      {mins}د {mins === 25 ? "(بومودورو)" : ""}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Quick Direct Log without timer */}
+              <div className="w-full border-t border-white/5 pt-3">
+                <span className="text-[0.68rem] text-zinc-400 block mb-2 font-bold">
+                  أو سجّل وقتاً قضيته بالفعل الآن:
+                </span>
+                <div className="flex flex-wrap justify-center gap-1.5">
+                  {[10, 15, 30, 45, 60].map((mins) => (
+                    <button
+                      key={mins}
+                      type="button"
+                      onClick={() => {
+                        handleQuickLogTime(timerItem, mins);
+                        setTimerDialogOpen(false);
+                      }}
+                      className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-mono text-zinc-300 hover:border-sky-400/50 hover:bg-sky-500/10 hover:text-sky-200 transition"
+                    >
+                      +{mins} دقيقة
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* ------------------------------------------------------------- */}
       {/* DIALOG: CREATE / EDIT PRIORITY */}
@@ -873,7 +1186,7 @@ export default function PrioritiesPage() {
               <span>{editingItem ? "تعديل الأولوية" : "إضافة أولوية جديدة"}</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-zinc-400">
-              حدّد مستواها، وقتها المقترح، وتكرارها الأسبوعي لتنظيم طاقتك.
+              حدّد مستواها، وقتها المقترح، وتكرارها اليومي والأسبوعي لتنظيم طاقتك.
             </DialogDescription>
           </DialogHeader>
 
@@ -884,7 +1197,7 @@ export default function PrioritiesPage() {
               <Input
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="مثال: كتابة مسودة رسالة البراند، قراءة 20 صفحة، مراجعة الكود..."
+                placeholder="مثال: الصلوات الخمس في وقتها، كتابة مسودة رسالة البراند..."
                 className="bg-white/[0.03] border-white/10 focus-visible:border-amber-400"
                 required
               />
@@ -932,10 +1245,46 @@ export default function PrioritiesPage() {
               </div>
             </div>
 
+            {/* Daily Target Count (Reps per day e.g. 5 for prayer) */}
+            <div className="space-y-1.5 border-t border-white/5 pt-3">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-bold text-zinc-300">
+                  عدد مرات التكرار في اليوم الواحد
+                </Label>
+                <span className="text-[0.65rem] text-amber-300 font-mono font-bold">
+                  {dailyTargetCount === 1 ? "مرة واحدة باليوم" : `${dailyTargetCount} مرات باليوم`}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { cnt: 1, label: "مرة واحدة" },
+                  { cnt: 2, label: "مرتان" },
+                  { cnt: 3, label: "3 مرات" },
+                  { cnt: 4, label: "4 جلسات" },
+                  { cnt: 5, label: "5 مرات (الصلوات الخمس 🕌)" },
+                  { cnt: 8, label: "8 مرات (ماء 💧)" },
+                ].map((c) => (
+                  <button
+                    key={c.cnt}
+                    type="button"
+                    onClick={() => setDailyTargetCount(c.cnt)}
+                    className={cn(
+                      "rounded-lg px-2.5 py-1 text-xs font-bold transition border",
+                      dailyTargetCount === c.cnt
+                        ? "border-amber-500/50 bg-amber-500/20 text-amber-300"
+                        : "border-white/5 bg-white/[0.02] text-zinc-400 hover:text-zinc-200"
+                    )}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {/* Time Estimate & Time Block */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-white/5 pt-3">
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold text-zinc-300">الوقت التقديري</Label>
+                <Label className="text-xs font-bold text-zinc-300">الوقت التقديري الإجمالي</Label>
                 <div className="flex flex-wrap gap-1.5">
                   {[15, 30, 45, 60, 90, 120].map((mins) => (
                     <button
@@ -971,7 +1320,7 @@ export default function PrioritiesPage() {
             </div>
 
             {/* Frequency */}
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 border-t border-white/5 pt-3">
               <Label className="text-xs font-bold text-zinc-300">نمط التكرار الأسبوعي</Label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {[
