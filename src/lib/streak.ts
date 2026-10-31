@@ -259,6 +259,23 @@ export function getAccomplishmentsByDate(state: BrainState): Map<string, DailyAc
     }
   }
 
+  // 7. Priorities
+  if (state.priorities) {
+    for (const pr of state.priorities) {
+      if (pr.completedDates) {
+        for (const cd of pr.completedDates) {
+          pushItem(cd, {
+            id: `priority-${pr.id}-${cd}`,
+            title: `إنجاز أولوية: ${pr.title}`,
+            category: "goal",
+            categoryLabel: "أولوياتي",
+            source: pr.level === "must" ? "أولوية حاسمة 🔥" : "أولويات اليوم ⚡",
+          });
+        }
+      }
+    }
+  }
+
   // 7. Manual Quick-Win streak logs
   if (state.streakLogs) {
     for (const s of state.streakLogs) {

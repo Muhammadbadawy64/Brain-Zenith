@@ -35,6 +35,10 @@ WeeklyReviewDraft,
   FocusSource,
   AppNotificationType,
   AppSettings,
+  PriorityItem,
+  PriorityLevel,
+  PriorityTimeBlock,
+  PriorityFrequency,
 } from "@/lib/types";
 import { clarityScore, intersectionLabel, intersectionSuggestion } from "@/lib/derive";
 
@@ -2468,4 +2472,118 @@ export function removeStreakLog(s: BrainState, id: string): R {
   if (!state.streakLogs) state.streakLogs = [];
   state.streakLogs = state.streakLogs.filter((item) => item.id !== id);
   return { state };
+}
+
+// -------------------------------------------------------------
+// PRIORITIES & DAILY RHYTHM ACTIONS
+// -------------------------------------------------------------
+
+export function addPriority(
+  s: BrainState,
+  input: {
+    title: string;
+    description?: string;
+    level?: PriorityLevel;
+    timeEstimateMinutes?: number;
+    timeBlock?: PriorityTimeBlock;
+    frequency?: PriorityFrequency;
+    targetDays?: number[];
+    weeklyTargetCount?: number;
+    linkedType?: "passion" | "goal" | "problem" | "skill" | "custom";
+    linkedId?: string;
+    linkedTitle?: string;
+  }
+): R {
+  const state = clone(s);
+  if (!state.priorities) state.priorities = [];
+  const id = uid("pr");
+  const item: PriorityItem = {
+    id,
+    title: input.title.trim(),
+    description: input.description?.trim() || undefined,
+    level: input.level || "must",
+    timeEstimateMinutes: input.timeEstimateMinutes || 30,
+    timeBlock: input.timeBlock || "anytime",
+    frequency: input.frequency || "daily",
+    targetDays: input.targetDays ?? [0, 1, 2, 3, 4, 5, 6],
+    weeklyTargetCount: input.weeklyTargetCount ?? 3,
+    linkedType: input.linkedType,
+    linkedId: input.linkedId,
+    linkedTitle: input.linkedTitle,
+    completedDates: [],
+    archived: false,
+    order: state.priorities.length,
+    createdAt: nowIso(),
+    updatedAt: nowIso(),
+  };
+  state.priorities.push(item);
+  return { state, id };
+}
+
+export function updatePriority(
+  s: BrainState,
+  id: string,
+  patch: Partial<PriorityItem>
+): R {
+  const state = clone(s);
+  if (!state.priorities) state.priorities = [];
+  const idx = state.priorities.findIndex((p) => p.id === id);
+  if (idx !== -1) {
+    state.priorities[idx] = {
+      ...state.priorities[idx],
+      ...patch,
+      updatedAt: nowIso(),
+    };
+  }
+  return { state, id };
+}
+
+export function deletePriority(s: BrainState, id: string): R {
+  const state = clone(s);
+  if (!state.priorities) state.priorities = [];
+  state.priorities = state.priorities.filter((p) => p.id !== id);
+  return { state };
+}
+
+export function archivePriority(s: BrainState, id: string): R {
+  const state = clone(s);
+  if (!state.priorities) state.priorities = [];
+  const p = state.priorities.find((item) => item.id === id);
+  if (p) {
+    p.archived = !p.archived;
+    p.updatedAt = nowIso();
+  }
+  return { state, id };
+}
+
+export function togglePriorityForDate(
+  s: BrainState,
+  id: string,
+  date: string
+): R {
+  const state = clone(s);
+  if (!state.priorities) state.priorities = [];
+  const p = state.priorities.find((item) => item.id === id);
+  if (p) {
+    if (!p.completedDates) p.completedDates = [];
+    const exists = p.completedDates.includes(date);
+    if (exists) {
+      p.completedDates = p.completedDates.filter((d) => d !== date);
+    } else {
+      p.completedDates.push(date);
+      // Auto streak checkin if date is today
+      if (date === today()) {
+        if (!state.streakLogs) state.streakLogs = [];
+        state.streakLogs.unshift({
+          id: uid("streak"),
+          date,
+          title: `إنجاز أولوية: ${p.title}`,
+          category: "goal",
+          createdAt: nowIso(),
+        });
+      }
+    }
+    p.updatedAt = nowIso();
+  }
+  return { state, id };
 }

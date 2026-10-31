@@ -40,6 +40,7 @@ import {
   AlertTriangle,
   MousePointerClick,
   Clock,
+  ListTodo,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BrainMark } from "@/components/logo";
@@ -92,6 +93,7 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
     group: "النمو",
     items: [
       { href: "/goals", label: "الأهداف", en: "Goals", icon: Target },
+      { href: "/priorities", label: "أولوياتي", en: "Priorities", icon: ListTodo },
       { href: "/streak", label: "الاستمرارية والشعلة", en: "Consistency & Streak", icon: Flame },
       { href: "/planner", label: "مخطط الدراسة", en: "Study Planner", icon: CalendarDays },
       { href: "/skills", label: "المهارات", en: "Skills", icon: TrendingUp },

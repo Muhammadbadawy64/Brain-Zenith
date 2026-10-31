@@ -426,6 +426,30 @@ export interface SwotAnalysis {
   };
 }
 
+export type PriorityLevel = "must" | "should" | "could";
+export type PriorityTimeBlock = "morning" | "afternoon" | "evening" | "anytime";
+export type PriorityFrequency = "daily" | "weekdays" | "custom_days" | "weekly_count";
+
+export interface PriorityItem {
+  id: string;
+  title: string;
+  description?: string;
+  level: PriorityLevel; // must = 🔥 أولوية حاسمة, should = ⚡ أولوية مساندة, could = 🌿 أولوية مرنة
+  timeEstimateMinutes: number; // e.g. 15, 30, 45, 60, 90, 120
+  timeBlock: PriorityTimeBlock; // morning, afternoon, evening, anytime
+  frequency: PriorityFrequency;
+  targetDays?: number[]; // 0=Sun, 1=Mon, 2=Tue, 3=Wed, 4=Thu, 5=Fri, 6=Sat (matching JS Date.getDay())
+  weeklyTargetCount?: number; // e.g. 3 times per week
+  linkedType?: "passion" | "goal" | "problem" | "skill" | "custom";
+  linkedId?: string;
+  linkedTitle?: string;
+  completedDates: string[]; // array of ISO date strings "YYYY-MM-DD"
+  archived?: boolean;
+  order?: number;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export interface BrainState {
   swot?: SwotAnalysis;
   version: number;
@@ -442,6 +466,7 @@ message: Message;
   pillars: ContentPillar[];
   inspirations: InspirationSource[];
   goals: Goal[];
+  priorities: PriorityItem[];
   weeklyReviews: WeeklyReview[];
   notes: Note[];
   books: Book[];
@@ -535,6 +560,7 @@ export interface AppSettings {
   eveningDigestHour?: number; // 0-23 (default 21)
   // Granular Module Toggles
   notifyGoals?: boolean; // Today's goals & habits checkin
+  notifyPriorities?: boolean; // Today's priorities & focus
   notifyStudy?: boolean; // Scheduled course lessons for today
   notifyProblems?: boolean; // Active focus problem reminder
   notifyIncubator?: boolean; // Stale ideas needing development

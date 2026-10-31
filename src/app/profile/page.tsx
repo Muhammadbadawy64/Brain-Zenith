@@ -40,6 +40,7 @@ import {
   Cloud,
   RefreshCw,
   Loader2,
+  ListTodo,
 } from "lucide-react";
 import { useBrain } from "@/components/store";
 import { useAuth } from "@/components/auth-provider";
@@ -512,6 +513,7 @@ export default function ProfilePage() {
                 { id: "message", name: "الرسالة", desc: "جدار الأدلة والرسالة", icon: Wand2 },
                 { id: "problems", name: "بنك المشاكل", desc: "مشاكل وحلول", icon: Puzzle },
                 { id: "goals", name: "الأهداف", desc: "أهدافك وتتبعها", icon: Target },
+                { id: "priorities", name: "أولوياتي", desc: "ترتيب أولويات وإيقاع اليوم والأسبوع", icon: ListTodo },
                 { id: "planner", name: "مخطط الدراسة", desc: "الكورسات وتقويم المذاكرة", icon: CalendarDays },
                 { id: "skills", name: "المهارات", desc: "تطور مهاراتك", icon: TrendingUp },
                 { id: "persona", name: "البيرسونا", desc: "نسختك الحالية والمستهدفة", icon: Sparkles },

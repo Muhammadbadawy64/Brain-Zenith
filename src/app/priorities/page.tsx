@@ -1,0 +1,1159 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  ListTodo,
+  Plus,
+  Check,
+  Clock,
+  Flame,
+  Sun,
+  Sunrise,
+  Moon,
+  Calendar,
+  Sparkles,
+  Target,
+  Puzzle,
+  TrendingUp,
+  Trash2,
+  Edit3,
+  Archive,
+  RotateCcw,
+  CheckCircle2,
+  CalendarDays,
+  ChevronLeft,
+  AlertCircle,
+  Compass,
+  ArrowRight,
+  Layers,
+  Timer,
+  Zap,
+} from "lucide-react";
+import { useBrain } from "@/components/store";
+import {
+  GlassCard,
+  PageHeader,
+  StatCard,
+  SectionLabel,
+  GradientButton,
+  celebrate,
+  ARABIC_MONTHS,
+} from "@/components/ui-extras";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { today, startOfWeek, addDays } from "@/lib/db";
+import {
+  PriorityItem,
+  PriorityLevel,
+  PriorityTimeBlock,
+  PriorityFrequency,
+} from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+// Egyptian week days: Starts on Saturday (6), Sunday (0), ... Friday (5)
+const EGYPTIAN_WEEK_DAYS = [
+  { index: 6, name: "السبت", short: "سبت" },
+  { index: 0, name: "الأحد", short: "أحد" },
+  { index: 1, name: "الإثنين", short: "إثنين" },
+  { index: 2, name: "الثلاثاء", short: "ثلاثاء" },
+  { index: 3, name: "الأربعاء", short: "أربعاء" },
+  { index: 4, name: "الخميس", short: "خميس" },
+  { index: 5, name: "الجمعة", short: "جمعة" },
+];
+
+const LEVEL_CONFIG: Record<
+  PriorityLevel,
+  {
+    label: string;
+    sublabel: string;
+    color: string;
+    badgeStyle: string;
+    icon: string;
+    bgRing: string;
+  }
+> = {
+  must: {
+    label: "أولوية حاسمة",
+    sublabel: "لا ينتهي اليوم بدونها (Must-do)",
+    color: "text-amber-400",
+    badgeStyle: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+    icon: "🔥",
+    bgRing: "border-amber-500/40 shadow-[0_0_15px_rgba(245,158,11,0.15)]",
+  },
+  should: {
+    label: "أولوية مساندة",
+    sublabel: "مهمة تدفعك للأمام (Supporting)",
+    color: "text-sky-400",
+    badgeStyle: "bg-sky-500/15 text-sky-300 border-sky-500/30",
+    icon: "⚡",
+    bgRing: "border-sky-500/30",
+  },
+  could: {
+    label: "أولوية مرنة",
+    sublabel: "استكشاف إذا سمح الوقت (Exploration)",
+    color: "text-emerald-400",
+    badgeStyle: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+    icon: "🌿",
+    bgRing: "border-emerald-500/30",
+  },
+};
+
+const TIME_BLOCKS: Record<
+  PriorityTimeBlock,
+  { label: string; en: string; icon: any; color: string }
+> = {
+  morning: { label: "الصباح الباكر", en: "Morning", icon: Sunrise, color: "text-amber-300" },
+  afternoon: { label: "فترة الظهيرة", en: "Afternoon", icon: Sun, color: "text-orange-300" },
+  evening: { label: "فترة المساء", en: "Evening", icon: Moon, color: "text-indigo-300" },
+  anytime: { label: "أي وقت خلال اليوم", en: "Anytime", icon: Zap, color: "text-violet-300" },
+};
+
+function formatMinutes(mins: number): string {
+  if (mins < 60) return `${mins} دقيقة`;
+  const hrs = Math.floor(mins / 60);
+  const rem = mins % 60;
+  if (rem === 0) return `${hrs} ${hrs === 1 ? "ساعة" : hrs === 2 ? "ساعتان" : "ساعات"}`;
+  return `${hrs} س و ${rem} د`;
+}
+
+export default function PrioritiesPage() {
+  const { state, actions } = useBrain();
+  const [activeTab, setActiveTab] = useState<"today" | "week" | "all">("today");
+  const [filterLevel, setFilterLevel] = useState<"all" | PriorityLevel>("all");
+  const [showArchived, setShowArchived] = useState(false);
+
+  // Dialog State
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<PriorityItem | null>(null);
+
+  // Form State
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [level, setLevel] = useState<PriorityLevel>("must");
+  const [timeEstimateMinutes, setTimeEstimateMinutes] = useState(30);
+  const [timeBlock, setTimeBlock] = useState<PriorityTimeBlock>("morning");
+  const [frequency, setFrequency] = useState<PriorityFrequency>("daily");
+  const [targetDays, setTargetDays] = useState<number[]>([6, 0, 1, 2, 3, 4, 5]);
+  const [weeklyTargetCount, setWeeklyTargetCount] = useState(3);
+  const [linkedType, setLinkedType] = useState<"passion" | "goal" | "problem" | "skill" | "custom" | "none">("none");
+  const [linkedId, setLinkedId] = useState<string>("");
+
+  // Quick inline add for today
+  const [inlineTitle, setInlineTitle] = useState("");
+
+  const td = today();
+  const now = new Date();
+  const currentDayOfWeek = now.getDay();
+
+  // Filter helper: Is a priority planned for a specific day?
+  const isScheduledForDay = (item: PriorityItem, dayIndex: number) => {
+    if (item.archived) return false;
+    if (item.frequency === "daily") return true;
+    if (item.frequency === "weekdays") return dayIndex !== 5; // الجمعة إجازة
+    if (item.frequency === "custom_days" && item.targetDays) {
+      return item.targetDays.includes(dayIndex);
+    }
+    if (item.frequency === "weekly_count") return true;
+    return true;
+  };
+
+  // Today's priorities
+  const todayPriorities = useMemo(() => {
+    const list = (state.priorities ?? []).filter((p) => isScheduledForDay(p, currentDayOfWeek));
+    return list.sort((a, b) => {
+      const aDone = (a.completedDates ?? []).includes(td) ? 1 : 0;
+      const bDone = (b.completedDates ?? []).includes(td) ? 1 : 0;
+      if (aDone !== bDone) return aDone - bDone;
+      const weight: Record<PriorityLevel, number> = { must: 0, should: 1, could: 2 };
+      return weight[a.level] - weight[b.level];
+    });
+  }, [state.priorities, currentDayOfWeek, td]);
+
+  // Metrics
+  const totalToday = todayPriorities.length;
+  const doneToday = todayPriorities.filter((p) => (p.completedDates ?? []).includes(td)).length;
+  const todayPct = totalToday > 0 ? Math.round((doneToday / totalToday) * 100) : 0;
+
+  const totalPlannedMinutesToday = todayPriorities.reduce((acc, p) => acc + (p.timeEstimateMinutes || 0), 0);
+  const donePlannedMinutesToday = todayPriorities
+    .filter((p) => (p.completedDates ?? []).includes(td))
+    .reduce((acc, p) => acc + (p.timeEstimateMinutes || 0), 0);
+
+  const topMustPriority = todayPriorities.find((p) => p.level === "must");
+  const isTopMustDone = topMustPriority ? (topMustPriority.completedDates ?? []).includes(td) : false;
+
+  // Week metrics
+  const weekStart = startOfWeek(now);
+  const weekDaysDates = useMemo(() => {
+    return Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+  }, [weekStart]);
+
+  const activePriorities = useMemo(() => {
+    return (state.priorities ?? []).filter((p) => (showArchived ? true : !p.archived));
+  }, [state.priorities, showArchived]);
+
+  const filteredPriorities = useMemo(() => {
+    if (filterLevel === "all") return activePriorities;
+    return activePriorities.filter((p) => p.level === filterLevel);
+  }, [activePriorities, filterLevel]);
+
+  // Open modal for new item
+  const openCreateDialog = () => {
+    setEditingItem(null);
+    setTitle("");
+    setDescription("");
+    setLevel("must");
+    setTimeEstimateMinutes(30);
+    setTimeBlock("morning");
+    setFrequency("daily");
+    setTargetDays([6, 0, 1, 2, 3, 4, 5]);
+    setWeeklyTargetCount(3);
+    setLinkedType("none");
+    setLinkedId("");
+    setDialogOpen(true);
+  };
+
+  // Open modal for editing
+  const openEditDialog = (item: PriorityItem) => {
+    setEditingItem(item);
+    setTitle(item.title);
+    setDescription(item.description || "");
+    setLevel(item.level);
+    setTimeEstimateMinutes(item.timeEstimateMinutes);
+    setTimeBlock(item.timeBlock);
+    setFrequency(item.frequency);
+    setTargetDays(item.targetDays || [6, 0, 1, 2, 3, 4, 5]);
+    setWeeklyTargetCount(item.weeklyTargetCount || 3);
+    setLinkedType(item.linkedType || "none");
+    setLinkedId(item.linkedId || "");
+    setDialogOpen(true);
+  };
+
+  // Save handler
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+
+    let linkedTitle: string | undefined = undefined;
+    if (linkedType === "passion" && linkedId) {
+      linkedTitle = state.interests.find((i) => i.id === linkedId)?.name;
+    } else if (linkedType === "goal" && linkedId) {
+      linkedTitle = state.goals.find((g) => g.id === linkedId)?.title;
+    } else if (linkedType === "problem" && linkedId) {
+      linkedTitle = state.problems.find((p) => p.id === linkedId)?.title;
+    } else if (linkedType === "skill" && linkedId) {
+      linkedTitle = state.skills.find((s) => s.id === linkedId)?.name;
+    }
+
+    if (editingItem) {
+      actions.updatePriority(editingItem.id, {
+        title: title.trim(),
+        description: description.trim() || undefined,
+        level,
+        timeEstimateMinutes,
+        timeBlock,
+        frequency,
+        targetDays,
+        weeklyTargetCount,
+        linkedType: linkedType === "none" ? undefined : linkedType,
+        linkedId: linkedType === "none" ? undefined : linkedId,
+        linkedTitle,
+      });
+      celebrate("message");
+    } else {
+      actions.addPriority({
+        title: title.trim(),
+        description: description.trim() || undefined,
+        level,
+        timeEstimateMinutes,
+        timeBlock,
+        frequency,
+        targetDays,
+        weeklyTargetCount,
+        linkedType: linkedType === "none" ? undefined : linkedType,
+        linkedId: linkedType === "none" ? undefined : linkedId,
+        linkedTitle,
+      });
+      celebrate("streak");
+    }
+
+    setDialogOpen(false);
+  };
+
+  // Quick inline add
+  const handleInlineAdd = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inlineTitle.trim()) return;
+
+    actions.addPriority({
+      title: inlineTitle.trim(),
+      level: "must",
+      timeEstimateMinutes: 30,
+      timeBlock: "anytime",
+      frequency: "daily",
+      targetDays: [6, 0, 1, 2, 3, 4, 5],
+    });
+
+    setInlineTitle("");
+    celebrate("streak");
+  };
+
+  const toggleDaySelection = (dayIndex: number) => {
+    setTargetDays((prev) =>
+      prev.includes(dayIndex) ? prev.filter((d) => d !== dayIndex) : [...prev, dayIndex]
+    );
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      {/* Header */}
+      <PageHeader
+        icon={<ListTodo className="size-6 text-amber-400" />}
+        title="أولوياتي وإيقاع اليوم"
+        subtitle="محرك تشغيل طاقتك لمتعدد الشغف: رتّب أولوياتك الحاسمة، حدد أوقاتها وتكرارها، وتخلص من شتات الاختيار."
+        actions={
+          <div className="flex items-center gap-2">
+            <Button
+              onClick={openCreateDialog}
+              className="gap-2 bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs h-9 px-3.5 shadow-md shadow-amber-500/20"
+            >
+              <Plus className="size-4" />
+              <span>إضافة أولوية جديدة</span>
+            </Button>
+          </div>
+        }
+      />
+
+      {/* Top 4 Executive Stat Cards */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 sm:gap-4">
+        <StatCard
+          icon={<CheckCircle2 className={cn("size-5", doneToday > 0 ? "text-emerald-400" : "text-zinc-500")} />}
+          label="إنجاز أولويات اليوم"
+          value={`${doneToday} / ${totalToday}`}
+          sub={
+            <div className="flex items-center gap-2 mt-1">
+              <Progress value={todayPct} className="h-1.5 flex-1 bg-white/10" />
+              <span className="font-feature-latin text-[0.65rem] tabular-nums font-bold text-zinc-300">
+                {todayPct}%
+              </span>
+            </div>
+          }
+          accent="amber"
+        />
+
+        <StatCard
+          icon={<Flame className={cn("size-5", isTopMustDone ? "text-amber-400 animate-pulse" : "text-amber-500/70")} />}
+          label="الأولوية الحاسمة اليوم 🔥"
+          value={
+            topMustPriority ? (
+              <span className={cn("truncate block text-sm", isTopMustDone && "text-emerald-400 line-through")}>
+                {topMustPriority.title}
+              </span>
+            ) : (
+              <span className="text-zinc-500 text-xs">لم تحدد بعد</span>
+            )
+          }
+          sub={
+            topMustPriority ? (
+              isTopMustDone ? (
+                <span className="text-emerald-400 font-bold">تمت بنجاح اليوم ✓</span>
+              ) : (
+                <span className="text-amber-400/90 font-bold">بانتظار إنجازك ⏳</span>
+              )
+            ) : (
+              <span className="text-zinc-500">أضف أهم مهمة في يومك</span>
+            )
+          }
+          accent="violet"
+        />
+
+        <StatCard
+          icon={<Clock className="size-5 text-sky-400" />}
+          label="الوقت المخطط لليوم"
+          value={formatMinutes(totalPlannedMinutesToday)}
+          sub={
+            <span className="text-zinc-400 text-[0.68rem]">
+              أنجزت منها:{" "}
+              <span className="font-bold text-emerald-400 font-mono">
+                {formatMinutes(donePlannedMinutesToday)}
+              </span>
+            </span>
+          }
+          accent="teal"
+        />
+
+        <StatCard
+          icon={<Layers className="size-5 text-fuchsia-400" />}
+          label="إجمالي بنك الأولويات"
+          value={activePriorities.length}
+          sub={
+            <span className="text-zinc-400 text-[0.68rem]">
+              منها{" "}
+              <span className="font-bold text-amber-300 font-mono">
+                {activePriorities.filter((p) => p.level === "must").length}
+              </span>{" "}
+              أولويات حاسمة
+            </span>
+          }
+          accent="fuchsia"
+        />
+      </div>
+
+      {/* Tabs Navigation */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/5 pb-2">
+        <div className="flex items-center gap-1.5 rounded-xl border border-white/8 bg-white/[0.02] p-1">
+          <button
+            onClick={() => setActiveTab("today")}
+            className={cn(
+              "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition",
+              activeTab === "today"
+                ? "bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm"
+                : "text-zinc-400 hover:text-zinc-200"
+            )}
+          >
+            <Sun className="size-3.5" />
+            <span>تركيز اليوم ({todayPriorities.length})</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab("week")}
+            className={cn(
+              "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition",
+              activeTab === "week"
+                ? "bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm"
+                : "text-zinc-400 hover:text-zinc-200"
+            )}
+          >
+            <CalendarDays className="size-3.5" />
+            <span>الجدول والتوزيع الأسبوعي</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab("all")}
+            className={cn(
+              "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition",
+              activeTab === "all"
+                ? "bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm"
+                : "text-zinc-400 hover:text-zinc-200"
+            )}
+          >
+            <Layers className="size-3.5" />
+            <span>بنك الأولويات ({activePriorities.length})</span>
+          </button>
+        </div>
+
+        {/* Level Filters for All Tab */}
+        {activeTab === "all" && (
+          <div className="flex items-center gap-1 text-xs">
+            <span className="text-zinc-500 text-[0.68rem] me-1">تصفية:</span>
+            {(["all", "must", "should", "could"] as const).map((lvl) => (
+              <button
+                key={lvl}
+                onClick={() => setFilterLevel(lvl)}
+                className={cn(
+                  "rounded-lg px-2.5 py-1 text-[0.68rem] font-bold transition border",
+                  filterLevel === lvl
+                    ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
+                    : "border-white/5 bg-white/[0.02] text-zinc-400 hover:text-zinc-200"
+                )}
+              >
+                {lvl === "all"
+                  ? "الكل"
+                  : lvl === "must"
+                  ? "🔥 حاسمة"
+                  : lvl === "should"
+                  ? "⚡ مساندة"
+                  : "🌿 مرنة"}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* ------------------------------------------------------------- */}
+      {/* TAB 1: TODAY'S FOCUS */}
+      {/* ------------------------------------------------------------- */}
+      {activeTab === "today" && (
+        <div className="flex flex-col gap-5">
+          {/* Quick inline priority bar */}
+          <GlassCard className="p-3 border-amber-500/20 bg-amber-500/[0.03]">
+            <form onSubmit={handleInlineAdd} className="flex items-center gap-2">
+              <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-amber-500/15 text-amber-400">
+                <Flame className="size-3.5" />
+              </span>
+              <Input
+                value={inlineTitle}
+                onChange={(e) => setInlineTitle(e.target.value)}
+                placeholder="أضف أولوية سريعة لليوم (مثال: كتابة مسودة رسالة البراند، تمرين 30 دقيقة...)"
+                className="h-9 border-none bg-transparent text-xs text-white placeholder:text-zinc-500 focus-visible:ring-0"
+              />
+              <Button
+                type="submit"
+                disabled={!inlineTitle.trim()}
+                size="sm"
+                className="h-8 px-3 gap-1 bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs shrink-0 shadow-sm"
+              >
+                <Plus className="size-3.5" />
+                <span>إضافة</span>
+              </Button>
+            </form>
+          </GlassCard>
+
+          {/* Today's Priorities List */}
+          {todayPriorities.length === 0 ? (
+            <GlassCard className="flex flex-col items-center gap-3 py-12 text-center border-dashed">
+              <span className="grid size-12 place-items-center rounded-2xl bg-white/5 text-amber-400">
+                <ListTodo className="size-6" />
+              </span>
+              <h3 className="text-base font-black text-white">لا توجد أولويات مجدولة لليوم</h3>
+              <p className="max-w-sm text-xs leading-relaxed text-zinc-400">
+                ابدأ بتحديد أولوية حاسمة واحدة على الأقل لليوم لتمنح طاقتك وجهة واضحة وتقضي على تشتت المهام.
+              </p>
+              <Button
+                onClick={openCreateDialog}
+                className="mt-2 gap-2 bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs h-9 px-4"
+              >
+                <Plus className="size-4" />
+                <span>أضف أولوية اليوم الأولى</span>
+              </Button>
+            </GlassCard>
+          ) : (
+            <div className="grid grid-cols-1 gap-3">
+              {todayPriorities.map((item) => {
+                const done = (item.completedDates ?? []).includes(td);
+                const cfg = LEVEL_CONFIG[item.level];
+                const tb = TIME_BLOCKS[item.timeBlock];
+                const TbIcon = tb.icon;
+
+                return (
+                  <motion.div
+                    key={item.id}
+                    layout
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className={cn(
+                      "group relative flex items-start sm:items-center justify-between gap-3 rounded-2xl border p-3.5 sm:p-4 transition-all",
+                      done
+                        ? "border-emerald-500/20 bg-emerald-500/[0.03] opacity-75"
+                        : cn("bg-white/[0.02] hover:bg-white/[0.04]", cfg.bgRing)
+                    )}
+                  >
+                    <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+                      {/* Checkbox */}
+                      <button
+                        type="button"
+                        aria-label={done ? "إلغاء الإنجاز" : "علّم كمنجز"}
+                        onClick={() => {
+                          actions.togglePriorityForDate(item.id, td);
+                          if (!done) celebrate("streak");
+                        }}
+                        className={cn(
+                          "grid size-6 sm:size-7 shrink-0 place-items-center rounded-lg border transition-all mt-0.5 sm:mt-0",
+                          done
+                            ? "border-emerald-400 bg-emerald-500 text-white shadow-[0_0_12px_rgba(16,185,129,0.4)]"
+                            : "border-white/20 bg-white/5 text-transparent hover:border-amber-400 hover:text-amber-400/50"
+                        )}
+                      >
+                        <Check className="size-4 stroke-[3]" />
+                      </button>
+
+                      {/* Content */}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={cn(
+                              "text-sm sm:text-base font-bold transition",
+                              done ? "text-zinc-500 line-through" : "text-white"
+                            )}
+                          >
+                            {item.title}
+                          </span>
+
+                          <span className={cn("rounded-md border px-2 py-0.5 text-[0.62rem] font-bold", cfg.badgeStyle)}>
+                            {cfg.icon} {cfg.label}
+                          </span>
+
+                          {item.linkedTitle && (
+                            <span className="rounded-md border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[0.6rem] text-zinc-400 flex items-center gap-1">
+                              <Compass className="size-2.5 text-violet-400" />
+                              <span>{item.linkedTitle}</span>
+                            </span>
+                          )}
+                        </div>
+
+                        {item.description && (
+                          <p className="mt-1 text-xs text-zinc-400 leading-relaxed max-w-xl">
+                            {item.description}
+                          </p>
+                        )}
+
+                        <div className="mt-2 flex flex-wrap items-center gap-3 text-[0.68rem] text-zinc-400">
+                          <span className="flex items-center gap-1 font-mono text-zinc-300">
+                            <Clock className="size-3 text-sky-400" />
+                            <span>{formatMinutes(item.timeEstimateMinutes)}</span>
+                          </span>
+
+                          <span className="flex items-center gap-1">
+                            <TbIcon className={cn("size-3", tb.color)} />
+                            <span>{tb.label}</span>
+                          </span>
+
+                          {item.frequency !== "daily" && (
+                            <span className="text-zinc-500">
+                              {item.frequency === "weekdays"
+                                ? "أيام العمل"
+                                : item.frequency === "weekly_count"
+                                ? `${item.weeklyTargetCount} مرات أسبوعياً`
+                                : "أيام محددة"}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex items-center gap-1 shrink-0 self-start sm:self-center">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => openEditDialog(item)}
+                        className="size-8 p-0 text-zinc-500 hover:text-zinc-200 hover:bg-white/5 rounded-lg"
+                      >
+                        <Edit3 className="size-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => actions.deletePriority(item.id)}
+                        className="size-8 p-0 text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </div>
+                  </motion.div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* TAB 2: WEEKLY DISTRIBUTION & RHYTHM */}
+      {/* ------------------------------------------------------------- */}
+      {activeTab === "week" && (
+        <div className="flex flex-col gap-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-zinc-400">
+              خريطة توزيع أولوياتك على مدار أيام الأسبوع لضمان توازن طاقتك:
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3">
+            {EGYPTIAN_WEEK_DAYS.map((day) => {
+              const isTodayDay = day.index === currentDayOfWeek;
+              const dayPriorities = (state.priorities ?? []).filter((p) =>
+                isScheduledForDay(p, day.index)
+              );
+              const totalDayMinutes = dayPriorities.reduce(
+                (acc, p) => acc + (p.timeEstimateMinutes || 0),
+                0
+              );
+
+              return (
+                <div
+                  key={day.index}
+                  className={cn(
+                    "flex flex-col justify-between rounded-2xl border p-3 transition-all min-h-[220px]",
+                    isTodayDay
+                      ? "border-amber-500/50 bg-amber-500/10 ring-2 ring-amber-500/30 shadow-[0_0_20px_rgba(245,158,11,0.15)]"
+                      : "border-white/5 bg-white/[0.015] hover:bg-white/[0.03]"
+                  )}
+                >
+                  <div>
+                    <div className="flex items-center justify-between border-b border-white/5 pb-2">
+                      <span
+                        className={cn(
+                          "text-sm font-black",
+                          isTodayDay ? "text-amber-300 font-extrabold" : "text-zinc-200"
+                        )}
+                      >
+                        {day.name}
+                      </span>
+                      {isTodayDay && (
+                        <Badge className="bg-amber-500/20 text-amber-300 border-amber-500/40 text-[0.6rem] px-1.5 py-0 font-bold">
+                          اليوم 🔥
+                        </Badge>
+                      )}
+                    </div>
+
+                    <div className="mt-2.5 flex flex-col gap-1.5">
+                      {dayPriorities.length === 0 ? (
+                        <span className="text-[0.68rem] text-zinc-600 py-4 text-center block">
+                          يوم راحة / مرن
+                        </span>
+                      ) : (
+                        dayPriorities.map((p) => {
+                          const cfg = LEVEL_CONFIG[p.level];
+                          return (
+                            <div
+                              key={p.id}
+                              className="rounded-lg border border-white/5 bg-white/[0.02] p-1.5 text-start"
+                            >
+                              <div className="flex items-center gap-1 text-[0.72rem] font-bold text-zinc-200 truncate">
+                                <span>{cfg.icon}</span>
+                                <span className="truncate">{p.title}</span>
+                              </div>
+                              <div className="mt-0.5 flex items-center justify-between text-[0.58rem] text-zinc-500 font-mono">
+                                <span>{p.timeEstimateMinutes}د</span>
+                                <span>{TIME_BLOCKS[p.timeBlock].label}</span>
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="border-t border-white/5 pt-2 mt-2 flex items-center justify-between text-[0.62rem] text-zinc-500 font-mono">
+                    <span>{dayPriorities.length} أولويات</span>
+                    <span>{formatMinutes(totalDayMinutes)}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* TAB 3: ALL PRIORITIES & ARCHIVE */}
+      {/* ------------------------------------------------------------- */}
+      {activeTab === "all" && (
+        <div className="flex flex-col gap-4">
+          <div className="flex items-center justify-between border-b border-white/5 pb-2">
+            <span className="text-xs text-zinc-400">
+              جميع أولوياتك المسجلة ({filteredPriorities.length}):
+            </span>
+            <label className="flex items-center gap-2 cursor-pointer text-xs text-zinc-400">
+              <input
+                type="checkbox"
+                checked={showArchived}
+                onChange={(e) => setShowArchived(e.target.checked)}
+                className="rounded border-zinc-700 bg-zinc-900 text-amber-500 focus:ring-0"
+              />
+              <span>إظهار المؤرشف</span>
+            </label>
+          </div>
+
+          {filteredPriorities.length === 0 ? (
+            <GlassCard className="flex flex-col items-center gap-2 py-10 text-center">
+              <span className="text-sm font-bold text-zinc-300">لا توجد أولويات في هذا التصنيف</span>
+              <span className="text-xs text-zinc-500">أضف أولويات جديدة لترتيب يومك وأسبوعك</span>
+            </GlassCard>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {filteredPriorities.map((item) => {
+                const cfg = LEVEL_CONFIG[item.level];
+                const tb = TIME_BLOCKS[item.timeBlock];
+                const TbIcon = tb.icon;
+
+                return (
+                  <GlassCard
+                    key={item.id}
+                    className={cn(
+                      "flex flex-col justify-between gap-3 p-4 border transition",
+                      item.archived ? "opacity-50 border-white/5" : cfg.bgRing
+                    )}
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <span className={cn("rounded-md border px-2 py-0.5 text-[0.65rem] font-bold", cfg.badgeStyle)}>
+                          {cfg.icon} {cfg.label}
+                        </span>
+
+                        <div className="flex items-center gap-1">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => openEditDialog(item)}
+                            className="size-7 p-0 text-zinc-500 hover:text-zinc-200"
+                          >
+                            <Edit3 className="size-3" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => actions.archivePriority(item.id)}
+                            title={item.archived ? "استعادة" : "أرشفة"}
+                            className="size-7 p-0 text-zinc-500 hover:text-amber-300"
+                          >
+                            {item.archived ? <RotateCcw className="size-3" /> : <Archive className="size-3" />}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => actions.deletePriority(item.id)}
+                            className="size-7 p-0 text-zinc-500 hover:text-rose-400"
+                          >
+                            <Trash2 className="size-3" />
+                          </Button>
+                        </div>
+                      </div>
+
+                      <h4 className="mt-2 text-sm font-black text-white">{item.title}</h4>
+                      {item.description && (
+                        <p className="mt-1 text-xs text-zinc-400 leading-relaxed">
+                          {item.description}
+                        </p>
+                      )}
+
+                      {item.linkedTitle && (
+                        <div className="mt-2 flex items-center gap-1 text-[0.65rem] text-violet-300">
+                          <Compass className="size-3" />
+                          <span>مرتبط بـ: {item.linkedTitle}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="border-t border-white/5 pt-2 flex flex-col gap-1.5 text-[0.65rem] text-zinc-400">
+                      <div className="flex items-center justify-between">
+                        <span className="flex items-center gap-1">
+                          <Clock className="size-3 text-sky-400" />
+                          <span>{formatMinutes(item.timeEstimateMinutes)}</span>
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <TbIcon className={cn("size-3", tb.color)} />
+                          <span>{tb.label}</span>
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between text-zinc-500 font-mono text-[0.6rem]">
+                        <span>
+                          {item.frequency === "daily"
+                            ? "يومياً"
+                            : item.frequency === "weekdays"
+                            ? "أيام العمل"
+                            : item.frequency === "weekly_count"
+                            ? `${item.weeklyTargetCount} مرات أسبوعياً`
+                            : "أيام محددة"}
+                        </span>
+                        <span>أنجزت {(item.completedDates ?? []).length} مرة</span>
+                      </div>
+                    </div>
+                  </GlassCard>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* DIALOG: CREATE / EDIT PRIORITY */}
+      {/* ------------------------------------------------------------- */}
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto thin-scrollbar bg-[#0d0d12] border-white/10">
+          <DialogHeader>
+            <DialogTitle className="text-base font-black text-white flex items-center gap-2">
+              <ListTodo className="size-5 text-amber-400" />
+              <span>{editingItem ? "تعديل الأولوية" : "إضافة أولوية جديدة"}</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-zinc-400">
+              حدّد مستواها، وقتها المقترح، وتكرارها الأسبوعي لتنظيم طاقتك.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSave} className="flex flex-col gap-4 mt-2">
+            {/* Title */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-bold text-zinc-300">عنوان الأولوية *</Label>
+              <Input
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="مثال: كتابة مسودة رسالة البراند، قراءة 20 صفحة، مراجعة الكود..."
+                className="bg-white/[0.03] border-white/10 focus-visible:border-amber-400"
+                required
+              />
+            </div>
+
+            {/* Description */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-bold text-zinc-300">ملاحظة أو تفاصيل إضافية (اختياري)</Label>
+              <Textarea
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="إيه النتيجة المطلوبة بالضبط عشان تعتبر الأولوية دي خلصت؟"
+                rows={2}
+                className="bg-white/[0.03] border-white/10 focus-visible:border-amber-400 text-xs"
+              />
+            </div>
+
+            {/* Level (Must, Should, Could) */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-bold text-zinc-300">درجة الأهمية والحسم</Label>
+              <div className="grid grid-cols-3 gap-2">
+                {(["must", "should", "could"] as const).map((lvl) => {
+                  const cfg = LEVEL_CONFIG[lvl];
+                  const selected = level === lvl;
+                  return (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => setLevel(lvl)}
+                      className={cn(
+                        "flex flex-col items-center gap-1 rounded-xl border p-2.5 text-center transition",
+                        selected
+                          ? "border-amber-500/60 bg-amber-500/15 text-white ring-1 ring-amber-500/40"
+                          : "border-white/5 bg-white/[0.02] text-zinc-400 hover:border-white/20"
+                      )}
+                    >
+                      <span className="text-base">{cfg.icon}</span>
+                      <span className="text-xs font-bold">{cfg.label}</span>
+                      <span className="text-[0.6rem] text-zinc-500 leading-tight">
+                        {lvl === "must" ? "حاسمة لليوم" : lvl === "should" ? "مساندة وتقدم" : "مرنة واستكشاف"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Time Estimate & Time Block */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-bold text-zinc-300">الوقت التقديري</Label>
+                <div className="flex flex-wrap gap-1.5">
+                  {[15, 30, 45, 60, 90, 120].map((mins) => (
+                    <button
+                      key={mins}
+                      type="button"
+                      onClick={() => setTimeEstimateMinutes(mins)}
+                      className={cn(
+                        "rounded-lg px-2.5 py-1 font-mono text-xs transition border",
+                        timeEstimateMinutes === mins
+                          ? "border-amber-500/50 bg-amber-500/20 text-amber-300 font-bold"
+                          : "border-white/5 bg-white/[0.02] text-zinc-400 hover:text-zinc-200"
+                      )}
+                    >
+                      {mins}د
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-bold text-zinc-300">فترة اليوم المفضلة</Label>
+                <select
+                  value={timeBlock}
+                  onChange={(e) => setTimeBlock(e.target.value as PriorityTimeBlock)}
+                  className="w-full h-9 rounded-xl border border-white/10 bg-[#12121a] px-2.5 text-xs text-zinc-200 outline-none focus:border-amber-400"
+                >
+                  <option value="morning">☀️ الصباح الباكر</option>
+                  <option value="afternoon">🌤️ فترة الظهيرة</option>
+                  <option value="evening">🌙 فترة المساء</option>
+                  <option value="anytime">⚡ أي وقت (مرن)</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Frequency */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-bold text-zinc-300">نمط التكرار الأسبوعي</Label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {[
+                  { id: "daily", label: "يومياً" },
+                  { id: "weekdays", label: "أيام العمل" },
+                  { id: "custom_days", label: "أيام محددة" },
+                  { id: "weekly_count", label: "مرات بالأسبوع" },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setFrequency(f.id as PriorityFrequency)}
+                    className={cn(
+                      "rounded-xl border py-2 text-xs font-bold transition text-center",
+                      frequency === f.id
+                        ? "border-amber-500/50 bg-amber-500/15 text-amber-300"
+                        : "border-white/5 bg-white/[0.02] text-zinc-400 hover:text-zinc-200"
+                    )}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Custom Days Picker */}
+              {frequency === "custom_days" && (
+                <div className="pt-2">
+                  <span className="text-[0.68rem] text-zinc-400 block mb-1.5">
+                    اختر الأيام التي تطبق فيها هذه الأولوية:
+                  </span>
+                  <div className="grid grid-cols-7 gap-1">
+                    {EGYPTIAN_WEEK_DAYS.map((d) => {
+                      const selected = targetDays.includes(d.index);
+                      return (
+                        <button
+                          key={d.index}
+                          type="button"
+                          onClick={() => toggleDaySelection(d.index)}
+                          className={cn(
+                            "rounded-lg py-1.5 text-xs font-bold transition text-center border",
+                            selected
+                              ? "border-amber-500/50 bg-amber-500/20 text-amber-300"
+                              : "border-white/5 bg-white/[0.02] text-zinc-500"
+                          )}
+                        >
+                          {d.short}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Weekly Count Picker */}
+              {frequency === "weekly_count" && (
+                <div className="pt-2 flex items-center gap-3">
+                  <span className="text-xs text-zinc-400">كم مرة في الأسبوع؟</span>
+                  <div className="flex items-center gap-1">
+                    {[1, 2, 3, 4, 5].map((cnt) => (
+                      <button
+                        key={cnt}
+                        type="button"
+                        onClick={() => setWeeklyTargetCount(cnt)}
+                        className={cn(
+                          "size-8 rounded-lg font-mono text-xs font-bold transition border",
+                          weeklyTargetCount === cnt
+                            ? "border-amber-500/50 bg-amber-500/20 text-amber-300"
+                            : "border-white/5 bg-white/[0.02] text-zinc-400"
+                        )}
+                      >
+                        {cnt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Optional Brain Link */}
+            <div className="space-y-1.5 border-t border-white/5 pt-3">
+              <Label className="text-xs font-bold text-zinc-300 flex items-center gap-1.5">
+                <Compass className="size-3.5 text-violet-400" />
+                <span>ربط بمحاور الشغف والرسالة (اختياري)</span>
+              </Label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <select
+                  value={linkedType}
+                  onChange={(e) => {
+                    setLinkedType(e.target.value as any);
+                    setLinkedId("");
+                  }}
+                  className="h-9 rounded-xl border border-white/10 bg-[#12121a] px-2.5 text-xs text-zinc-300 outline-none"
+                >
+                  <option value="none">بدون ربط (عام)</option>
+                  <option value="passion">🔥 شغف من محرك الشغف</option>
+                  <option value="goal">🎯 هدف من أهدافك</option>
+                  <option value="problem">🧩 مشكلة من بنك المشاكل</option>
+                  <option value="skill">📈 مهارة مستهدفة</option>
+                </select>
+
+                {linkedType === "passion" && (
+                  <select
+                    value={linkedId}
+                    onChange={(e) => setLinkedId(e.target.value)}
+                    className="h-9 rounded-xl border border-white/10 bg-[#12121a] px-2.5 text-xs text-zinc-300 outline-none"
+                  >
+                    <option value="">اختر الشغف المرتبط...</option>
+                    {state.interests.map((i) => (
+                      <option key={i.id} value={i.id}>
+                        {i.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                {linkedType === "goal" && (
+                  <select
+                    value={linkedId}
+                    onChange={(e) => setLinkedId(e.target.value)}
+                    className="h-9 rounded-xl border border-white/10 bg-[#12121a] px-2.5 text-xs text-zinc-300 outline-none"
+                  >
+                    <option value="">اختر الهدف المرتبط...</option>
+                    {state.goals.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.title}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                {linkedType === "problem" && (
+                  <select
+                    value={linkedId}
+                    onChange={(e) => setLinkedId(e.target.value)}
+                    className="h-9 rounded-xl border border-white/10 bg-[#12121a] px-2.5 text-xs text-zinc-300 outline-none"
+                  >
+                    <option value="">اختر المشكلة المرتبطة...</option>
+                    {state.problems.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.title}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                {linkedType === "skill" && (
+                  <select
+                    value={linkedId}
+                    onChange={(e) => setLinkedId(e.target.value)}
+                    className="h-9 rounded-xl border border-white/10 bg-[#12121a] px-2.5 text-xs text-zinc-300 outline-none"
+                  >
+                    <option value="">اختر المهارة المرتبطة...</option>
+                    {state.skills.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            </div>
+
+            {/* Submit */}
+            <div className="flex items-center justify-end gap-2 border-t border-white/5 pt-3 mt-1">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setDialogOpen(false)}
+                className="text-xs text-zinc-400 hover:text-white"
+              >
+                إلغاء
+              </Button>
+              <Button
+                type="submit"
+                className="bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs h-9 px-4 shadow-sm"
+              >
+                {editingItem ? "حفظ التعديلات" : "إضافة الأولوية"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

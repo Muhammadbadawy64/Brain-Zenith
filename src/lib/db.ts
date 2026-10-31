@@ -77,6 +77,7 @@ export function emptyBrain(): BrainState {
     pillars: [],
     inspirations: [],
     goals: [],
+    priorities: [],
     weeklyReviews: [],
     notes: [],
     books: [],
@@ -278,6 +279,7 @@ export function migrate(raw: unknown): BrainState {
   loaded.streakLogs = loaded.streakLogs || [];
   loaded.identitySnapshots = loaded.identitySnapshots || [];
   loaded.weeklyReviews = loaded.weeklyReviews || [];
+  loaded.priorities = loaded.priorities || [];
   loaded.books = loaded.books || [];
   loaded.courses = loaded.courses || [];
   loaded.lessons = loaded.lessons || [];
@@ -292,6 +294,7 @@ export function migrate(raw: unknown): BrainState {
     if (loaded.settings.morningDigestHour === undefined) loaded.settings.morningDigestHour = 8;
     if (loaded.settings.eveningDigestHour === undefined) loaded.settings.eveningDigestHour = 21;
     if (loaded.settings.notifyGoals === undefined) loaded.settings.notifyGoals = true;
+    if (loaded.settings.notifyPriorities === undefined) loaded.settings.notifyPriorities = true;
     if (loaded.settings.notifyStudy === undefined) loaded.settings.notifyStudy = true;
     if (loaded.settings.notifyProblems === undefined) loaded.settings.notifyProblems = true;
     if (loaded.settings.notifyIncubator === undefined) loaded.settings.notifyIncubator = true;
@@ -322,6 +325,7 @@ export function hasMeaningfulData(state: BrainState | null): boolean {
   const interestsCount = state.interests?.length ?? 0;
   const experimentsCount = state.experiments?.length ?? 0;
   const journalCount = state.journal?.length ?? 0;
+  const prioritiesCount = state.priorities?.length ?? 0;
   const ideasCount = state.ideas?.length ?? 0;
   const booksCount = state.books?.length ?? 0;
   const messageDraft = (state.message?.draft || state.message?.refinedDraft || "").trim();
@@ -332,6 +336,7 @@ export function hasMeaningfulData(state: BrainState | null): boolean {
     interestsCount > 0 ||
     experimentsCount > 0 ||
     journalCount > 0 ||
+    prioritiesCount > 0 ||
     ideasCount > 0 ||
     booksCount > 0 ||
     messageDraft.length > 0

@@ -15,6 +15,9 @@ import {
   ArrowLeft,
   PartyPopper,
   Sparkles,
+  ListTodo,
+  Clock,
+  Flame,
 } from "lucide-react";
 import { useBrain } from "@/components/store";
 import {
@@ -137,11 +140,38 @@ export function TodayBriefDialog({
     [state.problems]
   );
 
+  const todayPriorities = useMemo(() => {
+    const dayOfWeek = now.getDay();
+    const list = (state.priorities ?? []).filter((p) => {
+      if (p.archived) return false;
+      if (p.frequency === "daily") return true;
+      if (p.frequency === "weekdays") return dayOfWeek !== 5; // الجمعة إجازة
+      if (p.frequency === "custom_days" && p.targetDays) return p.targetDays.includes(dayOfWeek);
+      if (p.frequency === "weekly_count") return true;
+      return true;
+    });
+
+    return list.sort((a, b) => {
+      const aDone = (a.completedDates ?? []).includes(td) ? 1 : 0;
+      const bDone = (b.completedDates ?? []).includes(td) ? 1 : 0;
+      if (aDone !== bDone) return aDone - bDone;
+      const weight = { must: 0, should: 1, could: 2 };
+      return (weight[a.level] ?? 1) - (weight[b.level] ?? 1);
+    });
+  }, [state.priorities, now, td]);
+
   const totalLessons = todayLessons.length;
   const doneLessons = todayLessons.filter((l) => l.completed).length;
   const pendingGoals = activeGoals.filter((g) => !(g.checkins ?? []).some((c) => c.date === td)).length;
+  const donePrioritiesCount = todayPriorities.filter((p) => (p.completedDates ?? []).includes(td)).length;
+  const pendingPrioritiesCount = todayPriorities.length - donePrioritiesCount;
 
-  const allClear = totalLessons > 0 && doneLessons === totalLessons && pendingGoals === 0 && !focusProblem;
+  const allClear =
+    (totalLessons > 0 || todayPriorities.length > 0 || activeGoals.length > 0) &&
+    doneLessons === totalLessons &&
+    pendingPrioritiesCount === 0 &&
+    pendingGoals === 0 &&
+    !focusProblem;
 
   const go = (href: string) => {
     onOpenChange(false);
@@ -181,6 +211,116 @@ export function TodayBriefDialog({
           </motion.div>
         ) : (
           <div className="flex flex-col gap-3">
+            {/* 0. Today's Priorities */}
+            {todayPriorities.length > 0 ? (
+              <SectionCard
+                icon={<ListTodo className="size-3.5 text-amber-400" />}
+                title="أولوياتك لليوم"
+                count={pendingPrioritiesCount}
+              >
+                <div className="flex flex-col gap-1.5">
+                  {todayPriorities.map((p) => {
+                    const done = (p.completedDates ?? []).includes(td);
+                    const levelLabel =
+                      p.level === "must" ? "🔥 حاسمة" : p.level === "should" ? "⚡ مساندة" : "🌿 مرنة";
+                    const levelStyle =
+                      p.level === "must"
+                        ? "text-amber-300 border-amber-500/30 bg-amber-500/10"
+                        : p.level === "should"
+                        ? "text-sky-300 border-sky-500/30 bg-sky-500/10"
+                        : "text-emerald-300 border-emerald-500/30 bg-emerald-500/10";
+                    const timeBlockLabel =
+                      p.timeBlock === "morning"
+                        ? "☀️ صباحاً"
+                        : p.timeBlock === "afternoon"
+                        ? "🌤️ ظهراً"
+                        : p.timeBlock === "evening"
+                        ? "🌙 مساءً"
+                        : null;
+
+                    return (
+                      <div
+                        key={p.id}
+                        className={cn(
+                          "flex items-center gap-2.5 rounded-xl border border-white/5 bg-white/[0.02] px-2.5 py-2 transition",
+                          done && "opacity-60 bg-white/[0.01]"
+                        )}
+                      >
+                        <button
+                          type="button"
+                          aria-label={done ? "إلغاء الإنجاز" : "علّم كمنجز"}
+                          onClick={() => {
+                            actions.togglePriorityForDate(p.id, td);
+                            if (!done) celebrate("streak");
+                          }}
+                          className={cn(
+                            "grid size-5 shrink-0 place-items-center rounded-md border transition",
+                            done
+                              ? "border-transparent bg-emerald-500 text-white"
+                              : "border-white/25 text-transparent hover:border-amber-400/50"
+                          )}
+                        >
+                          <Check className="size-3.5" />
+                        </button>
+                        <div className="min-w-0 flex-1">
+                          <span
+                            className={cn(
+                              "block truncate text-[0.78rem] font-bold",
+                              done ? "text-zinc-500 line-through" : "text-zinc-100"
+                            )}
+                          >
+                            {p.title}
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <span className={cn("rounded-md border px-1.5 py-0.5 text-[0.6rem] font-bold", levelStyle)}>
+                            {levelLabel}
+                          </span>
+                          {p.timeEstimateMinutes > 0 && (
+                            <span className="flex items-center gap-1 text-[0.6rem] text-zinc-400 font-mono">
+                              <Clock className="size-2.5" />
+                              <span>{p.timeEstimateMinutes}د</span>
+                            </span>
+                          )}
+                          {timeBlockLabel && (
+                            <span className="hidden sm:inline text-[0.6rem] text-zinc-500">
+                              {timeBlockLabel}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  <div className="flex items-center justify-between border-t border-white/5 pt-2 mt-1">
+                    <span className="text-[0.65rem] text-zinc-500 font-mono">
+                      {donePrioritiesCount} من {todayPriorities.length} أولويات مكتملة
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => go("/priorities")}
+                      className="text-[0.65rem] font-bold text-amber-300 hover:text-amber-200 hover:underline"
+                    >
+                      إدارة الأولويات ←
+                    </button>
+                  </div>
+                </div>
+              </SectionCard>
+            ) : (
+              <div className="flex items-center justify-between rounded-xl border border-white/5 bg-white/[0.02] p-2.5">
+                <div className="flex items-center gap-2">
+                  <ListTodo className="size-4 text-amber-400" />
+                  <span className="text-xs text-zinc-300">لم ترتب أولوياتك بعد لليوم</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => go("/priorities")}
+                  className="text-xs font-bold text-amber-400 hover:text-amber-300 hover:underline"
+                >
+                  رتّب أولوياتك ←
+                </button>
+              </div>
+            )}
+
             {/* 1. Today's lessons */}
             {totalLessons > 0 && (
               <SectionCard
