@@ -154,8 +154,9 @@ export default function PrioritiesPage() {
   const [targetDays, setTargetDays] = useState<number[]>([6, 0, 1, 2, 3, 4, 5]);
   const [weeklyTargetCount, setWeeklyTargetCount] = useState(3);
   const [dailyTargetCount, setDailyTargetCount] = useState(1);
-  const [linkedType, setLinkedType] = useState<"passion" | "goal" | "problem" | "skill" | "custom" | "none">("none");
-  const [linkedId, setLinkedId] = useState<string>("");
+  const [linkedGoalMode, setLinkedGoalMode] = useState<"none" | "existing" | "custom">("none");
+  const [selectedGoalId, setSelectedGoalId] = useState<string>("");
+  const [customGoalTitle, setCustomGoalTitle] = useState<string>("");
 
   // Quick inline add for today
   const [inlineTitle, setInlineTitle] = useState("");
@@ -287,8 +288,9 @@ export default function PrioritiesPage() {
     setTargetDays([6, 0, 1, 2, 3, 4, 5]);
     setWeeklyTargetCount(3);
     setDailyTargetCount(1);
-    setLinkedType("none");
-    setLinkedId("");
+    setLinkedGoalMode("none");
+    setSelectedGoalId("");
+    setCustomGoalTitle("");
     setDialogOpen(true);
   };
 
@@ -304,8 +306,19 @@ export default function PrioritiesPage() {
     setTargetDays(item.targetDays || [6, 0, 1, 2, 3, 4, 5]);
     setWeeklyTargetCount(item.weeklyTargetCount || 3);
     setDailyTargetCount(item.dailyTargetCount || 1);
-    setLinkedType(item.linkedType || "none");
-    setLinkedId(item.linkedId || "");
+    if (item.linkedType === "goal" && item.linkedId) {
+      setLinkedGoalMode("existing");
+      setSelectedGoalId(item.linkedId);
+      setCustomGoalTitle(item.linkedTitle || "");
+    } else if (item.linkedTitle) {
+      setLinkedGoalMode("custom");
+      setSelectedGoalId("");
+      setCustomGoalTitle(item.linkedTitle);
+    } else {
+      setLinkedGoalMode("none");
+      setSelectedGoalId("");
+      setCustomGoalTitle("");
+    }
     setDialogOpen(true);
   };
 
@@ -314,15 +327,18 @@ export default function PrioritiesPage() {
     e.preventDefault();
     if (!title.trim()) return;
 
-    let linkedTitle: string | undefined = undefined;
-    if (linkedType === "passion" && linkedId) {
-      linkedTitle = state.interests.find((i) => i.id === linkedId)?.name;
-    } else if (linkedType === "goal" && linkedId) {
-      linkedTitle = state.goals.find((g) => g.id === linkedId)?.title;
-    } else if (linkedType === "problem" && linkedId) {
-      linkedTitle = state.problems.find((p) => p.id === linkedId)?.title;
-    } else if (linkedType === "skill" && linkedId) {
-      linkedTitle = state.skills.find((s) => s.id === linkedId)?.name;
+    let finalLinkedType: PriorityItem["linkedType"] = undefined;
+    let finalLinkedId: string | undefined = undefined;
+    let finalLinkedTitle: string | undefined = undefined;
+
+    if (linkedGoalMode === "existing" && selectedGoalId) {
+      const g = state.goals?.find((goal) => goal.id === selectedGoalId);
+      finalLinkedType = "goal";
+      finalLinkedId = selectedGoalId;
+      finalLinkedTitle = g?.title;
+    } else if (linkedGoalMode === "custom" && customGoalTitle.trim()) {
+      finalLinkedType = "custom";
+      finalLinkedTitle = customGoalTitle.trim();
     }
 
     if (editingItem) {
@@ -336,9 +352,9 @@ export default function PrioritiesPage() {
         targetDays,
         weeklyTargetCount,
         dailyTargetCount,
-        linkedType: linkedType === "none" ? undefined : linkedType,
-        linkedId: linkedType === "none" ? undefined : linkedId,
-        linkedTitle,
+        linkedType: finalLinkedType,
+        linkedId: finalLinkedId,
+        linkedTitle: finalLinkedTitle,
       });
       celebrate("message");
     } else {
@@ -352,9 +368,9 @@ export default function PrioritiesPage() {
         targetDays,
         weeklyTargetCount,
         dailyTargetCount,
-        linkedType: linkedType === "none" ? undefined : linkedType,
-        linkedId: linkedType === "none" ? undefined : linkedId,
-        linkedTitle,
+        linkedType: finalLinkedType,
+        linkedId: finalLinkedId,
+        linkedTitle: finalLinkedTitle,
       });
       celebrate("streak");
     }
@@ -686,11 +702,22 @@ export default function PrioritiesPage() {
                             {cfg.icon} {cfg.label}
                           </span>
 
-                          {item.linkedTitle && (
-                            <span className="rounded-md border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[0.6rem] text-zinc-400 flex items-center gap-1">
-                              <Compass className="size-2.5 text-violet-400" />
-                              <span>{item.linkedTitle}</span>
-                            </span>
+                          {/* Prominent Linked Goal */}
+                          {item.linkedTitle ? (
+                            <div className="flex items-center gap-1.5 text-xs text-amber-200/90 font-medium bg-amber-500/10 border border-amber-500/25 px-2.5 py-0.5 rounded-lg">
+                              <Target className="size-3 text-amber-400 shrink-0" />
+                              <span className="text-[0.65rem] text-zinc-400">الهدف:</span>
+                              <span className="font-bold text-amber-300">{item.linkedTitle}</span>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => openEditDialog(item)}
+                              className="flex items-center gap-1 text-[0.65rem] text-zinc-500 hover:text-amber-300 transition"
+                            >
+                              <Target className="size-2.5 text-zinc-600" />
+                              <span>+ ربط بهدف</span>
+                            </button>
                           )}
 
                           {/* Multi-rep Counter Badge */}
@@ -1019,9 +1046,10 @@ export default function PrioritiesPage() {
                       )}
 
                       {item.linkedTitle && (
-                        <div className="mt-2 flex items-center gap-1 text-[0.65rem] text-violet-300">
-                          <Compass className="size-3" />
-                          <span>مرتبط بـ: {item.linkedTitle}</span>
+                        <div className="mt-2 flex items-center gap-1.5 text-xs text-amber-200/90 font-medium bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 rounded-lg w-fit">
+                          <Target className="size-3 text-amber-400" />
+                          <span className="text-[0.62rem] text-zinc-400">الهدف:</span>
+                          <span className="font-bold text-amber-300">{item.linkedTitle}</span>
                         </div>
                       )}
                     </div>
@@ -1193,14 +1221,120 @@ export default function PrioritiesPage() {
           <form onSubmit={handleSave} className="flex flex-col gap-4 mt-2">
             {/* Title */}
             <div className="space-y-1.5">
-              <Label className="text-xs font-bold text-zinc-300">عنوان الأولوية *</Label>
+              <Label className="text-xs font-bold text-zinc-300">اسم الأولوية اليومية *</Label>
               <Input
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="مثال: الصلوات الخمس في وقتها، كتابة مسودة رسالة البراند..."
+                placeholder="مثال: الصلوات الخمس في وقتها، قراءة 20 صفحة، العمل على المشروع..."
                 className="bg-white/[0.03] border-white/10 focus-visible:border-amber-400"
                 required
               />
+            </div>
+
+            {/* Linked Goal Concept Section */}
+            <div className="space-y-2 rounded-xl border border-amber-500/25 bg-amber-500/[0.04] p-3">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                  <Target className="size-3.5 text-amber-400" />
+                  <span>الهدف المرتبط بهذه الأولوية (اختياري)</span>
+                </Label>
+                <span className="text-[0.62rem] text-zinc-400">
+                  لوضوح الرؤية والمعرفة
+                </span>
+              </div>
+
+              {/* Mode Selection Pills */}
+              <div className="grid grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setLinkedGoalMode("existing")}
+                  className={cn(
+                    "flex items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-bold transition border",
+                    linkedGoalMode === "existing"
+                      ? "border-amber-500/50 bg-amber-500/20 text-amber-200"
+                      : "border-white/5 bg-white/[0.02] text-zinc-400 hover:text-zinc-200"
+                  )}
+                >
+                  <Target className="size-3" />
+                  <span>من أهدافي</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setLinkedGoalMode("custom")}
+                  className={cn(
+                    "flex items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-bold transition border",
+                    linkedGoalMode === "custom"
+                      ? "border-amber-500/50 bg-amber-500/20 text-amber-200"
+                      : "border-white/5 bg-white/[0.02] text-zinc-400 hover:text-zinc-200"
+                  )}
+                >
+                  <Edit3 className="size-3" />
+                  <span>كتابة هدف مخصص</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLinkedGoalMode("none");
+                    setSelectedGoalId("");
+                    setCustomGoalTitle("");
+                  }}
+                  className={cn(
+                    "rounded-lg py-1.5 text-xs font-bold transition border text-center",
+                    linkedGoalMode === "none"
+                      ? "border-white/20 bg-white/10 text-white"
+                      : "border-white/5 bg-white/[0.02] text-zinc-500 hover:text-zinc-300"
+                  )}
+                >
+                  بدون ربط
+                </button>
+              </div>
+
+              {/* Mode: Existing Goal dropdown */}
+              {linkedGoalMode === "existing" && (
+                <div className="pt-1">
+                  {state.goals && state.goals.length > 0 ? (
+                    <select
+                      value={selectedGoalId}
+                      onChange={(e) => setSelectedGoalId(e.target.value)}
+                      className="w-full h-9 rounded-xl border border-white/10 bg-[#12121a] px-2.5 text-xs text-zinc-200 outline-none focus:border-amber-400"
+                    >
+                      <option value="">اختر هدفاً من أهدافك المسجلة بالمنصة...</option>
+                      {state.goals.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          🎯 {g.title}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div className="rounded-lg border border-white/5 bg-black/30 p-2 text-center text-xs text-zinc-400">
+                      <span>لم تسجل أهدافاً كبرى بعد في صفحة الأهداف. يمكنك كتابة هدف مخصص الآن:</span>
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="sm"
+                        onClick={() => setLinkedGoalMode("custom")}
+                        className="text-amber-400 text-xs p-0 h-auto font-bold block mx-auto mt-1"
+                      >
+                        التبديل إلى كتابة هدف مخصص ←
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Mode: Custom Goal text input */}
+              {linkedGoalMode === "custom" && (
+                <div className="pt-1">
+                  <Input
+                    value={customGoalTitle}
+                    onChange={(e) => setCustomGoalTitle(e.target.value)}
+                    placeholder="اكتب الهدف الذي تخدمه هذه الأولوية (مثال: ختم 3 كتب هذا الشهر، المحافظة على الصلاة...)"
+                    className="h-9 bg-black/40 border-white/10 text-xs text-white placeholder:text-zinc-500 focus-visible:border-amber-400"
+                  />
+                </div>
+              )}
             </div>
 
             {/* Description */}
@@ -1399,89 +1533,7 @@ export default function PrioritiesPage() {
               )}
             </div>
 
-            {/* Optional Brain Link */}
-            <div className="space-y-1.5 border-t border-white/5 pt-3">
-              <Label className="text-xs font-bold text-zinc-300 flex items-center gap-1.5">
-                <Compass className="size-3.5 text-violet-400" />
-                <span>ربط بمحاور الشغف والرسالة (اختياري)</span>
-              </Label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <select
-                  value={linkedType}
-                  onChange={(e) => {
-                    setLinkedType(e.target.value as any);
-                    setLinkedId("");
-                  }}
-                  className="h-9 rounded-xl border border-white/10 bg-[#12121a] px-2.5 text-xs text-zinc-300 outline-none"
-                >
-                  <option value="none">بدون ربط (عام)</option>
-                  <option value="passion">🔥 شغف من محرك الشغف</option>
-                  <option value="goal">🎯 هدف من أهدافك</option>
-                  <option value="problem">🧩 مشكلة من بنك المشاكل</option>
-                  <option value="skill">📈 مهارة مستهدفة</option>
-                </select>
 
-                {linkedType === "passion" && (
-                  <select
-                    value={linkedId}
-                    onChange={(e) => setLinkedId(e.target.value)}
-                    className="h-9 rounded-xl border border-white/10 bg-[#12121a] px-2.5 text-xs text-zinc-300 outline-none"
-                  >
-                    <option value="">اختر الشغف المرتبط...</option>
-                    {state.interests.map((i) => (
-                      <option key={i.id} value={i.id}>
-                        {i.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-
-                {linkedType === "goal" && (
-                  <select
-                    value={linkedId}
-                    onChange={(e) => setLinkedId(e.target.value)}
-                    className="h-9 rounded-xl border border-white/10 bg-[#12121a] px-2.5 text-xs text-zinc-300 outline-none"
-                  >
-                    <option value="">اختر الهدف المرتبط...</option>
-                    {state.goals.map((g) => (
-                      <option key={g.id} value={g.id}>
-                        {g.title}
-                      </option>
-                    ))}
-                  </select>
-                )}
-
-                {linkedType === "problem" && (
-                  <select
-                    value={linkedId}
-                    onChange={(e) => setLinkedId(e.target.value)}
-                    className="h-9 rounded-xl border border-white/10 bg-[#12121a] px-2.5 text-xs text-zinc-300 outline-none"
-                  >
-                    <option value="">اختر المشكلة المرتبطة...</option>
-                    {state.problems.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.title}
-                      </option>
-                    ))}
-                  </select>
-                )}
-
-                {linkedType === "skill" && (
-                  <select
-                    value={linkedId}
-                    onChange={(e) => setLinkedId(e.target.value)}
-                    className="h-9 rounded-xl border border-white/10 bg-[#12121a] px-2.5 text-xs text-zinc-300 outline-none"
-                  >
-                    <option value="">اختر المهارة المرتبطة...</option>
-                    {state.skills.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-            </div>
 
             {/* Submit */}
             <div className="flex items-center justify-end gap-2 border-t border-white/5 pt-3 mt-1">

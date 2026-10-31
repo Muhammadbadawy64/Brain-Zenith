@@ -2581,6 +2581,7 @@ export function togglePriorityForDate(
       // Uncheck
       p.completedDates = p.completedDates.filter((d) => d !== date);
       p.dailyCompletions[date] = 0;
+      p.timeSpentMinutes[date] = 0;
       // Also purge any accidental streakLogs that had been generated for this priority
       if (state.streakLogs) {
         state.streakLogs = state.streakLogs.filter(
@@ -2624,12 +2625,20 @@ export function recordPriorityProgress(
     const target = p.dailyTargetCount || 1;
     const current = p.dailyCompletions[date] || 0;
     const nextCount = Math.max(0, Math.min(target, current + delta));
+    const actualDelta = nextCount - current;
     p.dailyCompletions[date] = nextCount;
 
-    // Credit proportional time on increment
-    if (delta > 0 && target > 0) {
+    // Credit or deduct proportional time with reps
+    if (target > 0 && actualDelta !== 0) {
       const minutesPerRep = Math.max(5, Math.round((p.timeEstimateMinutes || 30) / target));
-      p.timeSpentMinutes[date] = (p.timeSpentMinutes[date] || 0) + minutesPerRep;
+      if (actualDelta > 0) {
+        p.timeSpentMinutes[date] = (p.timeSpentMinutes[date] || 0) + (minutesPerRep * actualDelta);
+      } else if (actualDelta < 0) {
+        p.timeSpentMinutes[date] = Math.max(0, (p.timeSpentMinutes[date] || 0) - (minutesPerRep * Math.abs(actualDelta)));
+      }
+    }
+    if (nextCount === 0) {
+      p.timeSpentMinutes[date] = 0;
     }
 
     if (nextCount >= target) {

@@ -278,6 +278,11 @@ export function TodayBriefDialog({
                           >
                             {p.title}
                           </span>
+                          {p.linkedTitle && (
+                            <span className="block truncate text-[0.62rem] text-amber-300/80 font-medium">
+                              🎯 {p.linkedTitle}
+                            </span>
+                          )}
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
                           {target > 1 && (
