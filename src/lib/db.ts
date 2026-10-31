@@ -276,7 +276,9 @@ export function migrate(raw: unknown): BrainState {
   }
 
   loaded.identityTimeline = loaded.identityTimeline || [];
-  loaded.streakLogs = loaded.streakLogs || [];
+  loaded.streakLogs = (loaded.streakLogs || []).filter(
+    (sl) => !(sl.title && sl.title.startsWith("إنجاز أولوية:"))
+  );
   loaded.identitySnapshots = loaded.identitySnapshots || [];
   loaded.weeklyReviews = loaded.weeklyReviews || [];
   loaded.priorities = loaded.priorities || [];

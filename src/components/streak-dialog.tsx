@@ -12,6 +12,7 @@ import {
   TrendingUp,
   Trophy,
   History,
+  Trash2,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { useBrain } from "@/components/store";
@@ -336,20 +337,30 @@ export function StreakDialog({
                   {todayAccomplishments.map((item) => (
                     <div
                       key={item.id}
-                      className="flex items-start gap-2 rounded-lg border border-white/5 bg-white/[0.02] p-2 text-xs text-zinc-200 transition hover:bg-white/[0.04]"
+                      className="group flex items-start justify-between gap-2 rounded-lg border border-white/5 bg-white/[0.02] p-2 text-xs text-zinc-200 transition hover:bg-white/[0.04]"
                     >
-                      <CheckCircle2 className="size-3.5 shrink-0 mt-0.5 text-emerald-400" />
-                      <div className="flex-1 min-w-0">
-                        <p className="break-words whitespace-normal text-xs font-medium leading-relaxed text-zinc-200">
-                          {item.title}
-                        </p>
-                        <div className="mt-0.5 flex items-center gap-1.5 text-[0.62rem] text-zinc-400">
-                          <span className="rounded bg-white/5 px-1 py-0.2">
-                            {item.categoryLabel}
-                          </span>
-                          <span>• {item.source}</span>
+                      <div className="flex items-start gap-2 flex-1 min-w-0">
+                        <CheckCircle2 className="size-3.5 shrink-0 mt-0.5 text-emerald-400" />
+                        <div className="flex-1 min-w-0">
+                          <p className="break-words whitespace-normal text-xs font-medium leading-relaxed text-zinc-200">
+                            {item.title}
+                          </p>
+                          <div className="mt-0.5 flex items-center gap-1.5 text-[0.62rem] text-zinc-400">
+                            <span className="rounded bg-white/5 px-1 py-0.2">
+                              {item.categoryLabel}
+                            </span>
+                            <span>• {item.source}</span>
+                          </div>
                         </div>
                       </div>
+                      <button
+                        type="button"
+                        title="حذف والتراجع عن الإنجاز"
+                        onClick={() => actions.deleteAccomplishment(item.id)}
+                        className="rounded p-1 text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition opacity-80 group-hover:opacity-100"
+                      >
+                        <Trash2 className="size-3" />
+                      </button>
                     </div>
                   ))}
                 </div>

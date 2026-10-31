@@ -23,7 +23,9 @@ import {
   Radar,
   CalendarDays,
   History,
+  Trash2,
 } from "lucide-react";
+import { toast } from "sonner";
 import { useBrain } from "@/components/store";
 import {
   calculateStreak,
@@ -444,7 +446,7 @@ export default function StreakPage() {
                 {todayAccomplishments.map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-start justify-between gap-2.5 rounded-xl border border-white/5 bg-white/[0.02] p-3 text-xs text-zinc-200 transition hover:bg-white/[0.04]"
+                    className="group flex items-start justify-between gap-2.5 rounded-xl border border-white/5 bg-white/[0.02] p-3 text-xs text-zinc-200 transition hover:bg-white/[0.04]"
                   >
                     <div className="flex items-start gap-2.5 min-w-0 flex-1">
                       <CheckCircle2 className="size-4 shrink-0 mt-0.5 text-emerald-400" />
@@ -457,9 +459,22 @@ export default function StreakPage() {
                         </span>
                       </div>
                     </div>
-                    <Badge className="bg-white/10 text-zinc-300 text-[0.62rem] shrink-0 font-normal mt-0.5">
-                      {item.categoryLabel}
-                    </Badge>
+                    <div className="flex items-center gap-1.5 shrink-0 mt-0.5">
+                      <Badge className="bg-white/10 text-zinc-300 text-[0.62rem] font-normal">
+                        {item.categoryLabel}
+                      </Badge>
+                      <button
+                        type="button"
+                        title="حذف والتراجع عن الإنجاز من السجل"
+                        onClick={() => {
+                          actions.deleteAccomplishment(item.id);
+                          toast.success("تم الحذف والتراجع عن الإنجاز");
+                        }}
+                        className="rounded-lg p-1 text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition opacity-80 group-hover:opacity-100"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

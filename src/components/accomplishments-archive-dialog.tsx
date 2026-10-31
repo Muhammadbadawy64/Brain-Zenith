@@ -17,7 +17,9 @@ import {
   Flame,
   Clock,
   ExternalLink,
+  Trash2,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { useBrain } from "@/components/store";
 import {
@@ -92,7 +94,7 @@ export function AccomplishmentsArchiveDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { state } = useBrain();
+  const { state, actions } = useBrain();
   const [viewMode, setViewMode] = useState<"monthly" | "stream">("monthly");
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
@@ -383,7 +385,7 @@ export function AccomplishmentsArchiveDialog({
                                     </div>
                                   </div>
 
-                                  <div className="shrink-0 self-end sm:self-center">
+                                  <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
                                     <span
                                       className={cn(
                                         "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[0.62rem] font-bold",
@@ -394,6 +396,17 @@ export function AccomplishmentsArchiveDialog({
                                     >
                                       {item.categoryLabel}
                                     </span>
+                                    <button
+                                      type="button"
+                                      title="حذف والتراجع عن الإنجاز"
+                                      onClick={() => {
+                                        actions.deleteAccomplishment(item.id);
+                                        toast.success("تم الحذف والتراجع عن الإنجاز");
+                                      }}
+                                      className="rounded-lg p-1 text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition opacity-80"
+                                    >
+                                      <Trash2 className="size-3.5" />
+                                    </button>
                                   </div>
                                 </div>
                               );
@@ -451,7 +464,7 @@ export function AccomplishmentsArchiveDialog({
                         </div>
                       </div>
 
-                      <div className="shrink-0 self-end sm:self-center">
+                      <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
                         <span
                           className={cn(
                             "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[0.62rem] font-bold",
@@ -462,6 +475,17 @@ export function AccomplishmentsArchiveDialog({
                         >
                           {item.categoryLabel}
                         </span>
+                        <button
+                          type="button"
+                          title="حذف والتراجع عن الإنجاز"
+                          onClick={() => {
+                            actions.deleteAccomplishment(item.id);
+                            toast.success("تم الحذف والتراجع عن الإنجاز");
+                          }}
+                          className="rounded-lg p-1 text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition opacity-80"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
                       </div>
                     </div>
                   );

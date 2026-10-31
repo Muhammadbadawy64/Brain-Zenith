@@ -276,9 +276,12 @@ export function getAccomplishmentsByDate(state: BrainState): Map<string, DailyAc
     }
   }
 
-  // 7. Manual Quick-Win streak logs
+  // 8. Manual Quick-Win streak logs (exclude any duplicate auto-generated priority logs)
   if (state.streakLogs) {
     for (const s of state.streakLogs) {
+      if (s.title && s.title.startsWith("إنجاز أولوية:")) {
+        continue;
+      }
       pushItem(s.date, {
         id: `streak-log-${s.id}`,
         title: s.title,

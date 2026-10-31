@@ -2581,6 +2581,12 @@ export function togglePriorityForDate(
       // Uncheck
       p.completedDates = p.completedDates.filter((d) => d !== date);
       p.dailyCompletions[date] = 0;
+      // Also purge any accidental streakLogs that had been generated for this priority
+      if (state.streakLogs) {
+        state.streakLogs = state.streakLogs.filter(
+          (sl) => !(sl.date === date && sl.title.includes(p.title))
+        );
+      }
     } else {
       // Mark as completed
       p.completedDates.push(date);
@@ -2589,16 +2595,11 @@ export function togglePriorityForDate(
       if (!p.timeSpentMinutes[date] || p.timeSpentMinutes[date] === 0) {
         p.timeSpentMinutes[date] = p.timeEstimateMinutes || 30;
       }
-      // Auto streak checkin if date is today
-      if (date === today()) {
-        if (!state.streakLogs) state.streakLogs = [];
-        state.streakLogs.unshift({
-          id: uid("streak"),
-          date,
-          title: `إنجاز أولوية: ${p.title}`,
-          category: "goal",
-          createdAt: nowIso(),
-        });
+      // Clean any duplicate streakLogs for this priority to prevent pollution
+      if (state.streakLogs) {
+        state.streakLogs = state.streakLogs.filter(
+          (sl) => !(sl.date === date && sl.title.includes(p.title))
+        );
       }
     }
     p.updatedAt = nowIso();
@@ -2635,18 +2636,20 @@ export function recordPriorityProgress(
       if (!p.completedDates.includes(date)) {
         p.completedDates.push(date);
       }
-      if (date === today()) {
-        if (!state.streakLogs) state.streakLogs = [];
-        state.streakLogs.unshift({
-          id: uid("streak"),
-          date,
-          title: `إنجاز أولوية: ${p.title} (${nextCount}/${target})`,
-          category: "goal",
-          createdAt: nowIso(),
-        });
+      // Clean any legacy duplicate streakLogs
+      if (state.streakLogs) {
+        state.streakLogs = state.streakLogs.filter(
+          (sl) => !(sl.date === date && sl.title.includes(p.title))
+        );
       }
     } else {
       p.completedDates = p.completedDates.filter((d) => d !== date);
+      // When below target, clean any streakLogs for this priority and date
+      if (state.streakLogs) {
+        state.streakLogs = state.streakLogs.filter(
+          (sl) => !(sl.date === date && sl.title.includes(p.title))
+        );
+      }
     }
     p.updatedAt = nowIso();
   }
@@ -2679,5 +2682,55 @@ export function logPriorityTime(
     }
     p.updatedAt = nowIso();
   }
+  return { state, id };
+}
+
+export function deleteAccomplishment(s: BrainState, id: string): R {
+  const state = clone(s);
+
+  if (id.startsWith("streak-log-")) {
+    const rawId = id.replace("streak-log-", "");
+    if (!state.streakLogs) state.streakLogs = [];
+    state.streakLogs = state.streakLogs.filter((item) => item.id !== rawId);
+  } else if (id.startsWith("priority-")) {
+    const date = id.slice(-10);
+    const prId = id.substring("priority-".length, id.length - 11);
+    const p = state.priorities?.find((item) => item.id === prId);
+    if (p) {
+      p.completedDates = (p.completedDates || []).filter((d) => d !== date);
+      if (p.dailyCompletions) p.dailyCompletions[date] = 0;
+      p.updatedAt = nowIso();
+    }
+    if (state.streakLogs) {
+      state.streakLogs = state.streakLogs.filter(
+        (sl) => !(sl.date === date && sl.title.includes(p?.title || ""))
+      );
+    }
+  } else if (id.startsWith("lesson-")) {
+    const rawId = id.replace("lesson-", "");
+    const l = state.lessons?.find((item) => item.id === rawId);
+    if (l) {
+      l.completed = false;
+      delete l.completedAt;
+    }
+  } else if (id.startsWith("goal-checkin-")) {
+    const date = id.slice(-10);
+    const gId = id.substring("goal-checkin-".length, id.length - 11);
+    const g = state.goals?.find((item) => item.id === gId);
+    if (g && g.checkins) {
+      g.checkins = g.checkins.filter((ch) => ch.date !== date);
+    }
+  } else if (id.startsWith("problem-")) {
+    const rawId = id.replace("problem-", "");
+    const p = state.problems?.find((item) => item.id === rawId);
+    if (p && p.status === "solved") {
+      p.status = "solving";
+      delete p.solvedAt;
+    }
+  } else {
+    if (!state.streakLogs) state.streakLogs = [];
+    state.streakLogs = state.streakLogs.filter((item) => item.id !== id);
+  }
+
   return { state, id };
 }
