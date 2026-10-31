@@ -662,7 +662,7 @@ export default function PrioritiesPage() {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
             {EGYPTIAN_WEEK_DAYS.map((day) => {
               const isTodayDay = day.index === currentDayOfWeek;
               const dayPriorities = (state.priorities ?? []).filter((p) =>
@@ -677,9 +677,9 @@ export default function PrioritiesPage() {
                 <div
                   key={day.index}
                   className={cn(
-                    "flex flex-col justify-between rounded-2xl border p-3 transition-all min-h-[220px]",
+                    "flex flex-col justify-between rounded-2xl border p-3.5 transition-all min-h-[220px]",
                     isTodayDay
-                      ? "border-amber-500/50 bg-amber-500/10 ring-2 ring-amber-500/30 shadow-[0_0_20px_rgba(245,158,11,0.15)]"
+                      ? "border-amber-500/50 bg-amber-500/[0.08] ring-1 ring-amber-500/30 shadow-[0_0_20px_rgba(245,158,11,0.15)]"
                       : "border-white/5 bg-white/[0.015] hover:bg-white/[0.03]"
                   )}
                 >

@@ -956,6 +956,7 @@ const APP_PATHS = [
   "/message",
   "/problems",
   "/goals",
+  "/priorities",
   "/planner",
   "/skills",
   "/persona",
