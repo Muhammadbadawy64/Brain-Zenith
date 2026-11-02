@@ -32,6 +32,7 @@ import {
   CircleDot,
   Gem,
   CalendarDays,
+  CalendarClock,
   Settings,
   Bell,
   Sun,
@@ -94,6 +95,7 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
     items: [
       { href: "/goals", label: "الأهداف", en: "Goals", icon: Target },
       { href: "/priorities", label: "أولوياتي", en: "Priorities", icon: ListTodo },
+      { href: "/schedule", label: "الجدول الأسبوعي", en: "Weekly Schedule", icon: CalendarClock },
       { href: "/streak", label: "الاستمرارية والشعلة", en: "Consistency & Streak", icon: Flame },
       { href: "/planner", label: "مخطط الدراسة", en: "Study Planner", icon: CalendarDays },
       { href: "/skills", label: "المهارات", en: "Skills", icon: TrendingUp },

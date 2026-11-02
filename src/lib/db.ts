@@ -1,4 +1,4 @@
-import { BrainState, STORAGE_VERSION } from "@/lib/types";
+import { BrainState, STORAGE_VERSION, WeeklyScheduleWeek, RoutineTemplateSlot } from "@/lib/types";
 
 export const DB_KEY = "brainos.db.v1";
 export function getDbKey(userId?: string): string { return userId ? `${DB_KEY}_${userId}` : DB_KEY; }
@@ -44,6 +44,57 @@ export function addDays(day: string, n: number): string {
 
 export function today(): string {
   return toLocalDay(new Date());
+}
+
+
+export const DEFAULT_ROUTINE_TEMPLATE: RoutineTemplateSlot[] = [
+  // الصلوات الخمس لكل الأيام (0=Saturday ... 6=Friday)
+  ...[0, 1, 2, 3, 4, 5, 6].flatMap((dayOffset) => [
+    { dayOffset, hour: 12, title: dayOffset === 6 ? "صلاة الجمعة" : "صلاة الظهر", type: "prayer" as const, color: "emerald" },
+    { dayOffset, hour: 15, title: "صلاة العصر", type: "prayer" as const, color: "emerald" },
+    { dayOffset, hour: 18, title: "صلاة المغرب", type: "prayer" as const, color: "emerald" },
+    { dayOffset, hour: 20, title: "صلاة العشاء", type: "prayer" as const, color: "emerald" },
+  ]),
+  // الدوام / العمل الروتيني في أيام العمل (مثلاً من الأحد 1 إلى الخميس 5)
+  ...[1, 2, 3, 4, 5].flatMap((dayOffset) => [
+    { dayOffset, hour: 9, title: "عمل / دوام روتيني", type: "work" as const, color: "sky" },
+    { dayOffset, hour: 10, title: "عمل / دوام روتيني", type: "work" as const, color: "sky" },
+    { dayOffset, hour: 11, title: "عمل / دوام روتيني", type: "work" as const, color: "sky" },
+    { dayOffset, hour: 13, title: "عمل / دوام روتيني", type: "work" as const, color: "sky" },
+    { dayOffset, hour: 14, title: "عمل / دوام روتيني", type: "work" as const, color: "sky" },
+  ]),
+  // مراجعة اليوم والتخطيط لليوم التالي
+  ...[0, 1, 2, 3, 4, 5, 6].map((dayOffset) => ({
+    dayOffset,
+    hour: 22,
+    title: "مراجعة اليوم وتخطيط الغد",
+    type: "routine" as const,
+    color: "amber",
+  })),
+];
+
+export function createDefaultScheduleWeek(weekKey: string): WeeklyScheduleWeek {
+  return {
+    weekKey,
+    energyLevels: {},
+    slots: {},
+    selfGoals: {
+      spiritual: "",
+      physical: "",
+      mental: "",
+      psychological: "",
+      social: "",
+    },
+    passionRoles: [
+      { id: "pr-1", roleName: "منشئ محتوى | CreatoPreneure", goal: "", category: "passion" },
+      { id: "pr-2", roleName: "مبرمج | Front-end", goal: "", category: "passion" },
+      { id: "pr-3", roleName: "دراسة وتطوير شغف جديد", goal: "", category: "passion" },
+    ],
+    otherRoles: [
+      { id: "or-1", roleName: "كاشير / وظيفتي الأساسية", goal: "", category: "other" },
+      { id: "or-2", roleName: "هتعلم عن الاقتصاد الرقمي - دان كو", goal: "", category: "other" },
+    ],
+  };
 }
 
 export function emptyBrain(): BrainState {
@@ -97,6 +148,8 @@ export function emptyBrain(): BrainState {
     notifications: [],
     aiVault: [],
     streakLogs: [],
+    weeklySchedules: {},
+    routineTemplate: DEFAULT_ROUTINE_TEMPLATE,
     settings: {
       enableNotifications: true,
       enableSmartNudges: true,
@@ -281,6 +334,8 @@ export function migrate(raw: unknown): BrainState {
   );
   loaded.identitySnapshots = loaded.identitySnapshots || [];
   loaded.weeklyReviews = loaded.weeklyReviews || [];
+  loaded.weeklySchedules = loaded.weeklySchedules || {};
+  loaded.routineTemplate = loaded.routineTemplate || DEFAULT_ROUTINE_TEMPLATE;
   loaded.priorities = (loaded.priorities || []).map((p) => {
     if (!p.goals) p.goals = [];
     if (p.goals.length === 0 && (p.dailyTargetCount || (p.completedDates && p.completedDates.length > 0) || p.timeEstimateMinutes)) {

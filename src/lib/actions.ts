@@ -1,4 +1,4 @@
-import { uid, nowIso, isoToDay, startOfWeek, emptyBrain, addDays, today, MAX_ACTIVE_EXPERIMENTS, DEFAULT_LIFE_ROLES } from "@/lib/db";
+import { uid, nowIso, isoToDay, startOfWeek, emptyBrain, addDays, today, MAX_ACTIVE_EXPERIMENTS, DEFAULT_LIFE_ROLES, createDefaultScheduleWeek, DEFAULT_ROUTINE_TEMPLATE } from "@/lib/db";
 import {
   AiVaultItem,
   BrainState,
@@ -40,6 +40,12 @@ WeeklyReviewDraft,
   PriorityLevel,
   PriorityTimeBlock,
   PriorityFrequency,
+  WeeklyScheduleWeek,
+  WeeklyScheduleSlot,
+  WeeklyRoleGoal,
+  SelfRolesGoals,
+  ScheduleBlockType,
+  RoutineTemplateSlot,
 } from "@/lib/types";
 import { clarityScore, intersectionLabel, intersectionSuggestion } from "@/lib/derive";
 
@@ -2961,4 +2967,235 @@ export function deleteAccomplishment(s: BrainState, id: string): R {
   }
 
   return { state, id };
+}
+
+
+/* =========================================================================
+   Weekly Schedule & Time-Blocking Planner Actions
+   ========================================================================= */
+
+function getOrInitWeekSchedule(state: BrainState, weekKey: string): WeeklyScheduleWeek {
+  if (!state.weeklySchedules) state.weeklySchedules = {};
+  if (!state.weeklySchedules[weekKey]) {
+    state.weeklySchedules[weekKey] = createDefaultScheduleWeek(weekKey);
+  }
+  const w = state.weeklySchedules[weekKey];
+  if (!w.energyLevels) w.energyLevels = {};
+  if (!w.slots) w.slots = {};
+  if (!w.selfGoals) {
+    w.selfGoals = { spiritual: "", physical: "", mental: "", psychological: "", social: "" };
+  }
+  if (!w.passionRoles) w.passionRoles = [];
+  if (!w.otherRoles) w.otherRoles = [];
+  return w;
+}
+
+export function setWeeklyEnergyLevel(
+  s: BrainState,
+  weekKey: string,
+  date: string,
+  level: number
+): R {
+  const state = clone(s);
+  const week = getOrInitWeekSchedule(state, weekKey);
+  if (level <= 0) {
+    delete week.energyLevels[date];
+  } else {
+    week.energyLevels[date] = Math.min(10, Math.max(1, level));
+  }
+  return { state };
+}
+
+export function updateSelfGoal(
+  s: BrainState,
+  weekKey: string,
+  field: keyof SelfRolesGoals,
+  goal: string
+): R {
+  const state = clone(s);
+  const week = getOrInitWeekSchedule(state, weekKey);
+  week.selfGoals[field] = goal;
+  return { state };
+}
+
+export function addWeeklyRole(
+  s: BrainState,
+  weekKey: string,
+  category: "passion" | "other",
+  roleName: string,
+  goal: string = ""
+): R {
+  const state = clone(s);
+  const week = getOrInitWeekSchedule(state, weekKey);
+  const newRole: WeeklyRoleGoal = {
+    id: uid("wrole"),
+    roleName: roleName.trim(),
+    goal: goal.trim(),
+    category,
+  };
+  if (category === "passion") {
+    week.passionRoles.push(newRole);
+  } else {
+    week.otherRoles.push(newRole);
+  }
+  return { state, id: newRole.id };
+}
+
+export function updateWeeklyRole(
+  s: BrainState,
+  weekKey: string,
+  category: "passion" | "other",
+  roleId: string,
+  patch: Partial<WeeklyRoleGoal>
+): R {
+  const state = clone(s);
+  const week = getOrInitWeekSchedule(state, weekKey);
+  const list = category === "passion" ? week.passionRoles : week.otherRoles;
+  const role = list.find((r) => r.id === roleId);
+  if (role) {
+    Object.assign(role, patch);
+  }
+  return { state, id: roleId };
+}
+
+export function deleteWeeklyRole(
+  s: BrainState,
+  weekKey: string,
+  category: "passion" | "other",
+  roleId: string
+): R {
+  const state = clone(s);
+  const week = getOrInitWeekSchedule(state, weekKey);
+  if (category === "passion") {
+    week.passionRoles = week.passionRoles.filter((r) => r.id !== roleId);
+  } else {
+    week.otherRoles = week.otherRoles.filter((r) => r.id !== roleId);
+  }
+  return { state, id: roleId };
+}
+
+export function setScheduleSlot(
+  s: BrainState,
+  weekKey: string,
+  date: string,
+  hour: number,
+  input: {
+    title: string;
+    type?: ScheduleBlockType;
+    color?: string;
+    notes?: string;
+    linkedId?: string;
+  }
+): R {
+  const state = clone(s);
+  const week = getOrInitWeekSchedule(state, weekKey);
+  if (!week.slots[date]) week.slots[date] = {};
+
+  const existing = week.slots[date][hour];
+  const slot: WeeklyScheduleSlot = {
+    id: existing?.id || uid("slot"),
+    hour,
+    title: input.title.trim(),
+    type: input.type || "custom",
+    color: input.color || "violet",
+    notes: input.notes,
+    linkedId: input.linkedId,
+    completed: existing?.completed || false,
+  };
+
+  week.slots[date][hour] = slot;
+  return { state, id: slot.id };
+}
+
+export function toggleScheduleSlotCompleted(
+  s: BrainState,
+  weekKey: string,
+  date: string,
+  hour: number
+): R {
+  const state = clone(s);
+  const week = getOrInitWeekSchedule(state, weekKey);
+  if (week.slots[date] && week.slots[date][hour]) {
+    const slot = week.slots[date][hour];
+    slot.completed = !slot.completed;
+  }
+  return { state };
+}
+
+export function clearScheduleSlot(
+  s: BrainState,
+  weekKey: string,
+  date: string,
+  hour: number
+): R {
+  const state = clone(s);
+  const week = getOrInitWeekSchedule(state, weekKey);
+  if (week.slots[date]) {
+    delete week.slots[date][hour];
+  }
+  return { state };
+}
+
+export function clearWeekScheduleSlots(s: BrainState, weekKey: string): R {
+  const state = clone(s);
+  const week = getOrInitWeekSchedule(state, weekKey);
+  week.slots = {};
+  return { state };
+}
+
+export function applyRoutineTemplate(s: BrainState, weekKey: string): R {
+  const state = clone(s);
+  const week = getOrInitWeekSchedule(state, weekKey);
+  const template = state.routineTemplate && state.routineTemplate.length > 0
+    ? state.routineTemplate
+    : DEFAULT_ROUTINE_TEMPLATE;
+
+  template.forEach((item) => {
+    const targetDate = addDays(weekKey, item.dayOffset);
+    if (!week.slots[targetDate]) week.slots[targetDate] = {};
+    if (!week.slots[targetDate][item.hour]) {
+      week.slots[targetDate][item.hour] = {
+        id: uid("slot_rt"),
+        hour: item.hour,
+        title: item.title,
+        type: item.type,
+        color: item.color || "emerald",
+        completed: false,
+      };
+    }
+  });
+
+  return { state };
+}
+
+export function saveWeekAsRoutineTemplate(s: BrainState, weekKey: string): R {
+  const state = clone(s);
+  const week = getOrInitWeekSchedule(state, weekKey);
+  const newTemplate: RoutineTemplateSlot[] = [];
+
+  for (let offset = 0; offset < 7; offset++) {
+    const targetDate = addDays(weekKey, offset);
+    const daySlots = week.slots[targetDate] || {};
+    for (const [hourStr, slot] of Object.entries(daySlots)) {
+      const hour = parseInt(hourStr, 10);
+      if (slot && slot.title) {
+        newTemplate.push({
+          dayOffset: offset,
+          hour,
+          title: slot.title,
+          type: slot.type,
+          color: slot.color,
+        });
+      }
+    }
+  }
+
+  state.routineTemplate = newTemplate;
+  return { state };
+}
+
+export function updateRoutineTemplate(s: BrainState, template: RoutineTemplateSlot[]): R {
+  const state = clone(s);
+  state.routineTemplate = template;
+  return { state };
 }

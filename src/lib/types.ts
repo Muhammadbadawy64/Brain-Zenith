@@ -472,6 +472,60 @@ export interface PriorityItem {
   updatedAt?: string;
 }
 
+
+export type ScheduleBlockType =
+  | "routine"
+  | "prayer"
+  | "work"
+  | "study"
+  | "problem"
+  | "passion"
+  | "personal"
+  | "custom";
+
+export interface WeeklyScheduleSlot {
+  id: string;
+  hour: number; // 8..23
+  title: string;
+  type: ScheduleBlockType;
+  color?: string; // emerald | sky | violet | amber | fuchsia | rose | teal
+  notes?: string;
+  completed?: boolean;
+  linkedId?: string;
+}
+
+export interface WeeklyRoleGoal {
+  id: string;
+  roleName: string;
+  goal: string;
+  category: "self" | "passion" | "other";
+}
+
+export interface SelfRolesGoals {
+  spiritual: string;
+  physical: string;
+  mental: string;
+  psychological: string;
+  social: string;
+}
+
+export interface WeeklyScheduleWeek {
+  weekKey: string; // YYYY-MM-DD
+  energyLevels: Record<string, number>; // dateStr -> 1..10
+  slots: Record<string, Record<number, WeeklyScheduleSlot>>; // dateStr -> hour -> slot
+  selfGoals: SelfRolesGoals;
+  passionRoles: WeeklyRoleGoal[];
+  otherRoles: WeeklyRoleGoal[];
+}
+
+export interface RoutineTemplateSlot {
+  dayOffset: number; // 0..6 (0=Saturday)
+  hour: number; // 8..23
+  title: string;
+  type: ScheduleBlockType;
+  color?: string;
+}
+
 export interface BrainState {
   swot?: SwotAnalysis;
   version: number;
@@ -511,6 +565,8 @@ focus: FocusItem[];
   settings: AppSettings;
   aiVault?: AiVaultItem[];
   streakLogs?: StreakCheckin[];
+  weeklySchedules?: Record<string, WeeklyScheduleWeek>;
+  routineTemplate?: RoutineTemplateSlot[];
 }
 
 
