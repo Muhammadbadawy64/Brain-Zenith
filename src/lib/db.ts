@@ -48,12 +48,12 @@ export function today(): string {
 
 
 export const DEFAULT_ROUTINE_RULES: RoutineRule[] = [
-  { id: "rr-1", title: "صلاة الظهر", type: "prayer", color: "emerald", hour: 12, days: [0, 1, 2, 3, 4, 5, 6] },
-  { id: "rr-2", title: "صلاة العصر", type: "prayer", color: "emerald", hour: 15, days: [0, 1, 2, 3, 4, 5, 6] },
-  { id: "rr-3", title: "صلاة المغرب", type: "prayer", color: "emerald", hour: 18, days: [0, 1, 2, 3, 4, 5, 6] },
-  { id: "rr-4", title: "صلاة العشاء", type: "prayer", color: "emerald", hour: 20, days: [0, 1, 2, 3, 4, 5, 6] },
-  { id: "rr-5", title: "عمل / دوام روتيني", type: "work", color: "sky", hour: 9, endHour: 14, days: [1, 2, 3, 4, 5] },
-  { id: "rr-6", title: "مراجعة اليوم وتخطيط الغد", type: "routine", color: "amber", hour: 22, days: [0, 1, 2, 3, 4, 5, 6] },
+  { id: "rr-1", title: "صلاة الظهر", type: "prayer", color: "emerald", hour: 11, exactTime: "11:45 ص", days: [0, 1, 2, 3, 4, 5, 6] },
+  { id: "rr-2", title: "صلاة العصر", type: "prayer", color: "emerald", hour: 14, exactTime: "02:45 م", days: [0, 1, 2, 3, 4, 5, 6] },
+  { id: "rr-3", title: "صلاة المغرب", type: "prayer", color: "emerald", hour: 17, exactTime: "05:15 م", days: [0, 1, 2, 3, 4, 5, 6] },
+  { id: "rr-4", title: "صلاة العشاء", type: "prayer", color: "emerald", hour: 19, exactTime: "06:45 م", days: [0, 1, 2, 3, 4, 5, 6] },
+  { id: "rr-5", title: "عمل / دوام روتيني", type: "work", color: "sky", hour: 9, endHour: 14, exactTime: "9:00 ص - 2:00 م", days: [1, 2, 3, 4, 5] },
+  { id: "rr-6", title: "مراجعة اليوم وتخطيط الغد", type: "routine", color: "amber", hour: 22, exactTime: "10:00 م", days: [0, 1, 2, 3, 4, 5, 6] },
 ];
 
 export const DEFAULT_ROUTINE_TEMPLATE: RoutineTemplateSlot[] = [

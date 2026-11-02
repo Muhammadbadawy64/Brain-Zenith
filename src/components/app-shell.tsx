@@ -847,7 +847,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </header>
 
-          <main className="mx-auto w-full max-w-5xl xl:max-w-6xl flex-1 px-4 py-6 pb-24 sm:px-6 lg:pb-10">
+          <main
+            className={cn(
+              "mx-auto w-full flex-1 px-4 py-6 pb-24 sm:px-6 lg:pb-10",
+              pathname === "/schedule"
+                ? "max-w-7xl 2xl:max-w-[1700px] px-2 sm:px-4"
+                : "max-w-5xl xl:max-w-6xl"
+            )}
+          >
             {children}
           </main>
 
@@ -959,6 +966,7 @@ const APP_PATHS = [
   "/problems",
   "/goals",
   "/priorities",
+  "/schedule",
   "/planner",
   "/skills",
   "/persona",

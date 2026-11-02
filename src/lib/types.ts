@@ -492,6 +492,7 @@ export interface WeeklyScheduleSlot {
   notes?: string;
   completed?: boolean;
   linkedId?: string;
+  timeLabel?: string; // e.g. "11:37 ص" or "9:00 ص - 2:00 م"
 }
 
 export interface WeeklyRoleGoal {
@@ -526,6 +527,7 @@ export interface RoutineRule {
   hour: number; // 8..23
   endHour?: number; // optional (e.g. 14 for 9-14)
   days: number[]; // [0,1,2,3,4,5,6] (0=Saturday)
+  exactTime?: string; // e.g. "11:37 ص" or "2:44 م" or "9:00 ص - 2:00 م"
 }
 
 export interface RoutineTemplateSlot {

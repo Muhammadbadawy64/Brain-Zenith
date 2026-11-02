@@ -3098,6 +3098,7 @@ export function addScheduleSlot(
     title: string;
     type?: ScheduleBlockType;
     color?: string;
+    timeLabel?: string;
     notes?: string;
     linkedId?: string;
   }
@@ -3111,6 +3112,7 @@ export function addScheduleSlot(
     title: input.title.trim(),
     type: input.type || "custom",
     color: input.color || "violet",
+    timeLabel: input.timeLabel,
     notes: input.notes,
     linkedId: input.linkedId,
     completed: false,
@@ -3308,6 +3310,7 @@ export function addRoutineRule(
     color?: string;
     hour: number;
     endHour?: number;
+    exactTime?: string;
     days: number[];
   }
 ): R {
@@ -3320,6 +3323,7 @@ export function addRoutineRule(
     color: rule.color || "emerald",
     hour: rule.hour,
     endHour: rule.endHour,
+    exactTime: rule.exactTime,
     days: rule.days && rule.days.length > 0 ? rule.days : [0, 1, 2, 3, 4, 5, 6],
   };
   state.routineRules.push(newRule);
@@ -3377,6 +3381,7 @@ export function applyRoutineRulesToWeek(s: BrainState, weekKey: string): R {
             title: titleForSlot,
             type: rule.type,
             color: rule.color || "emerald",
+            timeLabel: rule.exactTime,
             completed: false,
           });
         }
