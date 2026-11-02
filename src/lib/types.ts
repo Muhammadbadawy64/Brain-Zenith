@@ -512,13 +512,14 @@ export interface SelfRolesGoals {
 export interface WeeklyScheduleWeek {
   weekKey: string; // YYYY-MM-DD
   energyLevels: Record<string, number>; // dateStr -> 1..10
-  slots: Record<string, Record<number, WeeklyScheduleSlot>>; // dateStr -> hour -> slot
+  slots: Record<string, Record<number, WeeklyScheduleSlot[]>>; // dateStr -> hour -> slots array
   selfGoals: SelfRolesGoals;
   passionRoles: WeeklyRoleGoal[];
   otherRoles: WeeklyRoleGoal[];
 }
 
 export interface RoutineTemplateSlot {
+  id?: string;
   dayOffset: number; // 0..6 (0=Saturday)
   hour: number; // 8..23
   title: string;

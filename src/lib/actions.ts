@@ -3074,7 +3074,21 @@ export function deleteWeeklyRole(
   return { state, id: roleId };
 }
 
-export function setScheduleSlot(
+function getSlotsArray(week: WeeklyScheduleWeek, date: string, hour: number): WeeklyScheduleSlot[] {
+  if (!week.slots) week.slots = {};
+  if (!week.slots[date]) week.slots[date] = {};
+  const current = week.slots[date][hour];
+  if (!current) {
+    week.slots[date][hour] = [];
+    return week.slots[date][hour];
+  }
+  if (!Array.isArray(current)) {
+    week.slots[date][hour] = [current as any];
+  }
+  return week.slots[date][hour];
+}
+
+export function addScheduleSlot(
   s: BrainState,
   weekKey: string,
   date: string,
@@ -3089,49 +3103,66 @@ export function setScheduleSlot(
 ): R {
   const state = clone(s);
   const week = getOrInitWeekSchedule(state, weekKey);
-  if (!week.slots[date]) week.slots[date] = {};
-
-  const existing = week.slots[date][hour];
+  const arr = getSlotsArray(week, date, hour);
   const slot: WeeklyScheduleSlot = {
-    id: existing?.id || uid("slot"),
+    id: uid("slot"),
     hour,
     title: input.title.trim(),
     type: input.type || "custom",
     color: input.color || "violet",
     notes: input.notes,
     linkedId: input.linkedId,
-    completed: existing?.completed || false,
+    completed: false,
   };
-
-  week.slots[date][hour] = slot;
+  arr.push(slot);
   return { state, id: slot.id };
+}
+
+export function updateScheduleSlot(
+  s: BrainState,
+  weekKey: string,
+  date: string,
+  hour: number,
+  slotId: string,
+  patch: Partial<WeeklyScheduleSlot>
+): R {
+  const state = clone(s);
+  const week = getOrInitWeekSchedule(state, weekKey);
+  const arr = getSlotsArray(week, date, hour);
+  const slot = arr.find((item) => item.id === slotId);
+  if (slot) {
+    Object.assign(slot, patch);
+  }
+  return { state, id: slotId };
+}
+
+export function deleteScheduleSlot(
+  s: BrainState,
+  weekKey: string,
+  date: string,
+  hour: number,
+  slotId: string
+): R {
+  const state = clone(s);
+  const week = getOrInitWeekSchedule(state, weekKey);
+  const arr = getSlotsArray(week, date, hour);
+  week.slots[date][hour] = arr.filter((item) => item.id !== slotId);
+  return { state, id: slotId };
 }
 
 export function toggleScheduleSlotCompleted(
   s: BrainState,
   weekKey: string,
   date: string,
-  hour: number
+  hour: number,
+  slotId: string
 ): R {
   const state = clone(s);
   const week = getOrInitWeekSchedule(state, weekKey);
-  if (week.slots[date] && week.slots[date][hour]) {
-    const slot = week.slots[date][hour];
+  const arr = getSlotsArray(week, date, hour);
+  const slot = arr.find((item) => item.id === slotId);
+  if (slot) {
     slot.completed = !slot.completed;
-  }
-  return { state };
-}
-
-export function clearScheduleSlot(
-  s: BrainState,
-  weekKey: string,
-  date: string,
-  hour: number
-): R {
-  const state = clone(s);
-  const week = getOrInitWeekSchedule(state, weekKey);
-  if (week.slots[date]) {
-    delete week.slots[date][hour];
   }
   return { state };
 }
@@ -3152,16 +3183,17 @@ export function applyRoutineTemplate(s: BrainState, weekKey: string): R {
 
   template.forEach((item) => {
     const targetDate = addDays(weekKey, item.dayOffset);
-    if (!week.slots[targetDate]) week.slots[targetDate] = {};
-    if (!week.slots[targetDate][item.hour]) {
-      week.slots[targetDate][item.hour] = {
+    const arr = getSlotsArray(week, targetDate, item.hour);
+    const exists = arr.some((st) => st.title === item.title);
+    if (!exists) {
+      arr.push({
         id: uid("slot_rt"),
         hour: item.hour,
         title: item.title,
         type: item.type,
         color: item.color || "emerald",
         completed: false,
-      };
+      });
     }
   });
 
@@ -3176,21 +3208,83 @@ export function saveWeekAsRoutineTemplate(s: BrainState, weekKey: string): R {
   for (let offset = 0; offset < 7; offset++) {
     const targetDate = addDays(weekKey, offset);
     const daySlots = week.slots[targetDate] || {};
-    for (const [hourStr, slot] of Object.entries(daySlots)) {
+    for (const [hourStr, slotsVal] of Object.entries(daySlots)) {
       const hour = parseInt(hourStr, 10);
-      if (slot && slot.title) {
-        newTemplate.push({
-          dayOffset: offset,
-          hour,
-          title: slot.title,
-          type: slot.type,
-          color: slot.color,
-        });
-      }
+      const arr = Array.isArray(slotsVal) ? slotsVal : (slotsVal ? [slotsVal] : []);
+      arr.forEach((slot) => {
+        if (slot && slot.title) {
+          newTemplate.push({
+            id: uid("tmpl"),
+            dayOffset: offset,
+            hour,
+            title: slot.title,
+            type: slot.type,
+            color: slot.color,
+          });
+        }
+      });
     }
   }
 
   state.routineTemplate = newTemplate;
+  return { state };
+}
+
+export function addRoutineTemplateSlot(
+  s: BrainState,
+  slot: {
+    dayOffset: number; // 0..6 or -1 for all days
+    hour: number;
+    title: string;
+    type: ScheduleBlockType;
+    color?: string;
+  }
+): R {
+  const state = clone(s);
+  if (!state.routineTemplate) state.routineTemplate = [...DEFAULT_ROUTINE_TEMPLATE];
+  if (slot.dayOffset === -1) {
+    for (let d = 0; d < 7; d++) {
+      state.routineTemplate.push({
+        id: uid("tmpl"),
+        dayOffset: d,
+        hour: slot.hour,
+        title: slot.title.trim(),
+        type: slot.type,
+        color: slot.color || "emerald",
+      });
+    }
+  } else {
+    state.routineTemplate.push({
+      id: uid("tmpl"),
+      dayOffset: slot.dayOffset,
+      hour: slot.hour,
+      title: slot.title.trim(),
+      type: slot.type,
+      color: slot.color || "emerald",
+    });
+  }
+  return { state };
+}
+
+export function deleteRoutineTemplateSlot(s: BrainState, slotIdOrIndex: string | number): R {
+  const state = clone(s);
+  if (!state.routineTemplate) state.routineTemplate = [...DEFAULT_ROUTINE_TEMPLATE];
+  if (typeof slotIdOrIndex === "number") {
+    state.routineTemplate.splice(slotIdOrIndex, 1);
+  } else {
+    const num = Number(slotIdOrIndex);
+    if (!isNaN(num) && slotIdOrIndex !== "" && !slotIdOrIndex.startsWith("tmpl_")) {
+      state.routineTemplate.splice(num, 1);
+    } else {
+      state.routineTemplate = state.routineTemplate.filter((st) => st.id !== slotIdOrIndex);
+    }
+  }
+  return { state };
+}
+
+export function resetRoutineTemplateToDefault(s: BrainState): R {
+  const state = clone(s);
+  state.routineTemplate = [...DEFAULT_ROUTINE_TEMPLATE];
   return { state };
 }
 
