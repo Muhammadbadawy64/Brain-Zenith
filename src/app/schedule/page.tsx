@@ -96,6 +96,45 @@ function formatHourArabic(h: number): string {
   return `${h}:00 صباحاً`;
 }
 
+function formatTimeToArabic(timeStr: string): string {
+  if (!timeStr) return "";
+  const parts = timeStr.split(":");
+  const h = parseInt(parts[0], 10);
+  const m = parseInt(parts[1] || "0", 10);
+  if (isNaN(h)) return timeStr;
+  const period = h >= 12 ? "م" : "ص";
+  const displayH = h % 12 === 0 ? 12 : h % 12;
+  const displayM = String(m).padStart(2, "0");
+  return `${displayH}:${displayM} ${period}`;
+}
+
+function parseTimeLabelTo24(timeLabel?: string, defaultHour?: number): { start: string; end: string } {
+  if (!timeLabel) {
+    const h = defaultHour !== undefined ? defaultHour : 12;
+    return { start: `${String(h).padStart(2, "0")}:00`, end: "" };
+  }
+  const parts = timeLabel.split("-").map((p) => p.trim());
+  const parseOne = (str: string): string => {
+    const isPM = str.includes("م") || str.toLowerCase().includes("pm");
+    const isAM = str.includes("ص") || str.toLowerCase().includes("am");
+    const clean = str.replace(/[^\d:]/g, "").trim();
+    if (!clean) return "";
+    const [hPart, mPart] = clean.split(":");
+    let h = parseInt(hPart || "0", 10);
+    const m = parseInt(mPart || "0", 10);
+    if (isPM && h < 12) h += 12;
+    if (isAM && h === 12) h = 0;
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+  };
+
+  const start = parseOne(parts[0]);
+  const end = parts.length > 1 ? parseOne(parts[1]) : "";
+  return {
+    start: start || (defaultHour !== undefined ? `${String(defaultHour).padStart(2, "0")}:00` : ""),
+    end,
+  };
+}
+
 const BLOCK_TYPES: Record<
   ScheduleBlockType,
   { label: string; icon: any; defaultColor: string; bg: string; text: string; border: string }
@@ -232,6 +271,7 @@ export default function SchedulePage() {
 
   // Modals state
   const [slotModalOpen, setSlotModalOpen] = useState(false);
+  const [smartImportOpen, setSmartImportOpen] = useState(false);
   const [editingSlot, setEditingSlot] = useState<{
     slotId?: string; // if editing existing
     date: string;
@@ -240,6 +280,8 @@ export default function SchedulePage() {
     type: ScheduleBlockType;
     color: string;
     timeLabel: string;
+    startTime?: string;
+    endTime?: string;
     notes: string;
     repeatAllWeek: boolean;
   } | null>(null);
@@ -286,6 +328,7 @@ export default function SchedulePage() {
     defaultTimeLabel = ""
   ) => {
     const bType = defaultType || "work";
+    const parsed = parseTimeLabelTo24(defaultTimeLabel, hour);
     setEditingSlot({
       date: dateStr,
       hour,
@@ -293,15 +336,19 @@ export default function SchedulePage() {
       type: bType,
       color: BLOCK_TYPES[bType]?.defaultColor || "sky",
       timeLabel: defaultTimeLabel,
+      startTime: parsed.start,
+      endTime: parsed.end,
       notes: "",
       repeatAllWeek: false,
     });
+    setSmartImportOpen(false);
     setSlotModalOpen(true);
   };
 
   // Open slot dialog for editing existing task
   const openEditSlotDialog = (dateStr: string, hour: number, slot: WeeklyScheduleSlot, e: React.MouseEvent) => {
     e.stopPropagation();
+    const parsed = parseTimeLabelTo24(slot.timeLabel, hour);
     setEditingSlot({
       slotId: slot.id,
       date: dateStr,
@@ -310,9 +357,12 @@ export default function SchedulePage() {
       type: slot.type,
       color: slot.color || BLOCK_TYPES[slot.type]?.defaultColor || "violet",
       timeLabel: slot.timeLabel || "",
+      startTime: parsed.start,
+      endTime: parsed.end,
       notes: slot.notes || "",
       repeatAllWeek: false,
     });
+    setSmartImportOpen(false);
     setSlotModalOpen(true);
   };
 
@@ -323,39 +373,71 @@ export default function SchedulePage() {
       return;
     }
 
+    // Determine final hour and formatted timeLabel from time picker
+    let finalHour = editingSlot.hour;
+    let finalTimeLabel = "";
+
+    if (editingSlot.startTime) {
+      const parsedH = parseInt(editingSlot.startTime.split(":")[0], 10);
+      if (!isNaN(parsedH)) {
+        finalHour = parsedH;
+      }
+      const formattedStart = formatTimeToArabic(editingSlot.startTime);
+      if (editingSlot.endTime && editingSlot.endTime !== editingSlot.startTime) {
+        const formattedEnd = formatTimeToArabic(editingSlot.endTime);
+        finalTimeLabel = `${formattedStart} - ${formattedEnd}`;
+      } else {
+        finalTimeLabel = formattedStart;
+      }
+    } else if (editingSlot.timeLabel?.trim()) {
+      finalTimeLabel = editingSlot.timeLabel.trim();
+    }
+
     if (editingSlot.repeatAllWeek) {
       weekDays.forEach((wd) => {
-        actions.addScheduleSlot(currentWeekKey, wd.dateStr, editingSlot.hour, {
+        actions.addScheduleSlot(currentWeekKey, wd.dateStr, finalHour, {
           title: editingSlot.title.trim(),
           type: editingSlot.type,
           color: editingSlot.color,
           notes: editingSlot.notes,
-          timeLabel: editingSlot.timeLabel?.trim() || undefined,
+          timeLabel: finalTimeLabel || undefined,
         });
       });
-      toast.success(`تم تثبيت "${editingSlot.title}" طوال الأسبوع في تمام ${formatHourArabic(editingSlot.hour)}`);
+      toast.success(`تم تثبيت "${editingSlot.title}" طوال الأسبوع في تمام ${finalTimeLabel || formatHourArabic(finalHour)}`);
     } else if (editingSlot.slotId) {
-      actions.updateScheduleSlot(
-        currentWeekKey,
-        editingSlot.date,
-        editingSlot.hour,
-        editingSlot.slotId,
-        {
+      // If hour changed via time picker, relocate slot
+      if (finalHour !== editingSlot.hour) {
+        actions.deleteScheduleSlot(currentWeekKey, editingSlot.date, editingSlot.hour, editingSlot.slotId);
+        actions.addScheduleSlot(currentWeekKey, editingSlot.date, finalHour, {
           title: editingSlot.title.trim(),
           type: editingSlot.type,
           color: editingSlot.color,
           notes: editingSlot.notes,
-          timeLabel: editingSlot.timeLabel?.trim() || undefined,
-        }
-      );
+          timeLabel: finalTimeLabel || undefined,
+        });
+      } else {
+        actions.updateScheduleSlot(
+          currentWeekKey,
+          editingSlot.date,
+          editingSlot.hour,
+          editingSlot.slotId,
+          {
+            title: editingSlot.title.trim(),
+            type: editingSlot.type,
+            color: editingSlot.color,
+            notes: editingSlot.notes,
+            timeLabel: finalTimeLabel || undefined,
+          }
+        );
+      }
       toast.success("تم تحديث البلوك الزمني بنجاح");
     } else {
-      actions.addScheduleSlot(currentWeekKey, editingSlot.date, editingSlot.hour, {
+      actions.addScheduleSlot(currentWeekKey, editingSlot.date, finalHour, {
         title: editingSlot.title.trim(),
         type: editingSlot.type,
         color: editingSlot.color,
         notes: editingSlot.notes,
-        timeLabel: editingSlot.timeLabel?.trim() || undefined,
+        timeLabel: finalTimeLabel || undefined,
       });
       toast.success("تمت إضافة المهمة إلى الجدول بنجاح");
     }
@@ -1146,44 +1228,52 @@ export default function SchedulePage() {
           </div>
       </div>
 
-      {/* 3. Slot Add / Edit Dialog (With Day & Hour Pickers) */}
+      {/* 3. Slot Add / Edit Dialog (Compact, Sleek & Native Time Picker) */}
       <Dialog open={slotModalOpen} onOpenChange={setSlotModalOpen}>
-        <DialogContent className="max-w-md bg-[#0f0e17] border-white/10 text-right" dir="rtl">
-          <DialogHeader>
-            <DialogTitle className="text-base font-black text-white flex items-center gap-2">
-              <CalendarClock className="size-5 text-violet-400" />
-              <span>{editingSlot?.slotId ? "تعديل البلوك الزمني" : "إضافة مهمة / بلوك زمني"}</span>
+        <DialogContent className="max-w-md bg-[#0f0e17] border-white/10 text-right p-4 sm:p-5" dir="rtl">
+          <DialogHeader className="pb-1">
+            <DialogTitle className="text-sm sm:text-base font-black text-white flex items-center justify-between">
+              <span className="flex items-center gap-2">
+                <CalendarClock className="size-4 text-violet-400" />
+                <span>{editingSlot?.slotId ? "تعديل البلوك الزمني" : "إضافة مهمة للجدول"}</span>
+              </span>
+              {editingSlot && (
+                <span className="text-[0.62rem] font-normal text-zinc-500 font-mono">
+                  {editingSlot.date}
+                </span>
+              )}
             </DialogTitle>
-            <DialogDescription className="text-xs text-zinc-400">
-              حدد النشاط أو الأولوية، واختر اليوم والساعة المناسبة لك.
-            </DialogDescription>
           </DialogHeader>
 
           {editingSlot && (
-            <div className="flex flex-col gap-3 py-2">
-              {/* Title input */}
+            <div className="flex flex-col gap-2.5 pt-1">
+              {/* Row 1: Title input */}
               <div className="space-y-1">
-                <Label className="text-xs text-zinc-300">عنوان البلوك / النشاط</Label>
+                <Label className="text-xs text-zinc-300 font-bold">اسم المهمة / النشاط</Label>
                 <Input
                   value={editingSlot.title}
                   onChange={(e) => setEditingSlot({ ...editingSlot, title: e.target.value })}
-                  placeholder="مثال: صلاة الظهر، مذاكرة كورس، حل مشكلة..."
-                  className="bg-black/40 border-white/10 text-xs text-white"
+                  placeholder="مثال: صلاة الظهر، مذاكرة كورس، دوام كاشير..."
+                  className="h-8 bg-black/40 border-white/10 text-xs text-white placeholder:text-zinc-500"
                   autoFocus
                 />
               </div>
 
-              {/* Day & Hour Pickers */}
-              <div className="grid grid-cols-2 gap-2 bg-white/[0.02] p-2.5 rounded-xl border border-white/5">
-                <div className="space-y-1">
-                  <Label className="text-xs text-zinc-400">اليوم المجدول</Label>
+              {/* Row 2: Unified Day & Time Panel */}
+              <div className="rounded-xl border border-white/10 bg-white/[0.02] p-2.5 flex flex-col gap-2">
+                {/* Day selector */}
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="text-xs text-zinc-400 shrink-0 flex items-center gap-1">
+                    <Calendar className="size-3 text-zinc-400" />
+                    <span>اليوم:</span>
+                  </Label>
                   <Select
                     value={editingSlot.date}
                     onValueChange={(val) => {
                       if (val) setEditingSlot({ ...editingSlot, date: val });
                     }}
                   >
-                    <SelectTrigger className="bg-black/40 border-white/10 text-xs">
+                    <SelectTrigger className="h-7.5 bg-black/40 border-white/10 text-xs flex-1">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent className="bg-[#12111d] border-white/10 text-right">
@@ -1196,195 +1286,74 @@ export default function SchedulePage() {
                   </Select>
                 </div>
 
-                <div className="space-y-1">
-                  <Label className="text-xs text-zinc-400">الساعة / الوقت</Label>
-                  <Select
-                    value={String(editingSlot.hour)}
-                    onValueChange={(val) => {
-                      if (val) setEditingSlot({ ...editingSlot, hour: parseInt(val, 10) });
-                    }}
-                  >
-                    <SelectTrigger className="bg-black/40 border-white/10 text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="bg-[#12111d] border-white/10 text-right">
-                      {HOURS.map((h) => (
-                        <SelectItem key={h} value={String(h)} className="text-xs">
-                          {formatHourArabic(h)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              {/* Exact Time or Range Input (e.g. 11:37 ص، 2:44 م، أو 9:00 ص - 2:00 م) */}
-              <div className="space-y-1.5 bg-white/[0.02] p-2.5 rounded-xl border border-white/5">
-                <div className="flex items-center justify-between">
-                  <Label className="text-xs text-zinc-300 font-bold flex items-center gap-1.5">
-                    <Clock className="size-3.5 text-amber-400" />
-                    <span>التوقيت الدقيق أو الفترة (اختياري)</span>
-                  </Label>
-                  <span className="text-[0.62rem] text-zinc-500 font-mono">مثل: 11:37 ص أو من 9 إلى 2</span>
-                </div>
-                <Input
-                  value={editingSlot.timeLabel}
-                  onChange={(e) => setEditingSlot({ ...editingSlot, timeLabel: e.target.value })}
-                  placeholder="مثال: 11:37 ص، 2:44 م، 5:15 م، أو 9:00 ص - 2:00 م"
-                  className="bg-black/40 border-white/10 text-xs text-white h-8"
-                />
-                {/* Fast Preset Chips */}
-                <div className="flex flex-wrap items-center gap-1 pt-1">
-                  <span className="text-[0.6rem] text-zinc-500">اقتراحات سريعة:</span>
-                  {[
-                    "11:37 ص",
-                    "2:44 م",
-                    "5:15 م",
-                    "6:45 م",
-                    "9:00 ص - 2:00 م",
-                    "10:00 م",
-                  ].map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setEditingSlot({ ...editingSlot, timeLabel: preset })}
-                      className="rounded border border-white/10 bg-white/[0.03] px-1.5 py-0.5 text-[0.6rem] text-zinc-400 hover:text-amber-300 hover:border-amber-400/40 transition font-feature-latin"
-                    >
-                      {preset}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* SMART SELECTION PILLS */}
-              <div className="space-y-2">
-                {/* 1. LESSONS SCHEDULED FOR THIS DATE */}
-                {scheduledLessonsForActiveDate.length > 0 && (
-                  <div className="rounded-lg border border-violet-500/30 bg-violet-500/10 p-2">
-                    <span className="block text-[0.68rem] font-bold text-violet-300 mb-1">
-                      📚 دروس مجدولة في مخطط الدراسة لهذا اليوم ({editingSlot.date}):
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {scheduledLessonsForActiveDate.map((lesson) => {
-                        const course = (state.courses || []).find((c) => c.id === lesson.courseId);
-                        return (
-                          <button
-                            key={lesson.id}
-                            type="button"
-                            onClick={() =>
-                              setEditingSlot({
-                                ...editingSlot,
-                                title: `مذاكرة: ${lesson.title}${course ? ` (${course.title})` : ""}`,
-                                type: "study",
-                                color: "violet",
-                              })
-                            }
-                            className="rounded border border-violet-400/40 bg-violet-500/20 px-2 py-1 text-[0.68rem] font-bold text-violet-200 hover:bg-violet-500/30 transition text-right"
-                          >
-                            ➕ {lesson.title} {course && `· ${course.title}`}
-                          </button>
-                        );
-                      })}
-                    </div>
+                {/* Time Picker (From & To) */}
+                <div className="grid grid-cols-2 gap-2 pt-1 border-t border-white/5">
+                  <div className="space-y-1">
+                    <Label className="text-[0.68rem] text-zinc-300 font-bold flex items-center gap-1">
+                      <Clock className="size-3 text-amber-400" />
+                      <span>وقت البدء (من)</span>
+                    </Label>
+                    <Input
+                      type="time"
+                      value={editingSlot.startTime || ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        const h = val ? parseInt(val.split(":")[0], 10) : editingSlot.hour;
+                        setEditingSlot({
+                          ...editingSlot,
+                          startTime: val,
+                          hour: !isNaN(h) ? h : editingSlot.hour,
+                        });
+                      }}
+                      className="h-8 bg-black/50 border-white/10 text-xs text-amber-300 font-mono font-bold"
+                    />
                   </div>
-                )}
 
-                {/* 2. PROBLEMS UNDER ACTIVE FOCUS (solving only!) */}
-                {focusProblems.length > 0 && (
-                  <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-2">
-                    <span className="block text-[0.68rem] font-bold text-rose-300 mb-1">
-                      🧩 مشاكل تحت التركيز حالياً (قيد الحل):
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {focusProblems.map((p) => (
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-[0.68rem] text-zinc-400">وقت الانتهاء (إلى)</Label>
+                      {editingSlot.endTime && (
                         <button
-                          key={p.id}
                           type="button"
-                          onClick={() =>
-                            setEditingSlot({
-                              ...editingSlot,
-                              title: `حل مشكلة: ${p.title}`,
-                              type: "problem",
-                              color: "rose",
-                            })
-                          }
-                          className="rounded border border-rose-400/40 bg-rose-500/20 px-2 py-0.5 text-[0.65rem] font-bold text-rose-200 hover:bg-rose-500/30 transition text-right"
+                          onClick={() => setEditingSlot({ ...editingSlot, endTime: "" })}
+                          className="text-[0.58rem] text-zinc-500 hover:text-rose-400"
                         >
-                          ➕ {p.title}
+                          إلغاء
                         </button>
-                      ))}
+                      )}
                     </div>
-                  </div>
-                )}
-
-                {/* 3. ROLES FROM SIDEBAR */}
-                <div className="space-y-1">
-                  <Label className="text-[0.68rem] text-zinc-400">سحب من أدوارك وأولوياتك:</Label>
-                  <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto thin-scrollbar p-1.5 rounded-lg border border-white/5 bg-black/20">
-                    {/* Prayers / Priorities */}
-                    {activePrioritiesGoals.slice(0, 4).map((p, idx) => (
-                      <button
-                        key={`qp-${idx}`}
-                        type="button"
-                        onClick={() =>
-                          setEditingSlot({
-                            ...editingSlot,
-                            title: p.title,
-                            type: "prayer",
-                            color: "emerald",
-                          })
-                        }
-                        className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[0.65rem] text-emerald-300 hover:bg-emerald-500/20"
-                      >
-                        ⭐ {p.title}
-                      </button>
-                    ))}
-
-                    {/* Passion Roles */}
-                    {weekData.passionRoles?.map((r) => (
-                      <button
-                        key={`rpassion-${r.id}`}
-                        type="button"
-                        onClick={() =>
-                          setEditingSlot({
-                            ...editingSlot,
-                            title: r.goal?.trim() ? r.goal.trim() : r.roleName,
-                            type: "passion",
-                            color: "amber",
-                          })
-                        }
-                        className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[0.65rem] text-amber-300 hover:bg-amber-500/20"
-                      >
-                        🔥 {r.goal?.trim() ? r.goal.trim() : r.roleName}
-                      </button>
-                    ))}
-
-                    {/* Other Life/Work Roles */}
-                    {weekData.otherRoles?.map((r) => (
-                      <button
-                        key={`rother-${r.id}`}
-                        type="button"
-                        onClick={() =>
-                          setEditingSlot({
-                            ...editingSlot,
-                            title: r.goal?.trim() ? r.goal.trim() : r.roleName,
-                            type: "work",
-                            color: "sky",
-                          })
-                        }
-                        className="rounded border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[0.65rem] text-sky-300 hover:bg-sky-500/20"
-                      >
-                        💼 {r.goal?.trim() ? r.goal.trim() : r.roleName}
-                      </button>
-                    ))}
+                    <Input
+                      type="time"
+                      value={editingSlot.endTime || ""}
+                      onChange={(e) => setEditingSlot({ ...editingSlot, endTime: e.target.value })}
+                      className="h-8 bg-black/50 border-white/10 text-xs text-zinc-300 font-mono"
+                    />
                   </div>
                 </div>
+
+                {/* Live Preview of formatted time */}
+                {editingSlot.startTime && (
+                  <div className="flex items-center justify-between text-[0.62rem] text-amber-300 font-mono bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
+                    <span className="flex items-center gap-1">
+                      <span>🕒 التوقيت المعتمد:</span>
+                      <strong>
+                        {formatTimeToArabic(editingSlot.startTime)}
+                        {editingSlot.endTime && editingSlot.endTime !== editingSlot.startTime
+                          ? ` - ${formatTimeToArabic(editingSlot.endTime)}`
+                          : ""}
+                      </strong>
+                    </span>
+                    <span className="text-zinc-500 text-[0.55rem]">
+                      (ساعة {formatHour(editingSlot.hour)})
+                    </span>
+                  </div>
+                )}
               </div>
 
-              {/* Type and Color Grid */}
+              {/* Row 3: Type & Color (compact side-by-side) */}
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
-                  <Label className="text-xs text-zinc-300">نوع البلوك</Label>
+                  <Label className="text-[0.68rem] text-zinc-400">النوع</Label>
                   <Select
                     value={editingSlot.type}
                     onValueChange={(val) => {
@@ -1397,7 +1366,7 @@ export default function SchedulePage() {
                       });
                     }}
                   >
-                    <SelectTrigger className="bg-black/40 border-white/10 text-xs">
+                    <SelectTrigger className="h-7.5 bg-black/40 border-white/10 text-xs">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent className="bg-[#12111d] border-white/10 text-right">
@@ -1411,14 +1380,14 @@ export default function SchedulePage() {
                 </div>
 
                 <div className="space-y-1">
-                  <Label className="text-xs text-zinc-300">اللون المميز</Label>
+                  <Label className="text-[0.68rem] text-zinc-400">اللون</Label>
                   <Select
                     value={editingSlot.color}
                     onValueChange={(val) => {
                       if (val) setEditingSlot({ ...editingSlot, color: val });
                     }}
                   >
-                    <SelectTrigger className="bg-black/40 border-white/10 text-xs">
+                    <SelectTrigger className="h-7.5 bg-black/40 border-white/10 text-xs">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent className="bg-[#12111d] border-white/10 text-right">
@@ -1435,45 +1404,125 @@ export default function SchedulePage() {
                 </div>
               </div>
 
-              {/* Repeat throughout the week checkbox (Only when adding new) */}
+              {/* Row 4: Collapsible Quick Import from Lessons/Problems/Roles (Keeps modal super compact!) */}
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setSmartImportOpen(!smartImportOpen)}
+                  className="flex items-center justify-between w-full text-[0.68rem] text-zinc-400 hover:text-zinc-200 py-1 px-2 rounded border border-dashed border-white/10 hover:border-white/20 transition bg-white/[0.01]"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Sparkles className="size-3 text-purple-400" />
+                    <span>سحب سريع من الدروس أو المشاكل أو الأدوار</span>
+                  </span>
+                  <span className="text-[0.6rem] text-purple-400 font-bold">
+                    {smartImportOpen ? "إخفاء ▲" : "عرض الخيارات ▼"}
+                  </span>
+                </button>
+
+                {smartImportOpen && (
+                  <div className="mt-1.5 flex flex-col gap-2 p-2 rounded-xl border border-white/10 bg-black/40 max-h-36 overflow-y-auto thin-scrollbar">
+                    {scheduledLessonsForActiveDate.length > 0 && (
+                      <div className="space-y-1">
+                        <span className="text-[0.6rem] font-bold text-violet-300 block">📚 دروس اليوم:</span>
+                        <div className="flex flex-wrap gap-1">
+                          {scheduledLessonsForActiveDate.map((l) => (
+                            <button
+                              key={l.id}
+                              type="button"
+                              onClick={() => setEditingSlot({ ...editingSlot, title: l.title, type: "study", color: "violet" })}
+                              className="rounded border border-violet-400/30 bg-violet-500/15 px-1.5 py-0.5 text-[0.62rem] text-violet-200 hover:bg-violet-500/25"
+                            >
+                              ➕ {l.title}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {focusProblems.length > 0 && (
+                      <div className="space-y-1">
+                        <span className="text-[0.6rem] font-bold text-rose-300 block">🧩 مشاكل قيد الحل:</span>
+                        <div className="flex flex-wrap gap-1">
+                          {focusProblems.map((p) => (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => setEditingSlot({ ...editingSlot, title: p.title, type: "problem", color: "rose" })}
+                              className="rounded border border-rose-400/30 bg-rose-500/15 px-1.5 py-0.5 text-[0.62rem] text-rose-200 hover:bg-rose-500/25"
+                            >
+                              ➕ {p.title}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="space-y-1">
+                      <span className="text-[0.6rem] font-bold text-zinc-400 block">⭐ أدوار وأولويات:</span>
+                      <div className="flex flex-wrap gap-1">
+                        {activePrioritiesGoals.slice(0, 3).map((p, idx) => (
+                          <button
+                            key={`p-${idx}`}
+                            type="button"
+                            onClick={() => setEditingSlot({ ...editingSlot, title: p.title, type: "prayer", color: "emerald" })}
+                            className="rounded border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.5 text-[0.62rem] text-emerald-200 hover:bg-emerald-500/25"
+                          >
+                            ⭐ {p.title}
+                          </button>
+                        ))}
+                        {weekData.passionRoles?.map((r) => (
+                          <button
+                            key={r.id}
+                            type="button"
+                            onClick={() => setEditingSlot({ ...editingSlot, title: r.goal?.trim() ? r.goal.trim() : r.roleName, type: "passion", color: "amber" })}
+                            className="rounded border border-amber-500/30 bg-amber-500/15 px-1.5 py-0.5 text-[0.62rem] text-amber-200 hover:bg-amber-500/25"
+                          >
+                            🔥 {r.goal?.trim() ? r.goal.trim() : r.roleName}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Row 5: Repeat all week (only when adding new) */}
               {!editingSlot.slotId && (
-                <label className="flex items-center gap-2 rounded-xl border border-white/5 bg-white/[0.02] p-2.5 cursor-pointer hover:bg-white/[0.04] transition">
+                <label className="flex items-center gap-2 rounded-lg border border-white/5 bg-white/[0.02] px-2.5 py-1.5 cursor-pointer hover:bg-white/[0.04] transition">
                   <input
                     type="checkbox"
                     checked={editingSlot.repeatAllWeek}
                     onChange={(e) =>
                       setEditingSlot({ ...editingSlot, repeatAllWeek: e.target.checked })
                     }
-                    className="rounded border-white/20 bg-black/40 size-4 text-violet-500"
+                    className="rounded border-white/20 bg-black/40 size-3.5 text-violet-500"
                   />
-                  <span className="text-xs text-zinc-300 font-bold select-none">
-                    تكرار هذا النشاط طوال كل أيام الأسبوع في تمام {formatHourArabic(editingSlot.hour)}
+                  <span className="text-[0.68rem] text-zinc-300 select-none">
+                    تكرار هذا النشاط في كل أيام الأسبوع
                   </span>
                 </label>
               )}
 
-              {/* Notes */}
-              <div className="space-y-1">
-                <Label className="text-xs text-zinc-400">ملاحظات أو تفاصيل إضافية (اختياري)</Label>
-                <Input
-                  value={editingSlot.notes}
-                  onChange={(e) => setEditingSlot({ ...editingSlot, notes: e.target.value })}
-                  placeholder="ملاحظات..."
-                  className="bg-black/40 border-white/10 text-xs text-white"
-                />
-              </div>
+              {/* Row 6: Notes (Compact single line) */}
+              <Input
+                value={editingSlot.notes}
+                onChange={(e) => setEditingSlot({ ...editingSlot, notes: e.target.value })}
+                placeholder="ملاحظات إضافية (اختياري)..."
+                className="h-7.5 bg-black/40 border-white/10 text-xs text-white placeholder:text-zinc-600"
+              />
             </div>
           )}
 
-          <DialogFooter className="flex items-center justify-between sm:justify-between gap-2 border-t border-white/10 pt-3">
+          <DialogFooter className="flex items-center justify-between sm:justify-between gap-2 border-t border-white/10 pt-2.5 mt-1">
             {editingSlot?.slotId ? (
               <Button
                 variant="destructive"
                 size="sm"
                 onClick={handleDeleteSlot}
-                className="gap-1.5 bg-rose-500/10 text-rose-300 border border-rose-500/30 hover:bg-rose-500/20 text-xs"
+                className="gap-1 bg-rose-500/10 text-rose-300 border border-rose-500/30 hover:bg-rose-500/20 text-xs h-8"
               >
-                <Trash2 className="size-3.5" />
+                <Trash2 className="size-3" />
                 <span>حذف</span>
               </Button>
             ) : <span />}
@@ -1483,14 +1532,14 @@ export default function SchedulePage() {
                 variant="ghost"
                 size="sm"
                 onClick={() => setSlotModalOpen(false)}
-                className="text-xs"
+                className="text-xs h-8"
               >
                 إلغاء
               </Button>
               <Button
                 size="sm"
                 onClick={handleSaveSlot}
-                className="bg-brain-gradient text-white text-xs font-bold"
+                className="bg-brain-gradient text-white text-xs font-bold h-8"
               >
                 {editingSlot?.slotId ? "حفظ التعديل" : "إضافة للجدول"}
               </Button>
@@ -1588,18 +1637,45 @@ export default function SchedulePage() {
                 </div>
               </div>
 
-              {/* Exact Time Input for Routine */}
+              {/* Exact Time Input for Routine with Time Picker */}
               <div className="space-y-1">
-                <Label className="text-xs text-zinc-300 flex items-center gap-1.5">
-                  <Clock className="size-3 text-amber-400" />
-                  <span>توقيت دقيق بالدقائق أو فترة مخصصة (اختياري)</span>
-                </Label>
-                <Input
-                  value={newRuleExactTime}
-                  onChange={(e) => setNewRuleExactTime(e.target.value)}
-                  placeholder="مثال: 11:37 ص، 2:44 م، 5:15 م، أو 9:00 ص - 2:00 م"
-                  className="h-8 text-xs bg-black/40 border-white/10 text-white"
-                />
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs text-zinc-300 flex items-center gap-1.5">
+                    <Clock className="size-3 text-amber-400" />
+                    <span>توقيت دقيق بالدقائق (Time Picker)</span>
+                  </Label>
+                  {newRuleExactTime && (
+                    <button
+                      type="button"
+                      onClick={() => setNewRuleExactTime("")}
+                      className="text-[0.6rem] text-zinc-500 hover:text-zinc-300"
+                    >
+                      مسح
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Input
+                    type="time"
+                    value={parseTimeLabelTo24(newRuleExactTime, parseInt(newRuleHour, 10)).start}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (!val) {
+                        setNewRuleExactTime("");
+                        return;
+                      }
+                      const h = parseInt(val.split(":")[0], 10);
+                      if (!isNaN(h)) setNewRuleHour(String(h));
+                      setNewRuleExactTime(formatTimeToArabic(val));
+                    }}
+                    className="h-8 bg-black/40 border-white/10 text-xs text-amber-300 font-mono font-bold"
+                  />
+                  {newRuleExactTime && (
+                    <Badge variant="outline" className="border-amber-400/30 text-amber-300 text-[0.68rem] font-mono shrink-0">
+                      {newRuleExactTime}
+                    </Badge>
+                  )}
+                </div>
               </div>
 
               {/* Days Chips Picker */}
