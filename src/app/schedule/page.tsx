@@ -34,6 +34,9 @@ import {
   Sliders,
   Sun,
   Moon,
+  Maximize2,
+  Minimize2,
+  GripVertical,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useBrain } from "@/components/store";
@@ -43,7 +46,7 @@ import {
   WeeklyRoleGoal,
   SelfRolesGoals,
   ScheduleBlockType,
-  RoutineTemplateSlot,
+  RoutineRule,
 } from "@/lib/types";
 import {
   startOfWeek,
@@ -51,7 +54,7 @@ import {
   today,
   toLocalDay,
   createDefaultScheduleWeek,
-  DEFAULT_ROUTINE_TEMPLATE,
+  DEFAULT_ROUTINE_RULES,
 } from "@/lib/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -180,6 +183,9 @@ export default function SchedulePage() {
   // Current active weekKey (defaults to this week's Saturday)
   const [currentWeekKey, setCurrentWeekKey] = useState<string>(() => startOfWeek());
 
+  // Fullscreen / Expanded Mode
+  const [isExpanded, setIsExpanded] = useState(false);
+
   // Week days array [Saturday ... Friday]
   const weekDays = useMemo(() => {
     return Array.from({ length: 7 }, (_, i) => {
@@ -239,12 +245,19 @@ export default function SchedulePage() {
 
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
-  const [routineTemplateModalOpen, setRoutineTemplateModalOpen] = useState(false);
+  const [routineModalOpen, setRoutineModalOpen] = useState(false);
   const [roleModalOpen, setRoleModalOpen] = useState<{
     category: "passion" | "other";
     roleName: string;
     goal: string;
   } | null>(null);
+
+  // New Routine Rule Form State (inside Routine Modal)
+  const [newRuleTitle, setNewRuleTitle] = useState("");
+  const [newRuleType, setNewRuleType] = useState<ScheduleBlockType>("routine");
+  const [newRuleHour, setNewRuleHour] = useState("12");
+  const [newRuleEndHour, setNewRuleEndHour] = useState("none");
+  const [newRuleDays, setNewRuleDays] = useState<number[]>([0, 1, 2, 3, 4, 5, 6]);
 
   // Week Navigation
   const prevWeek = () => setCurrentWeekKey((prev) => addDays(prev, -7));
@@ -263,7 +276,12 @@ export default function SchedulePage() {
   };
 
   // Open slot dialog for adding new task in (date, hour)
-  const openNewSlotDialog = (dateStr: string, hour: number, defaultTitle = "", defaultType?: ScheduleBlockType) => {
+  const openNewSlotDialog = (
+    dateStr: string,
+    hour: number,
+    defaultTitle = "",
+    defaultType?: ScheduleBlockType
+  ) => {
     const bType = defaultType || "work";
     setEditingSlot({
       date: dateStr,
@@ -301,7 +319,6 @@ export default function SchedulePage() {
     }
 
     if (editingSlot.repeatAllWeek) {
-      // Repeat for all 7 days of this week at this hour
       weekDays.forEach((wd) => {
         actions.addScheduleSlot(currentWeekKey, wd.dateStr, editingSlot.hour, {
           title: editingSlot.title.trim(),
@@ -372,20 +389,20 @@ export default function SchedulePage() {
     setClearConfirmOpen(false);
   };
 
-  // Fill routine
-  const handleFillRoutine = () => {
-    actions.applyRoutineTemplate(currentWeekKey);
+  // Apply routine rules to week
+  const handleApplyRoutineRules = () => {
+    actions.applyRoutineRulesToWeek(currentWeekKey);
     celebrate("streak");
     toast.success("تم تعبئة الروتين والثوابت للأسبوع الحالي بنجاح! ⚡");
   };
 
-  // Save current week as routine template
+  // Save current week as routine rules
   const handleSaveAsRoutine = () => {
     actions.saveWeekAsRoutineTemplate(currentWeekKey);
     toast.success("تم حفظ خريطة هذا الأسبوع كقالب روتين دائم! 💾");
   };
 
-  // Save new role from sidebar
+  // Add Role in Sidebar
   const handleSaveRole = () => {
     if (!roleModalOpen || !roleModalOpen.roleName.trim()) {
       toast.error("يرجى كتابة اسم الدور");
@@ -401,12 +418,33 @@ export default function SchedulePage() {
     setRoleModalOpen(null);
   };
 
-  // Schedule a role or goal directly from sidebar
+  // Schedule a role or goal directly from sidebar: Opens modal with Day and Hour pickers!
   const handleScheduleRoleDirectly = (roleName: string, goal: string, type: ScheduleBlockType) => {
-    const defaultDate = today();
-    const targetDate = weekDays.some((w) => w.dateStr === defaultDate) ? defaultDate : weekDays[0].dateStr;
+    const todayStr = today();
+    const targetDate = weekDays.some((w) => w.dateStr === todayStr) ? todayStr : weekDays[0].dateStr;
     const title = goal ? `${roleName}: ${goal}` : roleName;
-    openNewSlotDialog(targetDate, 10, title, type);
+    // Defaults to 12pm or 10am depending on current hour
+    const nowHour = new Date().getHours();
+    const defaultH = nowHour >= 8 && nowHour <= 22 ? nowHour : 12;
+    openNewSlotDialog(targetDate, defaultH, title, type);
+  };
+
+  // Drag and drop handler onto a cell
+  const handleCellDrop = (dateStr: string, hour: number, e: React.DragEvent) => {
+    e.preventDefault();
+    try {
+      const dataStr = e.dataTransfer.getData("application/json") || e.dataTransfer.getData("text/plain");
+      if (!dataStr) return;
+      const data = JSON.parse(dataStr);
+      if (data && data.title) {
+        actions.addScheduleSlot(currentWeekKey, dateStr, hour, {
+          title: data.title,
+          type: data.type || "custom",
+          color: data.color || BLOCK_TYPES[data.type as ScheduleBlockType]?.defaultColor || "violet",
+        });
+        toast.success(`تمت جدولة "${data.title}" في تمام ${formatHourArabic(hour)}! 🎯`);
+      }
+    } catch (err) {}
   };
 
   // 1. SMART INTEGRATION: Lessons scheduled for the active slot's date
@@ -432,13 +470,6 @@ export default function SchedulePage() {
           : [{ title: p.title, type: "prayer" as const }]
       );
   }, [state.priorities]);
-
-  // 4. Active Experiments
-  const activeExperiments = useMemo(() => {
-    return (state.experiments || [])
-      .filter((e) => !e.verdict)
-      .map((e) => ({ title: `تجربة: ${e.interestName}`, type: "passion" as const }));
-  }, [state.experiments]);
 
   // Copy schedule as formatted text
   const handleCopyTextSchedule = () => {
@@ -467,11 +498,37 @@ export default function SchedulePage() {
     toast.success("تم نسخ ملخص الجدول إلى الحافظة!");
   };
 
-  // Template items
-  const routineTemplate = state.routineTemplate || DEFAULT_ROUTINE_TEMPLATE;
+  // Routine rules list
+  const routineRules = state.routineRules || DEFAULT_ROUTINE_RULES;
+
+  // Add rule in routine modal
+  const handleAddRule = () => {
+    if (!newRuleTitle.trim()) {
+      toast.error("يرجى كتابة عنوان النشاط");
+      return;
+    }
+    const startH = parseInt(newRuleHour, 10);
+    const endH = newRuleEndHour !== "none" ? parseInt(newRuleEndHour, 10) : undefined;
+    actions.addRoutineRule({
+      title: newRuleTitle.trim(),
+      type: newRuleType,
+      color: BLOCK_TYPES[newRuleType]?.defaultColor || "emerald",
+      hour: startH,
+      endHour: endH,
+      days: newRuleDays,
+    });
+    setNewRuleTitle("");
+    toast.success("تمت إضافة القاعدة الروتينية بنجاح");
+  };
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-5 p-3 sm:p-5 lg:p-6" dir="rtl">
+    <div
+      className={cn(
+        "mx-auto flex w-full max-w-7xl flex-col gap-5 p-3 sm:p-5 lg:p-6 transition-all",
+        isExpanded && "fixed inset-0 z-50 max-w-none bg-[#0c0b12] p-4 sm:p-6 overflow-y-auto"
+      )}
+      dir="rtl"
+    >
       {/* 1. Header & Week Controller (Hidden in Print) */}
       <div className="print:hidden flex flex-col gap-4 rounded-2xl border border-white/10 bg-[#0d0d12]/90 p-4 sm:flex-row sm:items-center sm:justify-between shadow-2xl backdrop-blur-xl">
         {/* Left: Actions Buttons */}
@@ -496,36 +553,42 @@ export default function SchedulePage() {
             <span>الأسبوع الحالي</span>
           </Button>
 
+          {/* Fullscreen / Expand Button */}
           <Button
             variant="outline"
             size="sm"
-            onClick={handleFillRoutine}
-            className="gap-1.5 border-violet-500/30 bg-violet-500/10 text-violet-200 hover:bg-violet-500/20 text-xs font-bold"
+            onClick={() => setIsExpanded(!isExpanded)}
+            title={isExpanded ? "الخروج من وضع ملء الشاشة" : "تكبير الجدول ملء الشاشة"}
+            className={cn(
+              "gap-1.5 text-xs font-bold transition",
+              isExpanded
+                ? "border-sky-500/40 text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 shadow-md shadow-sky-950/40"
+                : "border-sky-500/30 text-sky-300 bg-sky-500/5 hover:bg-sky-500/15"
+            )}
           >
-            <Zap className="size-3.5 text-amber-300" />
+            {isExpanded ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+            <span>{isExpanded ? "خروج" : "تكبير الجدول"}</span>
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleApplyRoutineRules}
+            className="gap-1.5 border-purple-500/40 bg-[#6b21a8] text-white hover:bg-[#7e22ce] text-xs font-bold shadow-lg shadow-purple-900/30"
+          >
+            <Zap className="size-3.5 text-amber-300 fill-amber-300" />
             <span>تعبئة الروتين</span>
           </Button>
 
           <Button
             variant="outline"
             size="sm"
-            onClick={() => setRoutineTemplateModalOpen(true)}
-            title="تعديل مواعيد الصلوات والدوام والأنشطة في قالب الروتين"
+            onClick={() => setRoutineModalOpen(true)}
+            title="تخصيص قواعد وتوقيتات الروتين"
             className="gap-1.5 border-purple-500/30 bg-purple-500/10 text-purple-200 hover:bg-purple-500/20 text-xs font-bold"
           >
             <Sliders className="size-3.5" />
-            <span>تعديل الروتين</span>
-          </Button>
-
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleSaveAsRoutine}
-            title="حفظ كل أوقات هذا الأسبوع كقالب روتين دائم"
-            className="gap-1.5 border-amber-500/30 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20 text-xs font-bold"
-          >
-            <Save className="size-3.5" />
-            <span>حفظ كروتين</span>
+            <span>تعديل الروتين ({routineRules.length})</span>
           </Button>
 
           <Button
@@ -534,8 +597,8 @@ export default function SchedulePage() {
             onClick={() => setExportModalOpen(true)}
             className="gap-1.5 border-white/15 bg-white/[0.04] text-xs font-bold text-zinc-200 hover:bg-white/[0.08]"
           >
-            <Printer className="size-3.5" />
-            <span>تصدير وطباعة</span>
+            <Calendar className="size-3.5 text-zinc-300" />
+            <span>تصدير الجدول</span>
           </Button>
         </div>
 
@@ -570,23 +633,35 @@ export default function SchedulePage() {
       </div>
 
       {/* Printable Header Banner (Only visible in Print Mode) */}
-      <div className="hidden print:block border-b-2 border-black pb-3 mb-4 text-right">
-        <h1 className="text-2xl font-black text-black">جدول الأسبوع · Brain Zenith</h1>
-        <p className="text-sm text-zinc-600 font-bold">{weekRangeLabel}</p>
+      <div className="hidden print:block border-b-2 border-black pb-2 mb-3 text-right">
+        <div className="flex items-center justify-between">
+          <span className="text-xs text-zinc-600">منظومة Brain Zenith لإدارة الحياة والشغف</span>
+          <h1 className="text-xl font-black text-black">جدول الأسبوع ({weekRangeLabel})</h1>
+        </div>
       </div>
 
       {/* 2. Main Schedule Layout: Table + Roles Sidebar */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 items-start">
-        {/* Left Area: The Calendar Grid (8 cols in LG) */}
-        <div className="lg:col-span-8 xl:col-span-9 flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0e0d15]/80 shadow-2xl backdrop-blur-md print:border-black print:bg-white print:shadow-none">
+      <div
+        className={cn(
+          "grid grid-cols-1 gap-4 items-start",
+          isExpanded ? "grid-cols-1" : "lg:grid-cols-12"
+        )}
+      >
+        {/* Left Area: The Calendar Grid */}
+        <div
+          className={cn(
+            "flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0e0d15]/80 shadow-2xl backdrop-blur-md print:border-black print:bg-white print:shadow-none",
+            isExpanded ? "w-full" : "lg:col-span-8 xl:col-span-9"
+          )}
+        >
           {/* Calendar Horizontal Scroll Container */}
           <div className="overflow-x-auto thin-scrollbar">
-            <table className="w-full min-w-[720px] border-collapse text-right text-xs">
+            <table className="w-full min-w-[700px] border-collapse text-right text-xs print:min-w-0 print:w-full">
               {/* Row 1: Days Header */}
               <thead>
                 <tr className="border-b border-white/10 bg-white/[0.02] print:border-black print:bg-zinc-100">
                   {/* Hours Label Column */}
-                  <th className="w-16 p-2 text-center text-[0.72rem] font-black text-zinc-400 border-l border-white/10 bg-black/20 print:border-black print:text-black">
+                  <th className="w-16 p-2 text-center text-[0.72rem] font-black text-zinc-400 border-l border-white/10 bg-black/20 print:border-black print:text-black print:w-12">
                     الوقت
                   </th>
                   {weekDays.map((wd) => (
@@ -621,9 +696,8 @@ export default function SchedulePage() {
 
                 {/* Row 2: Energy / Effort Level Stepper Row */}
                 <tr className="border-b border-white/10 bg-violet-950/20 print:border-black print:bg-zinc-50">
-                  <th className="p-1.5 text-center text-[0.65rem] font-bold text-zinc-400 border-l border-white/10 leading-tight print:border-black print:text-black">
-                    مستوى الطاقة
-                    <span className="block text-[0.55rem] text-zinc-500 font-mono print:text-zinc-600">(1-10)</span>
+                  <th className="p-1 text-center text-[0.62rem] font-bold text-zinc-400 border-l border-white/10 leading-tight print:border-black print:text-black">
+                    الطاقة
                   </th>
                   {weekDays.map((wd) => {
                     const energy = weekData.energyLevels?.[wd.dateStr] || 0;
@@ -668,9 +742,19 @@ export default function SchedulePage() {
                     );
                   })}
                 </tr>
+
+                {/* Row 3: Banner row: المواعيد / الإلتزامات */}
+                <tr className="border-b border-white/10 bg-[#161324] print:border-black print:bg-zinc-200">
+                  <th
+                    colSpan={8}
+                    className="py-1 text-center text-xs font-bold text-zinc-300 tracking-wide print:text-black"
+                  >
+                    المواعيد / الإلتزامات
+                  </th>
+                </tr>
               </thead>
 
-              {/* Hourly Grid Rows */}
+              {/* Hourly Grid Rows with Drag & Drop */}
               <tbody>
                 {HOURS.map((hour) => (
                   <tr
@@ -682,7 +766,7 @@ export default function SchedulePage() {
                       {formatHour(hour)}
                     </td>
 
-                    {/* Day Cells (Supporting Multiple Tasks per Cell) */}
+                    {/* Day Cells (Supporting Drag-and-Drop and Multiple Tasks) */}
                     {weekDays.map((wd) => {
                       const slots = getSlotsAt(wd.dateStr, hour);
 
@@ -690,8 +774,13 @@ export default function SchedulePage() {
                         <td
                           key={`${wd.dateStr}-${hour}`}
                           onClick={() => openNewSlotDialog(wd.dateStr, hour)}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = "copy";
+                          }}
+                          onDrop={(e) => handleCellDrop(wd.dateStr, hour, e)}
                           className={cn(
-                            "group relative min-h-12 p-1 border-l border-white/5 align-top cursor-pointer transition print:border-zinc-300",
+                            "group relative min-h-12 p-1 border-l border-white/5 align-top cursor-pointer transition print:border-zinc-300 print:min-h-8",
                             wd.isToday && "bg-violet-500/[0.03]",
                             slots.length === 0 && "hover:bg-white/[0.04]"
                           )}
@@ -704,7 +793,7 @@ export default function SchedulePage() {
                                   key={slot.id}
                                   onClick={(e) => openEditSlotDialog(wd.dateStr, hour, slot, e)}
                                   className={cn(
-                                    "flex items-center justify-between gap-1 rounded-md border p-1 text-[0.7rem] transition shadow-sm print:border-black print:bg-white",
+                                    "flex items-center justify-between gap-1 rounded-md border p-1 text-[0.7rem] transition shadow-sm print:border-black print:bg-white print:p-0.5 print:text-[0.6rem]",
                                     colorStyle.bg,
                                     colorStyle.border,
                                     slot.completed && "opacity-50 line-through bg-black/40 print:text-zinc-400"
@@ -737,7 +826,7 @@ export default function SchedulePage() {
                               );
                             })}
 
-                            {/* Subtle '+' to add another task in same hour */}
+                            {/* '+' button to add another task */}
                             {slots.length > 0 && (
                               <button
                                 type="button"
@@ -753,7 +842,7 @@ export default function SchedulePage() {
                               </button>
                             )}
 
-                            {/* When completely empty */}
+                            {/* When empty */}
                             {slots.length === 0 && (
                               <div className="print:hidden grid h-8 w-full place-items-center opacity-0 group-hover:opacity-100 transition">
                                 <span className="grid size-4 place-items-center rounded-full bg-white/10 text-zinc-300">
@@ -781,196 +870,254 @@ export default function SchedulePage() {
               <span className="text-xs font-black tracking-wide text-purple-200 print:text-black">
                 الأدوار والأهداف الأسبوعية
               </span>
+              <span className="block text-[0.6rem] text-purple-300/70 mt-0.5 print:hidden">
+                (اسحب أي دور وأفلته في الجدول مباشرة، أو اضغط جدول وقت)
+              </span>
+            </div>
+
+            {/* Subheader: مستوى الجهد/الطاقة المستهلكة (1-10) */}
+            <div className="border-b border-white/10 bg-violet-950/20 py-1.5 px-3 text-center print:border-black print:bg-zinc-50">
+              <span className="text-[0.68rem] font-bold text-zinc-300 print:text-black">
+                مستوى الجهد/الطاقة المستهلكة (1-10)
+              </span>
             </div>
 
             <div className="flex flex-col divide-y divide-white/5 print:divide-zinc-300 p-1">
               {/* SECTION 1: دورك تجاه نفسك */}
               <div className="flex flex-col">
-                <div className="bg-purple-900/30 px-3 py-1.5 text-[0.72rem] font-black text-purple-300 print:bg-zinc-200 print:text-black">
+                <div className="bg-[#2d1b3e] px-3 py-1.5 text-[0.72rem] font-black text-purple-300 print:bg-zinc-200 print:text-black">
                   دورك تجاه نفسك
                 </div>
-                <div className="flex flex-col gap-1.5 p-2.5">
-                  {[
-                    { key: "spiritual", label: ":: روحانياً (Spiritual)", type: "prayer" as const },
-                    { key: "physical", label: ":: جسدياً (Physical)", type: "personal" as const },
-                    { key: "mental", label: ":: ذهنياً (Mental)", type: "study" as const },
-                    { key: "psychological", label: ":: نفسياً (Psychological)", type: "personal" as const },
-                    { key: "social", label: ":: اجتماعياً/عاطفياً (Social/Emotional)", type: "personal" as const },
-                  ].map((item) => (
-                    <div key={item.key} className="flex flex-col gap-1">
-                      <div className="flex items-center justify-between text-[0.68rem] font-bold text-zinc-300 print:text-black">
-                        <span>{item.label}</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleScheduleRoleDirectly(
-                              item.label.replace(":: ", ""),
-                              weekData.selfGoals?.[item.key as keyof SelfRolesGoals] || "",
-                              item.type
-                            )
-                          }
-                          className="print:hidden text-[0.62rem] text-purple-400 hover:text-purple-200 flex items-center gap-0.5"
-                          title="جدولة وقت لهذا الدور في الجدول"
+                  <div className="flex flex-col gap-1.5 p-2.5">
+                    {[
+                      { key: "spiritual", label: "روحانياً (Spiritual)", type: "prayer" as const },
+                      { key: "physical", label: "جسدياً (Physical)", type: "personal" as const },
+                      { key: "mental", label: "ذهنياً (Mental)", type: "study" as const },
+                      { key: "psychological", label: "نفسياً (Psychological)", type: "personal" as const },
+                      { key: "social", label: "اجتماعياً/عاطفياً (Social/Emotional)", type: "personal" as const },
+                    ].map((item) => {
+                      const goalVal = weekData.selfGoals?.[item.key as keyof SelfRolesGoals] || "";
+                      const titleForDrag = goalVal ? `${item.label}: ${goalVal}` : item.label;
+
+                      return (
+                        <div
+                          key={item.key}
+                          draggable
+                          onDragStart={(e) => {
+                            e.dataTransfer.setData(
+                              "application/json",
+                              JSON.stringify({ title: titleForDrag, type: item.type, color: "fuchsia" })
+                            );
+                          }}
+                          className="flex flex-col gap-1 rounded-lg p-1 hover:bg-white/[0.02] transition cursor-grab active:cursor-grabbing"
                         >
-                          <CalendarClock className="size-2.5" />
-                          <span>جدول وقت</span>
-                        </button>
-                      </div>
-                      <Input
-                        placeholder="الهدف..."
-                        value={weekData.selfGoals?.[item.key as keyof SelfRolesGoals] || ""}
-                        onChange={(e) =>
-                          actions.updateSelfGoal(
-                            currentWeekKey,
-                            item.key as keyof SelfRolesGoals,
-                            e.target.value
-                          )
-                        }
-                        className="h-7 text-xs bg-black/40 border-white/10 focus:border-purple-400/50 print:border-zinc-300 print:bg-white print:text-black"
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* SECTION 2: أدوارك تجاه شغفك */}
-              <div className="flex flex-col">
-                <div className="flex items-center justify-between bg-violet-950/40 px-3 py-1.5 print:bg-zinc-200 print:text-black">
-                  <span className="text-[0.72rem] font-black text-violet-300 print:text-black">
-                    أدوارك تجاه شغفك
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setRoleModalOpen({
-                        category: "passion",
-                        roleName: "",
-                        goal: "",
-                      })
-                    }
-                    className="print:hidden text-[0.65rem] font-bold text-violet-400 hover:text-violet-200"
-                  >
-                    + إضافة دور
-                  </button>
-                </div>
-                <div className="flex flex-col gap-2 p-2.5">
-                  {weekData.passionRoles?.map((r) => (
-                    <div key={r.id} className="group relative flex flex-col gap-1">
-                      <div className="flex items-center justify-between text-[0.68rem]">
-                        <span className="font-bold text-amber-300 print:text-black truncate">
-                          :: {r.roleName}
-                        </span>
-                        <div className="flex items-center gap-1.5 print:hidden">
-                          <button
-                            type="button"
-                            onClick={() => handleScheduleRoleDirectly(r.roleName, r.goal, "passion")}
-                            className="text-[0.62rem] text-amber-400 hover:text-amber-200 flex items-center gap-0.5"
-                            title="جدولة وقت لهذا الشغف"
-                          >
-                            <CalendarClock className="size-2.5" />
-                            <span>جدول</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => actions.deleteWeeklyRole(currentWeekKey, "passion", r.id)}
-                            className="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-rose-400 transition"
-                            title="حذف هذا الدور"
-                          >
-                            <X className="size-3" />
-                          </button>
+                          <div className="flex items-center justify-between text-[0.68rem] font-bold text-zinc-300 print:text-black">
+                            <span className="flex items-center gap-1">
+                              <GripVertical className="size-3 text-zinc-600 print:hidden" />
+                              <span>:: {item.label}</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleScheduleRoleDirectly(item.label, goalVal, item.type)
+                              }
+                              className="print:hidden text-[0.62rem] text-purple-400 hover:text-purple-200 flex items-center gap-0.5"
+                              title="جدولة وقت لهذا الدور في الجدول"
+                            >
+                              <CalendarClock className="size-2.5" />
+                              <span>جدول وقت</span>
+                            </button>
+                          </div>
+                          <Input
+                            placeholder="الهدف..."
+                            value={goalVal}
+                            onChange={(e) =>
+                              actions.updateSelfGoal(
+                                currentWeekKey,
+                                item.key as keyof SelfRolesGoals,
+                                e.target.value
+                              )
+                            }
+                            className="h-7 text-xs bg-black/40 border-white/10 focus:border-purple-400/50 print:border-zinc-300 print:bg-white print:text-black"
+                          />
                         </div>
-                      </div>
-                      <Input
-                        placeholder="الهدف..."
-                        value={r.goal}
-                        onChange={(e) =>
-                          actions.updateWeeklyRole(currentWeekKey, "passion", r.id, {
-                            goal: e.target.value,
-                          })
-                        }
-                        className="h-7 text-xs bg-black/40 border-white/10 focus:border-amber-400/50 print:border-zinc-300 print:bg-white print:text-black"
-                      />
-                    </div>
-                  ))}
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
 
-              {/* SECTION 3: أدوارك الباقية */}
-              <div className="flex flex-col">
-                <div className="flex items-center justify-between bg-blue-950/40 px-3 py-1.5 print:bg-zinc-200 print:text-black">
-                  <span className="text-[0.72rem] font-black text-blue-300 print:text-black">
-                    أدوارك الباقية
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setRoleModalOpen({
-                        category: "other",
-                        roleName: "",
-                        goal: "",
-                      })
-                    }
-                    className="print:hidden text-[0.65rem] font-bold text-blue-400 hover:text-blue-200"
-                  >
-                    + إضافة دور
-                  </button>
-                </div>
-                <div className="flex flex-col gap-2 p-2.5">
-                  {weekData.otherRoles?.map((r) => (
-                    <div key={r.id} className="group relative flex flex-col gap-1">
-                      <div className="flex items-center justify-between text-[0.68rem]">
-                        <span className="font-bold text-sky-300 print:text-black truncate">
-                          :: {r.roleName}
-                        </span>
-                        <div className="flex items-center gap-1.5 print:hidden">
-                          <button
-                            type="button"
-                            onClick={() => handleScheduleRoleDirectly(r.roleName, r.goal, "work")}
-                            className="text-[0.62rem] text-sky-400 hover:text-sky-200 flex items-center gap-0.5"
-                            title="جدولة وقت لهذا العمل"
-                          >
-                            <CalendarClock className="size-2.5" />
-                            <span>جدول</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => actions.deleteWeeklyRole(currentWeekKey, "other", r.id)}
-                            className="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-rose-400 transition"
-                            title="حذف هذا الدور"
-                          >
-                            <X className="size-3" />
-                          </button>
+                {/* SECTION 2: أدوارك تجاه شغفك */}
+                <div className="flex flex-col">
+                  <div className="flex items-center justify-between bg-[#381a4d] px-3 py-1.5 print:bg-zinc-200 print:text-black">
+                    <span className="text-[0.72rem] font-black text-fuchsia-300 print:text-black">
+                      أدوارك تجاه شغفك
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRoleModalOpen({
+                          category: "passion",
+                          roleName: "",
+                          goal: "",
+                        })
+                      }
+                      className="print:hidden text-[0.65rem] font-bold text-fuchsia-300 hover:text-white"
+                    >
+                      + إضافة دور
+                    </button>
+                  </div>
+                  <div className="flex flex-col gap-2 p-2.5">
+                    {weekData.passionRoles?.map((r) => {
+                      const titleForDrag = r.goal ? `${r.roleName}: ${r.goal}` : r.roleName;
+                      return (
+                        <div
+                          key={r.id}
+                          draggable
+                          onDragStart={(e) => {
+                            e.dataTransfer.setData(
+                              "application/json",
+                              JSON.stringify({ title: titleForDrag, type: "passion", color: "amber" })
+                            );
+                          }}
+                          className="group relative flex flex-col gap-1 rounded-lg p-1 hover:bg-white/[0.02] transition cursor-grab active:cursor-grabbing"
+                        >
+                          <div className="flex items-center justify-between text-[0.68rem]">
+                            <span className="font-bold text-amber-300 print:text-black truncate flex items-center gap-1">
+                              <GripVertical className="size-3 text-zinc-600 print:hidden" />
+                              <span>:: {r.roleName}</span>
+                            </span>
+                            <div className="flex items-center gap-1.5 print:hidden">
+                              <button
+                                type="button"
+                                onClick={() => handleScheduleRoleDirectly(r.roleName, r.goal, "passion")}
+                                className="text-[0.62rem] text-amber-400 hover:text-amber-200 flex items-center gap-0.5"
+                                title="جدولة وقت لهذا الشغف"
+                              >
+                                <CalendarClock className="size-2.5" />
+                                <span>جدول</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => actions.deleteWeeklyRole(currentWeekKey, "passion", r.id)}
+                                className="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-rose-400 transition"
+                                title="حذف هذا الدور"
+                              >
+                                <X className="size-3" />
+                              </button>
+                            </div>
+                          </div>
+                          <Input
+                            placeholder="الهدف..."
+                            value={r.goal}
+                            onChange={(e) =>
+                              actions.updateWeeklyRole(currentWeekKey, "passion", r.id, {
+                                goal: e.target.value,
+                              })
+                            }
+                            className="h-7 text-xs bg-black/40 border-white/10 focus:border-amber-400/50 print:border-zinc-300 print:bg-white print:text-black"
+                          />
                         </div>
-                      </div>
-                      <Input
-                        placeholder="الهدف..."
-                        value={r.goal}
-                        onChange={(e) =>
-                          actions.updateWeeklyRole(currentWeekKey, "other", r.id, {
-                            goal: e.target.value,
-                          })
-                        }
-                        className="h-7 text-xs bg-black/40 border-white/10 focus:border-sky-400/50 print:border-zinc-300 print:bg-white print:text-black"
-                      />
-                    </div>
-                  ))}
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* SECTION 3: أدوارك الباقية */}
+                <div className="flex flex-col">
+                  <div className="flex items-center justify-between bg-[#162744] px-3 py-1.5 print:bg-zinc-200 print:text-black">
+                    <span className="text-[0.72rem] font-black text-sky-300 print:text-black">
+                      أدوارك الباقية
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRoleModalOpen({
+                          category: "other",
+                          roleName: "",
+                          goal: "",
+                        })
+                      }
+                      className="print:hidden text-[0.65rem] font-bold text-sky-300 hover:text-white"
+                    >
+                      + إضافة دور
+                    </button>
+                  </div>
+                  <div className="flex flex-col gap-2 p-2.5">
+                    {weekData.otherRoles?.map((r) => {
+                      const titleForDrag = r.goal ? `${r.roleName}: ${r.goal}` : r.roleName;
+                      const isCyan = r.roleName.includes("دان كو") || r.roleName.includes("اقتصاد");
+                      return (
+                        <div
+                          key={r.id}
+                          draggable
+                          onDragStart={(e) => {
+                            e.dataTransfer.setData(
+                              "application/json",
+                              JSON.stringify({ title: titleForDrag, type: "work", color: "sky" })
+                            );
+                          }}
+                          className="group relative flex flex-col gap-1 rounded-lg p-1 hover:bg-white/[0.02] transition cursor-grab active:cursor-grabbing"
+                        >
+                          <div className="flex items-center justify-between text-[0.68rem]">
+                            <span
+                              className={cn(
+                                "font-bold truncate flex items-center gap-1 print:text-black",
+                                isCyan ? "text-cyan-400 font-black" : "text-sky-300"
+                              )}
+                            >
+                              <GripVertical className="size-3 text-zinc-600 print:hidden" />
+                              <span>:: {r.roleName}</span>
+                            </span>
+                            <div className="flex items-center gap-1.5 print:hidden">
+                              <button
+                                type="button"
+                                onClick={() => handleScheduleRoleDirectly(r.roleName, r.goal, "work")}
+                                className="text-[0.62rem] text-sky-400 hover:text-sky-200 flex items-center gap-0.5"
+                                title="جدولة وقت لهذا العمل"
+                              >
+                                <CalendarClock className="size-2.5" />
+                                <span>جدول</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => actions.deleteWeeklyRole(currentWeekKey, "other", r.id)}
+                                className="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-rose-400 transition"
+                                title="حذف هذا الدور"
+                              >
+                                <X className="size-3" />
+                              </button>
+                            </div>
+                          </div>
+                          <Input
+                            placeholder="الهدف..."
+                            value={r.goal}
+                            onChange={(e) =>
+                              actions.updateWeeklyRole(currentWeekKey, "other", r.id, {
+                                goal: e.target.value,
+                              })
+                            }
+                            className="h-7 text-xs bg-black/40 border-white/10 focus:border-sky-400/50 print:border-zinc-300 print:bg-white print:text-black"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
       </div>
 
-      {/* 3. Slot Add / Edit Dialog */}
+      {/* 3. Slot Add / Edit Dialog (With Day & Hour Pickers) */}
       <Dialog open={slotModalOpen} onOpenChange={setSlotModalOpen}>
         <DialogContent className="max-w-md bg-[#0f0e17] border-white/10 text-right" dir="rtl">
           <DialogHeader>
             <DialogTitle className="text-base font-black text-white flex items-center gap-2">
               <CalendarClock className="size-5 text-violet-400" />
-              <span>{editingSlot?.slotId ? "تعديل البلوك الزمني" : "إضافة مهمة / بلوك زمني"} ({editingSlot ? formatHourArabic(editingSlot.hour) : ""})</span>
+              <span>{editingSlot?.slotId ? "تعديل البلوك الزمني" : "إضافة مهمة / بلوك زمني"}</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-zinc-400">
-              اختر يدوياً أو اختر بضغطة واحدة من دروس اليوم المجدولة، المشاكل تحت التركيز، أو أولوياتك.
+              حدد النشاط أو الأولوية، واختر اليوم والساعة المناسبة لك.
             </DialogDescription>
           </DialogHeader>
 
@@ -982,10 +1129,55 @@ export default function SchedulePage() {
                 <Input
                   value={editingSlot.title}
                   onChange={(e) => setEditingSlot({ ...editingSlot, title: e.target.value })}
-                  placeholder="مثال: صلاة الظهر، مذاكرة كورس البرمجة، حل مشكلة..."
+                  placeholder="مثال: صلاة الظهر، مذاكرة كورس، حل مشكلة..."
                   className="bg-black/40 border-white/10 text-xs text-white"
                   autoFocus
                 />
+              </div>
+
+              {/* Day & Hour Pickers */}
+              <div className="grid grid-cols-2 gap-2 bg-white/[0.02] p-2.5 rounded-xl border border-white/5">
+                <div className="space-y-1">
+                  <Label className="text-xs text-zinc-400">اليوم المجدول</Label>
+                  <Select
+                    value={editingSlot.date}
+                    onValueChange={(val) => {
+                      if (val) setEditingSlot({ ...editingSlot, date: val });
+                    }}
+                  >
+                    <SelectTrigger className="bg-black/40 border-white/10 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-[#12111d] border-white/10 text-right">
+                      {weekDays.map((wd) => (
+                        <SelectItem key={wd.dateStr} value={wd.dateStr} className="text-xs">
+                          {wd.name} ({wd.dateStr}) {wd.isToday ? "· اليوم" : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs text-zinc-400">الساعة / الوقت</Label>
+                  <Select
+                    value={String(editingSlot.hour)}
+                    onValueChange={(val) => {
+                      if (val) setEditingSlot({ ...editingSlot, hour: parseInt(val, 10) });
+                    }}
+                  >
+                    <SelectTrigger className="bg-black/40 border-white/10 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-[#12111d] border-white/10 text-right">
+                      {HOURS.map((h) => (
+                        <SelectItem key={h} value={String(h)} className="text-xs">
+                          {formatHourArabic(h)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
 
               {/* SMART SELECTION PILLS */}
@@ -1231,32 +1423,174 @@ export default function SchedulePage() {
         </DialogContent>
       </Dialog>
 
-      {/* 4. Routine Template Manager Modal */}
-      <Dialog open={routineTemplateModalOpen} onOpenChange={setRoutineTemplateModalOpen}>
+      {/* 4. Routine Rules Manager Modal (Clean, Grouped by Habit) */}
+      <Dialog open={routineModalOpen} onOpenChange={setRoutineModalOpen}>
         <DialogContent className="max-w-2xl bg-[#0f0e17] border-white/10 text-right max-h-[85vh] overflow-y-auto thin-scrollbar" dir="rtl">
           <DialogHeader>
             <DialogTitle className="text-base font-black text-white flex items-center gap-2">
               <Sliders className="size-5 text-purple-400" />
-              <span>تخصيص قالب تعبئة الروتين والثوابت</span>
+              <span>تخصيص قواعد وتوقيتات الروتين</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-zinc-400">
-              حدد المواعيد الثابتة للصلوات، وساعات عملك اليومي، أو أي عادات متكررة لتنزل تلقائياً عند الضغط على "تعبئة الروتين".
+              قواعد منظمة بالأنشطة وتحديد ساعاتها وأيامها؛ تنزل في جدولك فوراً عند الضغط على "تعبئة الروتين".
             </DialogDescription>
           </DialogHeader>
 
           <div className="flex flex-col gap-4 py-2">
-            {/* Quick Presets Adjusters */}
+            {/* Form to add a new routine rule */}
             <div className="rounded-xl border border-purple-500/20 bg-purple-500/5 p-3 flex flex-col gap-3">
+              <span className="text-xs font-black text-purple-200">
+                إضافة قاعدة أو عادة روتينية جديدة:
+              </span>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <Label className="text-xs text-zinc-300">اسم العادة / النشاط</Label>
+                  <Input
+                    value={newRuleTitle}
+                    onChange={(e) => setNewRuleTitle(e.target.value)}
+                    placeholder="مثال: صلاة الظهر، دوام كاشير، ورد القرآن..."
+                    className="h-8 text-xs bg-black/40 border-white/10"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs text-zinc-300">الفئة</Label>
+                  <Select
+                    value={newRuleType}
+                    onValueChange={(val) => {
+                      if (val) setNewRuleType(val as ScheduleBlockType);
+                    }}
+                  >
+                    <SelectTrigger className="h-8 text-xs bg-black/40 border-white/10">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-[#12111d] border-white/10 text-right">
+                      {Object.entries(BLOCK_TYPES).map(([k, meta]) => (
+                        <SelectItem key={k} value={k} className="text-xs">
+                          {meta.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              {/* Time from / to */}
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <Label className="text-xs text-zinc-300">ساعة البداية</Label>
+                  <Select value={newRuleHour} onValueChange={(val) => val && setNewRuleHour(val)}>
+                    <SelectTrigger className="h-8 text-xs bg-black/40 border-white/10">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-[#12111d] border-white/10">
+                      {HOURS.map((h) => (
+                        <SelectItem key={h} value={String(h)} className="text-xs">
+                          {formatHourArabic(h)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs text-zinc-300">ساعة النهاية (اختياري للدوام)</Label>
+                  <Select value={newRuleEndHour} onValueChange={(val) => val && setNewRuleEndHour(val)}>
+                    <SelectTrigger className="h-8 text-xs bg-black/40 border-white/10">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-[#12111d] border-white/10">
+                      <SelectItem value="none" className="text-xs">ساعة واحدة فقط</SelectItem>
+                      {HOURS.filter((h) => h > parseInt(newRuleHour, 10)).map((h) => (
+                        <SelectItem key={h} value={String(h)} className="text-xs">
+                          إلى {formatHourArabic(h)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              {/* Days Chips Picker */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs text-zinc-300">أيام التكرار</Label>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setNewRuleDays([0, 1, 2, 3, 4, 5, 6])}
+                      className="text-[0.62rem] text-purple-300 hover:underline"
+                    >
+                      كل الأيام
+                    </button>
+                    <span className="text-zinc-600">·</span>
+                    <button
+                      type="button"
+                      onClick={() => setNewRuleDays([1, 2, 3, 4, 5])}
+                      className="text-[0.62rem] text-purple-300 hover:underline"
+                    >
+                      أيام العمل (أحد-خميس)
+                    </button>
+                    <span className="text-zinc-600">·</span>
+                    <button
+                      type="button"
+                      onClick={() => setNewRuleDays([0, 6])}
+                      className="text-[0.62rem] text-purple-300 hover:underline"
+                    >
+                      عطلة الأسبوع
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-1">
+                  {DAY_NAMES.map((name, idx) => {
+                    const active = newRuleDays.includes(idx);
+                    return (
+                      <button
+                        key={`day-btn-${idx}`}
+                        type="button"
+                        onClick={() => {
+                          setNewRuleDays(
+                            active ? newRuleDays.filter((d) => d !== idx) : [...newRuleDays, idx]
+                          );
+                        }}
+                        className={cn(
+                          "px-2 py-1 rounded text-[0.68rem] font-bold border transition",
+                          active
+                            ? "bg-purple-600 text-white border-purple-400"
+                            : "bg-black/30 text-zinc-400 border-white/10 hover:text-white"
+                        )}
+                      >
+                        {name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <Button
+                size="sm"
+                onClick={handleAddRule}
+                className="self-end bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold gap-1 mt-1"
+              >
+                <Plus className="size-3.5" />
+                <span>إضافة وتثبيت بالروتين</span>
+              </Button>
+            </div>
+
+            {/* List of clean routine rules */}
+            <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-black text-purple-200">
-                  إضافة عنصر سريع إلى قالب الروتين:
+                <span className="text-xs font-black text-zinc-200">
+                  قواعد الروتين المعتمدة ({routineRules.length} قواعد واضحة):
                 </span>
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={() => {
-                    actions.resetRoutineTemplateToDefault();
-                    toast.success("تمت استعادة قالب الروتين الافتراضي");
+                    actions.resetRoutineRules();
+                    toast.success("تمت استعادة قواعد الروتين الافتراضية");
                   }}
                   className="text-[0.65rem] text-zinc-400 hover:text-white"
                 >
@@ -1265,85 +1599,56 @@ export default function SchedulePage() {
                 </Button>
               </div>
 
-              {/* Form to add to routine template */}
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-1">
-                <Input
-                  id="new-tmpl-title"
-                  placeholder="عنوان النشاط (صلاة، دوام...)"
-                  className="sm:col-span-2 h-8 text-xs bg-black/40 border-white/10"
-                />
-                <Select defaultValue="12" id="new-tmpl-hour">
-                  <SelectTrigger className="h-8 text-xs bg-black/40 border-white/10">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="bg-[#12111d] border-white/10">
-                    {HOURS.map((h) => (
-                      <SelectItem key={h} value={String(h)} className="text-xs">
-                        {formatHourArabic(h)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    const inputEl = document.getElementById("new-tmpl-title") as HTMLInputElement;
-                    if (!inputEl || !inputEl.value.trim()) {
-                      toast.error("يرجى كتابة عنوان النشاط");
-                      return;
-                    }
-                    actions.addRoutineTemplateSlot({
-                      dayOffset: -1, // all days
-                      hour: 12,
-                      title: inputEl.value.trim(),
-                      type: "routine",
-                      color: "emerald",
-                    });
-                    inputEl.value = "";
-                    toast.success("تمت إضافة النشاط لقالب الروتين طوال الأسبوع");
-                  }}
-                  className="h-8 bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold"
-                >
-                  <Plus className="size-3.5 mr-1" />
-                  <span>تثبيت بالروتين</span>
-                </Button>
-              </div>
-            </div>
+              <div className="flex flex-col gap-2">
+                {routineRules.map((rule) => {
+                  const bMeta = BLOCK_TYPES[rule.type] || BLOCK_TYPES.routine;
+                  const daysLabel =
+                    rule.days.length === 7
+                      ? "يومياً (كل الأيام)"
+                      : rule.days.length === 5 && !rule.days.includes(0) && !rule.days.includes(6)
+                      ? "أيام العمل (أحد-خميس)"
+                      : rule.days.map((d) => DAY_NAMES[d]).join("، ");
 
-            {/* List of current routine template items */}
-            <div className="space-y-1.5">
-              <span className="text-xs font-bold text-zinc-300">
-                العناصر المعتمدة حالياً في قالب الروتين ({routineTemplate.length} عنصر):
-              </span>
-              <div className="flex flex-col gap-1.5 max-h-60 overflow-y-auto thin-scrollbar p-1">
-                {routineTemplate.map((item, idx) => (
-                  <div
-                    key={`tmpl-item-${idx}`}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-white/5 bg-white/[0.02] px-3 py-1.5 text-xs"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-[0.68rem] text-zinc-400">
-                        {DAY_NAMES[item.dayOffset]}
-                      </span>
-                      <span className="font-mono text-[0.68rem] text-purple-300">
-                        {formatHourArabic(item.hour)}
-                      </span>
-                      <span className="font-bold text-zinc-100">{item.title}</span>
-                    </div>
+                  const timeLabel =
+                    rule.endHour && rule.endHour > rule.hour
+                      ? `${formatHourArabic(rule.hour)} إلى ${formatHourArabic(rule.endHour)}`
+                      : formatHourArabic(rule.hour);
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        actions.deleteRoutineTemplateSlot(idx);
-                        toast.success("تم حذف العنصر من القالب");
-                      }}
-                      className="text-zinc-500 hover:text-rose-400 transition"
-                      title="حذف من القالب"
+                  return (
+                    <div
+                      key={rule.id}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.02] p-2.5 transition hover:border-purple-500/30"
                     >
-                      <Trash2 className="size-3.5" />
-                    </button>
-                  </div>
-                ))}
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className={cn("grid size-8 shrink-0 place-items-center rounded-lg border", bMeta.bg, bMeta.border, bMeta.text)}>
+                          <bMeta.icon className="size-4" />
+                        </span>
+                        <div className="flex flex-col min-w-0">
+                          <span className="font-bold text-zinc-100 text-xs truncate">
+                            {rule.title}
+                          </span>
+                          <div className="flex items-center gap-2 text-[0.65rem] text-zinc-400 font-feature-latin">
+                            <span className="text-amber-300 font-bold">{timeLabel}</span>
+                            <span>•</span>
+                            <span className="truncate">{daysLabel}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          actions.deleteRoutineRule(rule.id);
+                          toast.success(`تم حذف قاعدة "${rule.title}"`);
+                        }}
+                        className="text-zinc-500 hover:text-rose-400 p-1.5 rounded-lg hover:bg-rose-500/10 transition"
+                        title="حذف هذه القاعدة"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -1353,20 +1658,20 @@ export default function SchedulePage() {
               variant="outline"
               size="sm"
               onClick={() => {
-                actions.applyRoutineTemplate(currentWeekKey);
-                setRoutineTemplateModalOpen(false);
+                actions.applyRoutineRulesToWeek(currentWeekKey);
+                setRoutineModalOpen(false);
                 celebrate("streak");
-                toast.success("تم تطبيق الروتين على هذا الأسبوع الآن! ⚡");
+                toast.success("تم تطبيق قواعد الروتين على هذا الأسبوع بنجاح! ⚡");
               }}
               className="gap-1.5 border-violet-500/30 bg-violet-500/10 text-violet-200 hover:bg-violet-500/20 text-xs font-bold"
             >
               <Zap className="size-3.5 text-amber-300" />
-              <span>تطبيق القالب على هذا الأسبوع الآن</span>
+              <span>تطبيق الروتين على هذا الأسبوع الآن</span>
             </Button>
 
             <Button
               size="sm"
-              onClick={() => setRoutineTemplateModalOpen(false)}
+              onClick={() => setRoutineModalOpen(false)}
               className="text-xs font-bold"
             >
               تم الانتهاء
@@ -1458,35 +1763,36 @@ export default function SchedulePage() {
               <span>تصدير وطباعة الجدول الأسبوعي</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-zinc-400">
-              تم تجهيز الصفحة بتنسيق طباعة أنيق مخصص (A4 Landscape / Portrait) لإخفاء الأزرار الجانبية وإبراز الجدول كاملاً بوضوح عالٍ.
+              تم تجهيز الجدول للطباعة الكاملة وحفظه كملف PDF بدون أي اقتطاع.
             </DialogDescription>
           </DialogHeader>
 
           <div className="flex flex-col gap-3 py-3">
-            <div className="flex flex-col gap-2.5 rounded-xl border border-white/10 bg-black/40 p-3.5">
-              <span className="text-xs font-bold text-zinc-200">اختر طريقة المشاركة أو الحفظ:</span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <Button
-                  onClick={() => {
-                    setExportModalOpen(false);
-                    setTimeout(() => window.print(), 300);
-                  }}
-                  variant="outline"
-                  className="gap-2 border-amber-500/30 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20 text-xs font-bold"
-                >
-                  <Printer className="size-4 text-amber-300" />
-                  <span>طباعة الصفحة / حفظ كـ PDF</span>
-                </Button>
+            <div className="rounded-xl border border-amber-400/20 bg-amber-500/10 p-3 text-xs text-amber-200 leading-relaxed">
+              💡 <strong>نصيحة هامة لأفضل طباعة:</strong> عند الضغط على طباعة الصفحة، اختر الاتجاه الأفقي <strong>(Landscape)</strong> في إعدادات الطباعة بالمتصفح ليظهر الجدول كاملاً بجميع ساعاته وأيامه السبعة بشكل منسق ومقروء.
+            </div>
 
-                <Button
-                  onClick={handleCopyTextSchedule}
-                  variant="outline"
-                  className="gap-2 border-violet-500/30 bg-violet-500/10 text-violet-200 hover:bg-violet-500/20 text-xs font-bold"
-                >
-                  <Copy className="size-4 text-violet-300" />
-                  <span>نسخ ملخص الجدول نصياً</span>
-                </Button>
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <Button
+                onClick={() => {
+                  setExportModalOpen(false);
+                  setTimeout(() => window.print(), 300);
+                }}
+                variant="outline"
+                className="gap-2 border-amber-500/30 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20 text-xs font-bold py-3"
+              >
+                <Printer className="size-4 text-amber-300" />
+                <span>طباعة الصفحة / حفظ كـ PDF</span>
+              </Button>
+
+              <Button
+                onClick={handleCopyTextSchedule}
+                variant="outline"
+                className="gap-2 border-violet-500/30 bg-violet-500/10 text-violet-200 hover:bg-violet-500/20 text-xs font-bold py-3"
+              >
+                <Copy className="size-4 text-violet-300" />
+                <span>نسخ ملخص الجدول نصياً</span>
+              </Button>
             </div>
           </div>
 

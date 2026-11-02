@@ -518,6 +518,16 @@ export interface WeeklyScheduleWeek {
   otherRoles: WeeklyRoleGoal[];
 }
 
+export interface RoutineRule {
+  id: string;
+  title: string;
+  type: ScheduleBlockType;
+  color?: string;
+  hour: number; // 8..23
+  endHour?: number; // optional (e.g. 14 for 9-14)
+  days: number[]; // [0,1,2,3,4,5,6] (0=Saturday)
+}
+
 export interface RoutineTemplateSlot {
   id?: string;
   dayOffset: number; // 0..6 (0=Saturday)
@@ -568,6 +578,7 @@ focus: FocusItem[];
   streakLogs?: StreakCheckin[];
   weeklySchedules?: Record<string, WeeklyScheduleWeek>;
   routineTemplate?: RoutineTemplateSlot[];
+  routineRules?: RoutineRule[];
 }
 
 

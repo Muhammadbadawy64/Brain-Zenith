@@ -1,4 +1,4 @@
-import { BrainState, STORAGE_VERSION, WeeklyScheduleWeek, RoutineTemplateSlot } from "@/lib/types";
+import { BrainState, STORAGE_VERSION, WeeklyScheduleWeek, RoutineTemplateSlot, RoutineRule } from "@/lib/types";
 
 export const DB_KEY = "brainos.db.v1";
 export function getDbKey(userId?: string): string { return userId ? `${DB_KEY}_${userId}` : DB_KEY; }
@@ -46,6 +46,15 @@ export function today(): string {
   return toLocalDay(new Date());
 }
 
+
+export const DEFAULT_ROUTINE_RULES: RoutineRule[] = [
+  { id: "rr-1", title: "صلاة الظهر", type: "prayer", color: "emerald", hour: 12, days: [0, 1, 2, 3, 4, 5, 6] },
+  { id: "rr-2", title: "صلاة العصر", type: "prayer", color: "emerald", hour: 15, days: [0, 1, 2, 3, 4, 5, 6] },
+  { id: "rr-3", title: "صلاة المغرب", type: "prayer", color: "emerald", hour: 18, days: [0, 1, 2, 3, 4, 5, 6] },
+  { id: "rr-4", title: "صلاة العشاء", type: "prayer", color: "emerald", hour: 20, days: [0, 1, 2, 3, 4, 5, 6] },
+  { id: "rr-5", title: "عمل / دوام روتيني", type: "work", color: "sky", hour: 9, endHour: 14, days: [1, 2, 3, 4, 5] },
+  { id: "rr-6", title: "مراجعة اليوم وتخطيط الغد", type: "routine", color: "amber", hour: 22, days: [0, 1, 2, 3, 4, 5, 6] },
+];
 
 export const DEFAULT_ROUTINE_TEMPLATE: RoutineTemplateSlot[] = [
   // الصلوات الخمس لكل الأيام (0=Saturday ... 6=Friday)
@@ -150,6 +159,7 @@ export function emptyBrain(): BrainState {
     streakLogs: [],
     weeklySchedules: {},
     routineTemplate: DEFAULT_ROUTINE_TEMPLATE,
+    routineRules: DEFAULT_ROUTINE_RULES,
     settings: {
       enableNotifications: true,
       enableSmartNudges: true,
@@ -336,6 +346,7 @@ export function migrate(raw: unknown): BrainState {
   loaded.weeklyReviews = loaded.weeklyReviews || [];
   loaded.weeklySchedules = loaded.weeklySchedules || {};
   loaded.routineTemplate = loaded.routineTemplate || DEFAULT_ROUTINE_TEMPLATE;
+  loaded.routineRules = loaded.routineRules || DEFAULT_ROUTINE_RULES;
   loaded.priorities = (loaded.priorities || []).map((p) => {
     if (!p.goals) p.goals = [];
     if (p.goals.length === 0 && (p.dailyTargetCount || (p.completedDates && p.completedDates.length > 0) || p.timeEstimateMinutes)) {

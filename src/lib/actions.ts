@@ -1,4 +1,4 @@
-import { uid, nowIso, isoToDay, startOfWeek, emptyBrain, addDays, today, MAX_ACTIVE_EXPERIMENTS, DEFAULT_LIFE_ROLES, createDefaultScheduleWeek, DEFAULT_ROUTINE_TEMPLATE } from "@/lib/db";
+import { uid, nowIso, isoToDay, startOfWeek, emptyBrain, addDays, today, MAX_ACTIVE_EXPERIMENTS, DEFAULT_LIFE_ROLES, createDefaultScheduleWeek, DEFAULT_ROUTINE_TEMPLATE, DEFAULT_ROUTINE_RULES } from "@/lib/db";
 import {
   AiVaultItem,
   BrainState,
@@ -46,6 +46,7 @@ WeeklyReviewDraft,
   SelfRolesGoals,
   ScheduleBlockType,
   RoutineTemplateSlot,
+  RoutineRule,
 } from "@/lib/types";
 import { clarityScore, intersectionLabel, intersectionSuggestion } from "@/lib/derive";
 
@@ -3291,5 +3292,97 @@ export function resetRoutineTemplateToDefault(s: BrainState): R {
 export function updateRoutineTemplate(s: BrainState, template: RoutineTemplateSlot[]): R {
   const state = clone(s);
   state.routineTemplate = template;
+  return { state };
+}
+
+
+/* =========================================================================
+   Routine Rules (Grouped Templates) Actions
+   ========================================================================= */
+
+export function addRoutineRule(
+  s: BrainState,
+  rule: {
+    title: string;
+    type: ScheduleBlockType;
+    color?: string;
+    hour: number;
+    endHour?: number;
+    days: number[];
+  }
+): R {
+  const state = clone(s);
+  if (!state.routineRules) state.routineRules = [...DEFAULT_ROUTINE_RULES];
+  const newRule: RoutineRule = {
+    id: uid("rr"),
+    title: rule.title.trim(),
+    type: rule.type,
+    color: rule.color || "emerald",
+    hour: rule.hour,
+    endHour: rule.endHour,
+    days: rule.days && rule.days.length > 0 ? rule.days : [0, 1, 2, 3, 4, 5, 6],
+  };
+  state.routineRules.push(newRule);
+  return { state, id: newRule.id };
+}
+
+export function updateRoutineRule(
+  s: BrainState,
+  ruleId: string,
+  patch: Partial<RoutineRule>
+): R {
+  const state = clone(s);
+  if (!state.routineRules) state.routineRules = [...DEFAULT_ROUTINE_RULES];
+  const r = state.routineRules.find((item) => item.id === ruleId);
+  if (r) {
+    Object.assign(r, patch);
+  }
+  return { state, id: ruleId };
+}
+
+export function deleteRoutineRule(s: BrainState, ruleId: string): R {
+  const state = clone(s);
+  if (!state.routineRules) state.routineRules = [...DEFAULT_ROUTINE_RULES];
+  state.routineRules = state.routineRules.filter((r) => r.id !== ruleId);
+  return { state, id: ruleId };
+}
+
+export function resetRoutineRules(s: BrainState): R {
+  const state = clone(s);
+  state.routineRules = [...DEFAULT_ROUTINE_RULES];
+  return { state };
+}
+
+export function applyRoutineRulesToWeek(s: BrainState, weekKey: string): R {
+  const state = clone(s);
+  const week = getOrInitWeekSchedule(state, weekKey);
+  const rules = state.routineRules && state.routineRules.length > 0
+    ? state.routineRules
+    : DEFAULT_ROUTINE_RULES;
+
+  rules.forEach((rule) => {
+    rule.days.forEach((dayOffset) => {
+      const targetDate = addDays(weekKey, dayOffset);
+      const startH = rule.hour;
+      const endH = rule.endHour && rule.endHour >= rule.hour ? rule.endHour : rule.hour;
+
+      for (let h = startH; h <= endH; h++) {
+        const arr = getSlotsArray(week, targetDate, h);
+        const titleForSlot = (rule.title.includes("صلاة الظهر") && dayOffset === 6) ? "صلاة الجمعة" : rule.title;
+        const exists = arr.some((st) => st.title === titleForSlot);
+        if (!exists) {
+          arr.push({
+            id: uid("slot_rr"),
+            hour: h,
+            title: titleForSlot,
+            type: rule.type,
+            color: rule.color || "emerald",
+            completed: false,
+          });
+        }
+      }
+    });
+  });
+
   return { state };
 }
