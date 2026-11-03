@@ -37,6 +37,9 @@ import {
   Maximize2,
   Minimize2,
   GripVertical,
+  Activity,
+  BarChart3,
+  TrendingUp,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useBrain } from "@/components/store";
@@ -271,6 +274,7 @@ export default function SchedulePage() {
 
   // Modals state
   const [slotModalOpen, setSlotModalOpen] = useState(false);
+  const [analyticsModalOpen, setAnalyticsModalOpen] = useState(false);
   const [smartImportOpen, setSmartImportOpen] = useState(false);
   const [editingSlot, setEditingSlot] = useState<{
     slotId?: string; // if editing existing
@@ -552,6 +556,143 @@ export default function SchedulePage() {
   }, [state.problems]);
 
   // 3. Priorities & Goals
+  
+  // Completed Tasks Stats across weeks and months
+  const completedStats = useMemo(() => {
+    let totalCompletedAllTime = 0;
+    let totalCompletedThisMonth = 0;
+    let totalCompletedThisWeek = 0;
+    let totalSlotsThisWeek = 0;
+
+    const currentMonthPrefix = currentWeekKey.slice(0, 7);
+    const thisWeekDateSet = new Set(weekDays.map((d) => d.dateStr));
+
+    const monthlyCompletedList: {
+      id: string;
+      title: string;
+      date: string;
+      hour: number;
+      timeLabel?: string;
+      type: ScheduleBlockType;
+      color?: string;
+    }[] = [];
+
+    const allSchedules = state.weeklySchedules || {};
+
+    Object.values(allSchedules).forEach((wk) => {
+      if (!wk.slots) return;
+      Object.entries(wk.slots).forEach(([dateStr, hourSlots]) => {
+        const isThisMonth = dateStr.startsWith(currentMonthPrefix);
+        const isThisWeek = thisWeekDateSet.has(dateStr);
+
+        Object.entries(hourSlots).forEach(([hStr, slotVal]) => {
+          const h = parseInt(hStr, 10);
+          const slotsArr: WeeklyScheduleSlot[] = Array.isArray(slotVal)
+            ? slotVal
+            : slotVal
+            ? [slotVal as any]
+            : [];
+
+          slotsArr.forEach((s) => {
+            if (isThisWeek) totalSlotsThisWeek++;
+            if (s.completed) {
+              totalCompletedAllTime++;
+              if (isThisWeek) totalCompletedThisWeek++;
+              if (isThisMonth) {
+                monthlyCompletedList.push({
+                  id: s.id,
+                  title: s.title,
+                  date: dateStr,
+                  hour: h,
+                  timeLabel: s.timeLabel,
+                  type: s.type,
+                  color: s.color,
+                });
+              }
+            }
+          });
+        });
+      });
+    });
+
+    totalCompletedThisMonth = monthlyCompletedList.length;
+    monthlyCompletedList.sort((a, b) => (a.date < b.date ? 1 : -1));
+
+    const weekRate =
+      totalSlotsThisWeek > 0
+        ? Math.round((totalCompletedThisWeek / totalSlotsThisWeek) * 100)
+        : 0;
+
+    return {
+      totalCompletedAllTime,
+      totalCompletedThisMonth,
+      totalCompletedThisWeek,
+      totalSlotsThisWeek,
+      weekRate,
+      monthlyCompletedList,
+    };
+  }, [state.weeklySchedules, currentWeekKey, weekDays]);
+
+  // Weekly Energy Level Analysis & Smart Rebalancing Advice
+  const energyAnalysis = useMemo(() => {
+    const levels = weekData.energyLevels || {};
+    let sum = 0;
+    let daysWithData = 0;
+    let highestDay: { name: string; dateStr: string; val: number } | null = null;
+    let lowestDay: { name: string; dateStr: string; val: number } | null = null;
+
+    weekDays.forEach((wd) => {
+      const val = levels[wd.dateStr] || 0;
+      if (val > 0) {
+        sum += val;
+        daysWithData++;
+        if (!highestDay || val > highestDay.val) {
+          highestDay = { name: wd.name, dateStr: wd.dateStr, val };
+        }
+        if (!lowestDay || val < lowestDay.val) {
+          lowestDay = { name: wd.name, dateStr: wd.dateStr, val };
+        }
+      }
+    });
+
+    const avg = daysWithData > 0 ? (sum / daysWithData).toFixed(1) : "0";
+    const numAvg = parseFloat(avg);
+
+    let statusLabel = "طاقة متوازنة ومستقرة";
+    let statusColor = "text-emerald-400";
+    if (numAvg >= 7.5) {
+      statusLabel = "ضغط مرتفع جداً ومجهود استثنائي 🔥";
+      statusColor = "text-rose-400";
+    } else if (numAvg >= 5.5) {
+      statusLabel = "نشاط متقدم ومجهود عالي ⚡";
+      statusColor = "text-amber-400";
+    }
+
+    let recommendation = "";
+    if (highestDay && (highestDay as any).val >= 8) {
+      const highName = (highestDay as any).name;
+      const highVal = (highestDay as any).val;
+      if (lowestDay && (lowestDay as any).val <= 5 && (lowestDay as any).dateStr !== (highestDay as any).dateStr) {
+        const lowName = (lowestDay as any).name;
+        const lowVal = (lowestDay as any).val;
+        recommendation = `يوم ${highName} كان الجهد (${highVal}/10) وضغط عالي جداً. يُنصح بنقل أو تخفيف مهام معينة ليوم ${lowName} (الجهد فيه ${lowVal}/10) لموازنة طاقتك وتجنب الاحتراق النفسي.`;
+      } else {
+        recommendation = `يوم ${highName} وصل الجهد إلى (${highVal}/10). هذا اليوم كان ضغطاً مكثفاً؛ حاول في الأسبوع القادم توزيع الالتزامات لتفادي الإرهاق.`;
+      }
+    }
+
+    return {
+      avg,
+      numAvg,
+      daysWithData,
+      statusLabel,
+      statusColor,
+      highestDay,
+      lowestDay,
+      recommendation,
+    };
+  }, [weekData.energyLevels, weekDays]);
+
   const activePrioritiesGoals = useMemo(() => {
     return (state.priorities || [])
       .filter((p) => !p.archived)
@@ -688,6 +829,22 @@ export default function SchedulePage() {
             <span>تعبئة الروتين</span>
           </Button>
 
+          
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setAnalyticsModalOpen(true)}
+            className="gap-1.5 border-emerald-500/30 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20 text-xs font-bold"
+          >
+            <Activity className="size-3.5 text-emerald-300" />
+            <span>ميزان الطاقة وسجل الإنجاز</span>
+            {completedStats.totalCompletedThisMonth > 0 && (
+              <span className="rounded-full bg-emerald-400/20 px-1.5 py-0.2 text-[0.6rem] font-bold font-mono text-emerald-300">
+                {completedStats.totalCompletedThisMonth}
+              </span>
+            )}
+          </Button>
+
           <Button
             variant="outline"
             size="sm"
@@ -755,227 +912,6 @@ export default function SchedulePage() {
           isExpanded ? "grid-cols-1 w-full" : "lg:grid-cols-12"
         )}
       >
-        {/* Left Area: The Calendar Grid */}
-        <div
-          className={cn(
-            "flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0e0d15]/80 shadow-2xl backdrop-blur-md print:border-black print:bg-white print:shadow-none print:w-full",
-            isExpanded ? "w-full col-span-12" : "lg:col-span-8 xl:col-span-9"
-          )}
-        >
-          {/* Calendar Horizontal Scroll Container */}
-          <div className="overflow-x-auto thin-scrollbar">
-            <table className="w-full min-w-[700px] border-collapse text-right text-xs print:min-w-0 print:w-full">
-              {/* Row 1: Days Header */}
-              <thead>
-                <tr className="border-b border-white/10 bg-white/[0.02] print:border-black print:bg-zinc-100">
-                  {/* Hours Label Column */}
-                  <th className="w-16 p-2 text-center text-[0.72rem] font-black text-zinc-400 border-l border-white/10 bg-black/20 print:border-black print:text-black print:w-12">
-                    الوقت
-                  </th>
-                  {weekDays.map((wd) => (
-                    <th
-                      key={wd.dateStr}
-                      className={cn(
-                        "p-2 text-center border-l border-white/5 transition print:border-black",
-                        wd.isToday && "bg-violet-500/10"
-                      )}
-                    >
-                      <div className="flex flex-col items-center gap-0.5">
-                        <span
-                          className={cn(
-                            "text-xs font-black print:text-black",
-                            wd.isToday ? "text-amber-300" : "text-zinc-100"
-                          )}
-                        >
-                          {wd.name}
-                        </span>
-                        <span className="font-mono text-[0.65rem] text-zinc-400 font-feature-latin print:text-zinc-600">
-                          {wd.dateStr}
-                        </span>
-                        {wd.isToday && (
-                          <span className="print:hidden rounded-full bg-amber-400/20 px-1.5 py-0.2 text-[0.55rem] font-bold text-amber-300">
-                            اليوم
-                          </span>
-                        )}
-                      </div>
-                    </th>
-                  ))}
-                </tr>
-
-                {/* Row 2: Energy / Effort Level Stepper Row */}
-                <tr className="border-b border-white/10 bg-violet-950/20 print:border-black print:bg-zinc-50">
-                  <th className="p-1 text-center text-[0.62rem] font-bold text-zinc-400 border-l border-white/10 leading-tight print:border-black print:text-black">
-                    الطاقة
-                  </th>
-                  {weekDays.map((wd) => {
-                    const energy = weekData.energyLevels?.[wd.dateStr] || 0;
-                    const energyBadgeColor =
-                      energy >= 8
-                        ? "text-rose-300 border-rose-500/30 bg-rose-500/10 print:text-red-700 print:border-red-400"
-                        : energy >= 5
-                        ? "text-amber-300 border-amber-500/30 bg-amber-500/10 print:text-amber-700 print:border-amber-400"
-                        : energy > 0
-                        ? "text-emerald-300 border-emerald-500/30 bg-emerald-500/10 print:text-green-700 print:border-green-400"
-                        : "text-zinc-500 border-white/5 bg-white/[0.02] print:text-zinc-400";
-
-                    return (
-                      <td key={`energy-${wd.dateStr}`} className="p-1 text-center border-l border-white/5 print:border-black">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleEnergyDelta(wd.dateStr, -1)}
-                            className="print:hidden size-4 grid place-items-center rounded border border-white/10 bg-white/[0.04] text-zinc-400 hover:text-white text-xs"
-                            title="تقليل مستوى الجهد"
-                          >
-                            -
-                          </button>
-                          <span
-                            className={cn(
-                              "min-w-6 rounded border px-1 py-0.2 text-[0.68rem] font-bold font-mono",
-                              energyBadgeColor
-                            )}
-                          >
-                            {energy > 0 ? energy : "–"}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleEnergyDelta(wd.dateStr, 1)}
-                            className="print:hidden size-4 grid place-items-center rounded border border-white/10 bg-white/[0.04] text-zinc-400 hover:text-white text-xs"
-                            title="زيادة مستوى الجهد"
-                          >
-                            +
-                          </button>
-                        </div>
-                      </td>
-                    );
-                  })}
-                </tr>
-
-                {/* Row 3: Banner row: المواعيد / الإلتزامات */}
-                <tr className="border-b border-white/10 bg-[#161324] print:border-black print:bg-zinc-200">
-                  <th
-                    colSpan={8}
-                    className="py-1 text-center text-xs font-bold text-zinc-300 tracking-wide print:text-black"
-                  >
-                    المواعيد / الإلتزامات
-                  </th>
-                </tr>
-              </thead>
-
-              {/* Hourly Grid Rows with Drag & Drop */}
-              <tbody>
-                {HOURS.map((hour) => (
-                  <tr
-                    key={`hour-${hour}`}
-                    className="border-b border-white/[0.04] hover:bg-white/[0.01] transition print:border-zinc-300"
-                  >
-                    {/* Hour Column */}
-                    <td className="p-1.5 text-center font-mono text-[0.68rem] text-zinc-400 font-bold border-l border-white/10 bg-black/10 select-none print:border-black print:text-black">
-                      {formatHour(hour)}
-                    </td>
-
-                    {/* Day Cells (Supporting Drag-and-Drop and Multiple Tasks) */}
-                    {weekDays.map((wd) => {
-                      const slots = getSlotsAt(wd.dateStr, hour);
-
-                      return (
-                        <td
-                          key={`${wd.dateStr}-${hour}`}
-                          onClick={() => openNewSlotDialog(wd.dateStr, hour)}
-                          onDragOver={(e) => {
-                            e.preventDefault();
-                            e.dataTransfer.dropEffect = "copy";
-                          }}
-                          onDrop={(e) => handleCellDrop(wd.dateStr, hour, e)}
-                          className={cn(
-                            "group relative min-h-12 p-1 border-l border-white/5 align-top cursor-pointer transition print:border-zinc-300 print:min-h-8",
-                            wd.isToday && "bg-violet-500/[0.03]",
-                            slots.length === 0 && "hover:bg-white/[0.04]"
-                          )}
-                        >
-                          <div className="flex flex-col gap-1 min-h-8">
-                            {slots.map((slot) => {
-                              const colorStyle = COLOR_CLASSES[slot.color || "violet"] || COLOR_CLASSES.violet;
-                              return (
-                                <div
-                                  key={slot.id}
-                                  onClick={(e) => openEditSlotDialog(wd.dateStr, hour, slot, e)}
-                                  className={cn(
-                                    "flex items-start justify-between gap-1 rounded-md border p-1 text-[0.7rem] transition shadow-sm print:border-black print:bg-white print:p-0.5 print:text-[0.6rem]",
-                                    colorStyle.bg,
-                                    colorStyle.border,
-                                    slot.completed && "opacity-50 line-through bg-black/40 print:text-zinc-400"
-                                  )}
-                                  title={slot.notes ? `${slot.title} (${slot.notes})` : slot.title}
-                                >
-                                  <div className="flex flex-col min-w-0 flex-1 leading-tight">
-                                    <span
-                                      className={cn(
-                                        "font-bold truncate print:text-black",
-                                        slot.completed ? "text-zinc-400 line-through" : colorStyle.text
-                                      )}
-                                    >
-                                      {slot.title}
-                                    </span>
-                                    {slot.timeLabel && (
-                                      <span className="text-[0.58rem] font-mono text-zinc-300/90 truncate mt-0.5 print:text-zinc-600">
-                                        🕒 {slot.timeLabel}
-                                      </span>
-                                    )}
-                                  </div>
-
-                                  <button
-                                    type="button"
-                                    onClick={(e) => handleToggleSlotCompleted(wd.dateStr, hour, slot.id, e)}
-                                    className={cn(
-                                      "size-3.5 shrink-0 rounded grid place-items-center border transition print:hidden mt-0.5",
-                                      slot.completed
-                                        ? "bg-emerald-500 border-emerald-400 text-white"
-                                        : "border-white/20 text-transparent hover:border-white/50"
-                                    )}
-                                    title={slot.completed ? "إلغاء الإنجاز" : "تعليم كمنجز"}
-                                  >
-                                    <Check className="size-2.5 stroke-[3]" />
-                                  </button>
-                                </div>
-                              );
-                            })}
-
-                            {/* '+' button to add another task */}
-                            {slots.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openNewSlotDialog(wd.dateStr, hour);
-                                }}
-                                className="print:hidden opacity-0 group-hover:opacity-80 hover:opacity-100 flex items-center justify-center py-0.5 rounded border border-dashed border-white/20 text-[0.6rem] text-zinc-400 hover:text-white hover:border-white/40 transition"
-                                title="إضافة مهمة أخرى في نفس الساعة"
-                              >
-                                <Plus className="size-2.5 mr-0.5" />
-                                <span>مهمة أخرى</span>
-                              </button>
-                            )}
-
-                            {/* When empty */}
-                            {slots.length === 0 && (
-                              <div className="print:hidden grid h-8 w-full place-items-center opacity-0 group-hover:opacity-100 transition">
-                                <span className="grid size-4 place-items-center rounded-full bg-white/10 text-zinc-300">
-                                  <Plus className="size-2.5" />
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
         {/* Right Area: Roles & Weekly Goals Sidebar (Hidden in print and in expanded mode) */}
         <div
           className={cn(
@@ -1226,6 +1162,229 @@ export default function SchedulePage() {
               </div>
             </div>
           </div>
+
+        {/* Left Area: The Calendar Grid */}
+        <div
+          className={cn(
+            "flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0e0d15]/80 shadow-2xl backdrop-blur-md print:border-black print:bg-white print:shadow-none print:w-full",
+            isExpanded ? "w-full col-span-12" : "lg:col-span-8 xl:col-span-9"
+          )}
+        >
+          {/* Calendar Horizontal Scroll Container */}
+          <div className="overflow-x-auto thin-scrollbar">
+            <table className="w-full min-w-[700px] border-collapse text-right text-xs print:min-w-0 print:w-full">
+              {/* Row 1: Days Header */}
+              <thead>
+                <tr className="border-b border-white/10 bg-white/[0.02] print:border-black print:bg-zinc-100">
+                  {/* Hours Label Column */}
+                  <th className="w-16 p-2 text-center text-[0.72rem] font-black text-zinc-400 border-l border-white/10 bg-black/20 print:border-black print:text-black print:w-12">
+                    الوقت
+                  </th>
+                  {weekDays.map((wd) => (
+                    <th
+                      key={wd.dateStr}
+                      className={cn(
+                        "p-2 text-center border-l border-white/5 transition print:border-black",
+                        wd.isToday && "bg-violet-500/10"
+                      )}
+                    >
+                      <div className="flex flex-col items-center gap-0.5">
+                        <span
+                          className={cn(
+                            "text-xs font-black print:text-black",
+                            wd.isToday ? "text-amber-300" : "text-zinc-100"
+                          )}
+                        >
+                          {wd.name}
+                        </span>
+                        <span className="font-mono text-[0.65rem] text-zinc-400 font-feature-latin print:text-zinc-600">
+                          {wd.dateStr}
+                        </span>
+                        {wd.isToday && (
+                          <span className="print:hidden rounded-full bg-amber-400/20 px-1.5 py-0.2 text-[0.55rem] font-bold text-amber-300">
+                            اليوم
+                          </span>
+                        )}
+                      </div>
+                    </th>
+                  ))}
+                </tr>
+
+                {/* Row 2: Energy / Effort Level Stepper Row */}
+                <tr className="border-b border-white/10 bg-violet-950/20 print:border-black print:bg-zinc-50">
+                  <th className="p-1 text-center text-[0.62rem] font-bold text-zinc-400 border-l border-white/10 leading-tight print:border-black print:text-black">
+                    الطاقة
+                  </th>
+                  {weekDays.map((wd) => {
+                    const energy = weekData.energyLevels?.[wd.dateStr] || 0;
+                    const energyBadgeColor =
+                      energy >= 8
+                        ? "text-rose-300 border-rose-500/30 bg-rose-500/10 print:text-red-700 print:border-red-400"
+                        : energy >= 5
+                        ? "text-amber-300 border-amber-500/30 bg-amber-500/10 print:text-amber-700 print:border-amber-400"
+                        : energy > 0
+                        ? "text-emerald-300 border-emerald-500/30 bg-emerald-500/10 print:text-green-700 print:border-green-400"
+                        : "text-zinc-500 border-white/5 bg-white/[0.02] print:text-zinc-400";
+
+                    return (
+                      <td key={`energy-${wd.dateStr}`} className="p-1 text-center border-l border-white/5 print:border-black">
+                        <div className="flex items-center justify-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleEnergyDelta(wd.dateStr, -1)}
+                            className="print:hidden size-4 grid place-items-center rounded border border-white/10 bg-white/[0.04] text-zinc-400 hover:text-white text-xs"
+                            title="تقليل مستوى الجهد"
+                          >
+                            -
+                          </button>
+                          <span
+                            className={cn(
+                              "min-w-6 rounded border px-1 py-0.2 text-[0.68rem] font-bold font-mono",
+                              energyBadgeColor
+                            )}
+                          >
+                            {energy > 0 ? energy : "–"}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleEnergyDelta(wd.dateStr, 1)}
+                            className="print:hidden size-4 grid place-items-center rounded border border-white/10 bg-white/[0.04] text-zinc-400 hover:text-white text-xs"
+                            title="زيادة مستوى الجهد"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </td>
+                    );
+                  })}
+                </tr>
+
+                {/* Row 3: Banner row: المواعيد / الإلتزامات */}
+                <tr className="border-b border-white/10 bg-[#161324] print:border-black print:bg-zinc-200">
+                  <th
+                    colSpan={8}
+                    className="py-1 text-center text-xs font-bold text-zinc-300 tracking-wide print:text-black"
+                  >
+                    المواعيد / الإلتزامات
+                  </th>
+                </tr>
+              </thead>
+
+              {/* Hourly Grid Rows with Drag & Drop */}
+              <tbody>
+                {HOURS.map((hour) => (
+                  <tr
+                    key={`hour-${hour}`}
+                    className="border-b border-white/[0.04] hover:bg-white/[0.01] transition print:border-zinc-300"
+                  >
+                    {/* Hour Column */}
+                    <td className="p-1.5 text-center font-mono text-[0.68rem] text-zinc-400 font-bold border-l border-white/10 bg-black/10 select-none print:border-black print:text-black">
+                      {formatHour(hour)}
+                    </td>
+
+                    {/* Day Cells (Supporting Drag-and-Drop and Multiple Tasks) */}
+                    {weekDays.map((wd) => {
+                      const slots = getSlotsAt(wd.dateStr, hour);
+
+                      return (
+                        <td
+                          key={`${wd.dateStr}-${hour}`}
+                          onClick={() => openNewSlotDialog(wd.dateStr, hour)}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = "copy";
+                          }}
+                          onDrop={(e) => handleCellDrop(wd.dateStr, hour, e)}
+                          className={cn(
+                            "group relative min-h-12 p-1 border-l border-white/5 align-top cursor-pointer transition print:border-zinc-300 print:min-h-8",
+                            wd.isToday && "bg-violet-500/[0.03]",
+                            slots.length === 0 && "hover:bg-white/[0.04]"
+                          )}
+                        >
+                          <div className="flex flex-col gap-1 min-h-8">
+                            {slots.map((slot) => {
+                              const colorStyle = COLOR_CLASSES[slot.color || "violet"] || COLOR_CLASSES.violet;
+                              return (
+                                <div
+                                  key={slot.id}
+                                  onClick={(e) => openEditSlotDialog(wd.dateStr, hour, slot, e)}
+                                  className={cn(
+                                    "flex items-start justify-between gap-1 rounded-md border p-1 text-[0.7rem] transition shadow-sm print:border-black print:bg-white print:p-0.5 print:text-[0.6rem]",
+                                    colorStyle.bg,
+                                    colorStyle.border,
+                                    slot.completed && "opacity-50 line-through bg-black/40 print:text-zinc-400"
+                                  )}
+                                  title={slot.notes ? `${slot.title} (${slot.notes})` : slot.title}
+                                >
+                                  <div className="flex flex-col min-w-0 flex-1 leading-tight">
+                                    <span
+                                      className={cn(
+                                        "font-bold truncate print:text-black",
+                                        slot.completed ? "text-zinc-400 line-through" : colorStyle.text
+                                      )}
+                                    >
+                                      {slot.title}
+                                    </span>
+                                    {slot.timeLabel && (
+                                      <span className="text-[0.58rem] font-mono text-zinc-300/90 truncate mt-0.5 print:text-zinc-600">
+                                        🕒 {slot.timeLabel}
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <button
+                                    type="button"
+                                    onClick={(e) => handleToggleSlotCompleted(wd.dateStr, hour, slot.id, e)}
+                                    className={cn(
+                                      "size-3.5 shrink-0 rounded grid place-items-center border transition print:hidden mt-0.5",
+                                      slot.completed
+                                        ? "bg-emerald-500 border-emerald-400 text-white"
+                                        : "border-white/20 text-transparent hover:border-white/50"
+                                    )}
+                                    title={slot.completed ? "إلغاء الإنجاز" : "تعليم كمنجز"}
+                                  >
+                                    <Check className="size-2.5 stroke-[3]" />
+                                  </button>
+                                </div>
+                              );
+                            })}
+
+                            {/* '+' button to add another task */}
+                            {slots.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openNewSlotDialog(wd.dateStr, hour);
+                                }}
+                                className="print:hidden opacity-0 group-hover:opacity-80 hover:opacity-100 flex items-center justify-center py-0.5 rounded border border-dashed border-white/20 text-[0.6rem] text-zinc-400 hover:text-white hover:border-white/40 transition"
+                                title="إضافة مهمة أخرى في نفس الساعة"
+                              >
+                                <Plus className="size-2.5 mr-0.5" />
+                                <span>مهمة أخرى</span>
+                              </button>
+                            )}
+
+                            {/* When empty */}
+                            {slots.length === 0 && (
+                              <div className="print:hidden grid h-8 w-full place-items-center opacity-0 group-hover:opacity-100 transition">
+                                <span className="grid size-4 place-items-center rounded-full bg-white/10 text-zinc-300">
+                                  <Plus className="size-2.5" />
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        
       </div>
 
       {/* 3. Slot Add / Edit Dialog (Compact, Sleek & Native Time Picker) */}
@@ -1975,6 +2134,156 @@ export default function SchedulePage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* 8. Energy & Monthly Completion Analytics Dialog */}
+      <Dialog open={analyticsModalOpen} onOpenChange={setAnalyticsModalOpen}>
+        <DialogContent className="max-w-2xl bg-[#0f0e17] border-white/10 text-right max-h-[88vh] overflow-y-auto thin-scrollbar" dir="rtl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-black text-white flex items-center gap-2">
+              <Activity className="size-5 text-emerald-400" />
+              <span>ميزان الطاقة الأسبوعي وسجل الإنجاز الشهري</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-zinc-400">
+              تحليل توزيع جهدك وطاقتك الأسبوعية لحمايتك من الاحتراق، مع إجمالي مهامك المنجزة.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex flex-col gap-4 py-2">
+            {/* 4 Summary Stats Cards */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3 text-center">
+                <span className="block text-[0.62rem] text-zinc-500 font-bold mb-1">إجمالي المهام المنجزة</span>
+                <span className="text-xl font-black text-white font-mono">{completedStats.totalCompletedAllTime}</span>
+                <span className="block text-[0.58rem] text-purple-400 mt-0.5">كل الأوقات 🔥</span>
+              </div>
+
+              <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-center">
+                <span className="block text-[0.62rem] text-zinc-400 font-bold mb-1">منجز هذا الشهر</span>
+                <span className="text-xl font-black text-emerald-300 font-mono">{completedStats.totalCompletedThisMonth}</span>
+                <span className="block text-[0.58rem] text-emerald-400 mt-0.5">مهمة مكتملة 🎯</span>
+              </div>
+
+              <div className="rounded-xl border border-purple-500/20 bg-purple-500/5 p-3 text-center">
+                <span className="block text-[0.62rem] text-zinc-400 font-bold mb-1">إنجاز الأسبوع</span>
+                <span className="text-xl font-black text-purple-300 font-mono">{completedStats.weekRate}%</span>
+                <span className="block text-[0.58rem] text-purple-400 mt-0.5">{completedStats.totalCompletedThisWeek} من {completedStats.totalSlotsThisWeek} مهام</span>
+              </div>
+
+              <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-center">
+                <span className="block text-[0.62rem] text-zinc-400 font-bold mb-1">متوسط طاقة الأسبوع</span>
+                <span className="text-xl font-black text-amber-300 font-mono">{energyAnalysis.avg}/10</span>
+                <span className="block text-[0.58rem] text-amber-400 mt-0.5 truncate">{energyAnalysis.statusLabel}</span>
+              </div>
+            </div>
+
+            {/* Weekly Energy Rebalancing Advice Box */}
+            <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3.5 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black text-zinc-200 flex items-center gap-1.5">
+                  <Flame className="size-4 text-amber-400" />
+                  <span>ميزان وتوزيع الطاقة اليومية (1-10)</span>
+                </span>
+                <span className="text-[0.62rem] text-zinc-500">
+                  (5+ ضغط متزايد · 9-10 إرهاق يحتاج ترحيل)
+                </span>
+              </div>
+
+              {/* Energy Heatmap Bars for the 7 Days */}
+              <div className="grid grid-cols-7 gap-1.5 pt-1">
+                {weekDays.map((wd) => {
+                  const energy = weekData.energyLevels?.[wd.dateStr] || 0;
+                  const barPercent = Math.max(8, energy * 10);
+                  const barColor =
+                    energy >= 8
+                      ? "bg-rose-500 shadow-rose-900/50"
+                      : energy >= 5
+                      ? "bg-amber-500 shadow-amber-900/50"
+                      : energy > 0
+                      ? "bg-emerald-500 shadow-emerald-900/50"
+                      : "bg-zinc-800";
+
+                  return (
+                    <div key={`heatmap-${wd.dateStr}`} className="flex flex-col items-center gap-1.5 bg-black/40 p-2 rounded-lg border border-white/5">
+                      <span className="text-[0.65rem] font-bold text-zinc-300">{wd.name}</span>
+                      <div className="w-full h-16 bg-white/[0.04] rounded flex flex-col justify-end p-0.5">
+                        <div
+                          className={`w-full rounded transition-all duration-300 ${barColor}`}
+                          style={{ height: `${barPercent}%` }}
+                        />
+                      </div>
+                      <span className="text-[0.68rem] font-bold font-mono text-zinc-200">
+                        {energy > 0 ? energy : "–"}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Smart Rebalancing Recommendation */}
+              {energyAnalysis.recommendation && (
+                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-200 leading-relaxed flex items-start gap-2">
+                  <span className="text-base shrink-0">💡</span>
+                  <div>
+                    <strong className="block text-amber-300 font-bold mb-0.5">نصيحة إعادة موازنة الطاقة الذكية:</strong>
+                    <span>{energyAnalysis.recommendation}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Monthly Completed Tasks Log */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black text-zinc-200 flex items-center gap-1.5">
+                  <CheckCircle2 className="size-4 text-emerald-400" />
+                  <span>سجل المهام المنجزة لهذا الشهر ({completedStats.totalCompletedThisMonth} مهمة)</span>
+                </span>
+              </div>
+
+              <div className="max-h-56 overflow-y-auto thin-scrollbar rounded-xl border border-white/10 bg-black/30 p-2 space-y-1.5">
+                {completedStats.monthlyCompletedList.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-zinc-500">
+                    لم تسجل مهام منجزة بعد هذا الشهر، ابدأ بإنجاز أول مهمة لتسجيل أثرك! 🚀
+                  </div>
+                ) : (
+                  completedStats.monthlyCompletedList.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 p-2 rounded-lg border border-white/5 bg-white/[0.02] hover:bg-white/[0.04] transition"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="size-5 rounded-md bg-emerald-500/20 text-emerald-300 grid place-items-center shrink-0">
+                          <Check className="size-3 stroke-[3]" />
+                        </span>
+                        <div className="flex flex-col min-w-0">
+                          <span className="text-xs font-bold text-zinc-200 truncate">{item.title}</span>
+                          <span className="text-[0.62rem] text-zinc-400 font-mono">
+                            {item.date} {item.timeLabel ? `· ${item.timeLabel}` : `· ساعة ${item.hour}:00`}
+                          </span>
+                        </div>
+                      </div>
+                      <Badge variant="outline" className="text-[0.6rem] border-white/10 text-zinc-400 shrink-0 font-normal">
+                        منجز ✔️
+                      </Badge>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              size="sm"
+              onClick={() => setAnalyticsModalOpen(false)}
+              className="text-xs font-bold"
+            >
+              إغلاق
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
     </div>
   );
 }

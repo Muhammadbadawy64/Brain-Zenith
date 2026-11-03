@@ -1,5 +1,7 @@
 "use client";
 
+import { getUserLevelInfo } from "@/lib/gamification";
+
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useState, useEffect } from "react";
@@ -361,6 +363,36 @@ function NotificationBell({ className, onOpenBrief }: { className?: string; onOp
   );
 }
 
+
+
+function LevelBadgePill({ className }: { className?: string }) {
+  const { state } = useBrain();
+  const levelInfo = useMemo(() => getUserLevelInfo(state.xp || 0), [state.xp]);
+
+  return (
+    <div
+      title={`المستوى ${levelInfo.level}: ${levelInfo.title} · ${levelInfo.currentXp} XP (${levelInfo.progressPercent}% نحو المستوى القادم)`}
+      className={cn(
+        "hidden sm:flex items-center gap-1.5 h-9 rounded-lg border border-purple-500/30 bg-purple-500/10 px-2.5 transition hover:border-purple-400/50 hover:bg-purple-500/15 cursor-default select-none shrink-0",
+        className
+      )}
+    >
+      <span className="text-sm select-none">{levelInfo.badge}</span>
+      <div className="flex flex-col text-right leading-tight min-w-16">
+        <div className="flex items-center justify-between gap-1 text-[0.62rem] font-black text-purple-200">
+          <span>{levelInfo.title}</span>
+          <span className="font-mono text-[0.58rem] text-amber-300 font-feature-latin">L{levelInfo.level}</span>
+        </div>
+        <div className="w-full h-1 bg-black/40 rounded-full overflow-hidden mt-0.5 border border-white/5">
+          <div
+            className="h-full bg-gradient-to-r from-purple-500 to-amber-400 rounded-full transition-all duration-300"
+            style={{ width: `${levelInfo.progressPercent}%` }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function StreakButton({ className, onClick }: { className?: string; onClick: () => void }) {
   const { state } = useBrain();
@@ -840,6 +872,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {/* End (Left in RTL): Executive Widgets Bar */}
             <div className="flex items-center gap-1.5 sm:gap-2">
               <ClarityBarPill />
+              <LevelBadgePill />
               <StreakButton onClick={() => setStreakOpen(true)} />
               <BriefButton onClick={() => setBriefOpen(true)} />
               <NotificationBell onOpenBrief={() => setBriefOpen(true)} />

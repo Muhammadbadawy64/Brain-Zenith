@@ -160,6 +160,8 @@ export function emptyBrain(): BrainState {
     weeklySchedules: {},
     routineTemplate: DEFAULT_ROUTINE_TEMPLATE,
     routineRules: DEFAULT_ROUTINE_RULES,
+    xp: 0,
+    personaActionSteps: [],
     settings: {
       enableNotifications: true,
       enableSmartNudges: true,

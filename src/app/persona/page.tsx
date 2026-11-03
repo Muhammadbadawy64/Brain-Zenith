@@ -13,6 +13,8 @@ import {
   Camera,
   RefreshCcw,
   Diff,
+  Check,
+  X,
 } from "lucide-react";
 import { useBrain } from "@/components/store";
 import { personaGapTraits, identityProgress as identityStats, snapshotDiff, valueTraitSuggestions } from "@/lib/derive";
@@ -30,6 +32,7 @@ import {
 } from "@/components/ui-extras";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -72,6 +75,11 @@ export default function PersonaPage() {
   const [evKind, setEvKind] = useState<IdentityKind>("milestone");
   const [compareIdx, setCompareIdx] = useState(0);
   const [started, setStarted] = useState(false);
+  const [newStepTrait, setNewStepTrait] = useState("");
+  const [newStepAction, setNewStepAction] = useState("");
+  const [newStepDay, setNewStepDay] = useState("");
+  const [showAddStepModal, setShowAddStepModal] = useState(false);
+
 
   const gap = useMemo(() => personaGapTraits(state), [state]);
   const stats = useMemo(() => identityStats(state), [state]);
@@ -297,6 +305,106 @@ export default function PersonaPage() {
                     </span>
                   ))}
                 </div>
+              </div>
+            )}
+          </GlassCard>
+
+          
+          {/* Action Steps & Identity Proofs for Target Persona */}
+          <GlassCard className="border-purple-500/20 bg-[#0e0d16]/90">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+              <SectionLabel className="mb-0">
+                <Crown className="size-4 text-amber-300" />
+                خطوات عملية وأدلة هوية للنسخة الأفضل
+              </SectionLabel>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setNewStepTrait(state.user.targetPersona.traits[0] || "");
+                  setShowAddStepModal(true);
+                }}
+                className="gap-1.5 border-purple-500/30 bg-purple-500/10 text-purple-200 hover:bg-purple-500/20 text-xs font-bold self-start sm:self-auto"
+              >
+                <Plus className="size-3.5" />
+                إضافة خطوة عملية لسمة
+              </Button>
+            </div>
+
+            <p className="text-xs text-zinc-400 leading-relaxed mb-3">
+              الهوية لا تتغير بالتنظير، بل بالأفعال المتكررة. اربط كل سمة مستهدفة بخطوة أو عادة عملية، وكل ما تنفذها هتسجل دليلاً ملموساً يرفع نسبة تحولك لنسختك الأفضل!
+            </p>
+
+            {(state.personaActionSteps ?? []).length === 0 ? (
+              <div className="rounded-xl border border-dashed border-white/10 p-5 text-center">
+                <span className="block text-2xl mb-1">🎯</span>
+                <span className="text-xs font-bold text-zinc-300 block mb-1">لم تربط خطوات عملية بعد</span>
+                <span className="text-[0.68rem] text-zinc-500 block mb-3">اختر سمة من صفاتك المستهدفة وحدد لها عادة أو خطوة أسبوعية ملموسة.</span>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setNewStepTrait(state.user.targetPersona.traits[0] || "");
+                    setShowAddStepModal(true);
+                  }}
+                  className="bg-brain-gradient text-white text-xs font-bold"
+                >
+                  <Plus className="size-3 mr-1" />
+                  أضف أول خطوة عملية الآن
+                </Button>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2.5">
+                {(state.personaActionSteps ?? []).map((step) => (
+                  <div
+                    key={step.id}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-white/10 bg-white/[0.02] p-3 transition hover:border-purple-500/30"
+                  >
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-purple-500/15 border border-purple-500/30 text-purple-300 font-bold text-xs">
+                        ⚡
+                      </span>
+                      <div className="flex flex-col min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="rounded-full bg-amber-400/15 border border-amber-400/30 px-2 py-0.2 text-[0.62rem] font-bold text-amber-300">
+                            سمة: {step.trait}
+                          </span>
+                          {step.scheduledDay && (
+                            <span className="text-[0.6rem] text-zinc-400 font-mono">
+                              يوم: {step.scheduledDay}
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-xs font-bold text-zinc-100 mt-1">{step.action}</span>
+                        <span className="text-[0.62rem] text-emerald-400 font-mono mt-0.5">
+                          🔥 أثبتها {step.completedCount || 0} مرات
+                          {step.lastCompletedAt && ` · آخر إثبات ${fmtDate(step.lastCompletedAt)}`}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-auto">
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          actions.completePersonaActionStep(step.id);
+                          celebrate("streak");
+                        }}
+                        className="gap-1 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-500/40 text-xs h-7.5 font-bold"
+                      >
+                        <Check className="size-3" />
+                        أثبتت اليوم (+25 XP)
+                      </Button>
+                      <button
+                        type="button"
+                        onClick={() => actions.deletePersonaActionStep(step.id)}
+                        className="text-zinc-500 hover:text-rose-400 p-1.5 rounded transition"
+                        title="حذف"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </GlassCard>

@@ -17,6 +17,7 @@ import {
   Sparkles,
   ListTodo,
   Clock,
+  CalendarClock,
   Flame,
 } from "lucide-react";
 import { useBrain } from "@/components/store";
@@ -30,7 +31,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ARABIC_MONTHS, celebrate } from "@/components/ui-extras";
 import { cn } from "@/lib/utils";
-import type { CheckinStatus, PriorityLevel, PriorityTimeBlock } from "@/lib/types";
+import type { CheckinStatus, PriorityLevel, PriorityTimeBlock, WeeklyScheduleSlot } from "@/lib/types";
 
 const WEEKDAYS = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 
@@ -139,6 +140,32 @@ export function TodayBriefDialog({
     () => (state.problems ?? []).find((p) => p.status === "solving"),
     [state.problems]
   );
+
+  
+  const todayScheduleSlots = useMemo(() => {
+    const slots: Array<{
+      weekKey: string;
+      hour: number;
+      slot: WeeklyScheduleSlot;
+    }> = [];
+
+    const allSchedules = state.weeklySchedules ?? {};
+    Object.entries(allSchedules).forEach(([weekKey, wk]) => {
+      const daySlots = wk.slots?.[td];
+      if (!daySlots) return;
+      Object.entries(daySlots).forEach(([hStr, sVal]) => {
+        const h = parseInt(hStr, 10);
+        const arr = Array.isArray(sVal) ? sVal : sVal ? [sVal as any] : [];
+        arr.forEach((slot) => {
+          if (slot && slot.title) {
+            slots.push({ weekKey, hour: h, slot });
+          }
+        });
+      });
+    });
+
+    return slots.sort((a, b) => a.hour - b.hour);
+  }, [state.weeklySchedules, td]);
 
   const todayPriorityItems = useMemo(() => {
     const dayOfWeek = now.getDay();

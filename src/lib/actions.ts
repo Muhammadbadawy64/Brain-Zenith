@@ -13,6 +13,7 @@ import {
   GoalCheckin,
   GoalReviewCheckin,
   IdentityEvent,
+  PersonaActionStep,
   IncubatorRitual,
   IntersectionCluster,
   Interest,
@@ -3166,6 +3167,27 @@ export function toggleScheduleSlotCompleted(
   const slot = arr.find((item) => item.id === slotId);
   if (slot) {
     slot.completed = !slot.completed;
+    if (!state.streakLogs) state.streakLogs = [];
+    const checkinId = "slot_" + slot.id;
+
+    if (slot.completed) {
+      state.xp = (state.xp || 0) + 15;
+      if (date === today()) {
+        const exists = state.streakLogs.some((l) => l.id === checkinId);
+        if (!exists) {
+          state.streakLogs.push({
+            id: checkinId,
+            date,
+            title: slot.title,
+            category: "planner",
+            createdAt: nowIso(),
+          });
+        }
+      }
+    } else {
+      state.xp = Math.max(0, (state.xp || 0) - 15);
+      state.streakLogs = state.streakLogs.filter((l) => l.id !== checkinId);
+    }
   }
   return { state };
 }
@@ -3390,4 +3412,55 @@ export function applyRoutineRulesToWeek(s: BrainState, weekKey: string): R {
   });
 
   return { state };
+}
+
+
+export function addXp(s: BrainState, amount: number): R {
+  const state = clone(s);
+  state.xp = Math.max(0, (state.xp || 0) + amount);
+  return { state };
+}
+
+export function addPersonaActionStep(
+  s: BrainState,
+  step: { trait: string; action: string; scheduledDay?: string }
+): R {
+  const state = clone(s);
+  if (!state.personaActionSteps) state.personaActionSteps = [];
+  const newStep: PersonaActionStep = {
+    id: uid("pact"),
+    trait: step.trait.trim(),
+    action: step.action.trim(),
+    scheduledDay: step.scheduledDay,
+    completedCount: 0,
+  };
+  state.personaActionSteps.push(newStep);
+  return { state, id: newStep.id };
+}
+
+export function deletePersonaActionStep(s: BrainState, stepId: string): R {
+  const state = clone(s);
+  if (!state.personaActionSteps) state.personaActionSteps = [];
+  state.personaActionSteps = state.personaActionSteps.filter((st) => st.id !== stepId);
+  return { state, id: stepId };
+}
+
+export function completePersonaActionStep(s: BrainState, stepId: string): R {
+  const state = clone(s);
+  if (!state.personaActionSteps) state.personaActionSteps = [];
+  const step = state.personaActionSteps.find((st) => st.id === stepId);
+  if (step) {
+    step.completedCount = (step.completedCount || 0) + 1;
+    step.lastCompletedAt = nowIso();
+    state.xp = (state.xp || 0) + 25;
+
+    if (!state.identityTimeline) state.identityTimeline = [];
+    state.identityTimeline.unshift({
+      id: uid("idevt"),
+      date: today(),
+      title: `أثبتت سمة "${step.trait}": ${step.action}`,
+      kind: "habit",
+    });
+  }
+  return { state, id: stepId };
 }

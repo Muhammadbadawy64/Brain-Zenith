@@ -364,3 +364,19 @@
     content: none !important;
   }
 }
+
+
+/* Custom Dark Time Input Styling */
+input[type="time"] {
+  color-scheme: dark;
+}
+input[type="time"]::-webkit-calendar-picker-indicator {
+  filter: invert(0.8) sepia(1) saturate(5) hue-rotate(220deg);
+  cursor: pointer;
+  opacity: 0.85;
+  transition: opacity 0.2s, transform 0.2s;
+}
+input[type="time"]::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+  transform: scale(1.1);
+}

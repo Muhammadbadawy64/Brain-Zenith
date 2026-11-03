@@ -581,6 +581,17 @@ focus: FocusItem[];
   weeklySchedules?: Record<string, WeeklyScheduleWeek>;
   routineTemplate?: RoutineTemplateSlot[];
   routineRules?: RoutineRule[];
+  xp?: number;
+  personaActionSteps?: PersonaActionStep[];
+}
+
+export interface PersonaActionStep {
+  id: string;
+  trait: string;
+  action: string;
+  scheduledDay?: string;
+  completedCount?: number;
+  lastCompletedAt?: string;
 }
 
 
