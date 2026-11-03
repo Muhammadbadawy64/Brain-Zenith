@@ -3340,13 +3340,15 @@ export function addScheduleSlot(
     timeLabel?: string;
     notes?: string;
     linkedId?: string;
+    completed?: boolean;
+    id?: string;
   }
 ): R {
   const state = clone(s);
   const week = getOrInitWeekSchedule(state, weekKey);
   const arr = getSlotsArray(week, date, hour);
   const slot: WeeklyScheduleSlot = {
-    id: uid("slot"),
+    id: input.id || uid("slot"),
     hour,
     title: input.title.trim(),
     type: input.type || "custom",
@@ -3354,7 +3356,7 @@ export function addScheduleSlot(
     timeLabel: input.timeLabel,
     notes: input.notes,
     linkedId: input.linkedId,
-    completed: false,
+    completed: input.completed ?? false,
   };
   arr.push(slot);
   return { state, id: slot.id };

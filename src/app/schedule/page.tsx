@@ -320,6 +320,10 @@ export default function SchedulePage() {
   const [smartImportOpen, setSmartImportOpen] = useState(false);
   const [editingSlot, setEditingSlot] = useState<{
     slotId?: string; // if editing existing
+    originalDate?: string;
+    originalHour?: number;
+    completed?: boolean;
+    linkedId?: string;
     date: string;
     hour: number;
     title: string;
@@ -400,6 +404,10 @@ export default function SchedulePage() {
     const parsed = parseTimeLabelTo24(slot.timeLabel, hour);
     setEditingSlot({
       slotId: slot.id,
+      originalDate: dateStr,
+      originalHour: hour,
+      completed: slot.completed,
+      linkedId: slot.linkedId,
       date: dateStr,
       hour,
       title: slot.title,
@@ -454,21 +462,41 @@ export default function SchedulePage() {
       });
       toast.success(`تم تثبيت "${editingSlot.title}" طوال الأسبوع في تمام ${finalTimeLabel || formatHourArabic(finalHour)}`);
     } else if (editingSlot.slotId) {
-      // If hour changed via time picker, relocate slot
-      if (finalHour !== editingSlot.hour) {
-        actions.deleteScheduleSlot(currentWeekKey, editingSlot.date, editingSlot.hour, editingSlot.slotId);
-        actions.addScheduleSlot(currentWeekKey, editingSlot.date, finalHour, {
+      const origDate = editingSlot.originalDate || editingSlot.date;
+      const origHour = editingSlot.originalHour !== undefined ? editingSlot.originalHour : editingSlot.hour;
+      const isMoved = origDate !== editingSlot.date || origHour !== finalHour;
+
+      if (isMoved) {
+        // Calculate week keys for origin and destination
+        const origWeekKey = startOfWeek(new Date(origDate + "T00:00:00"));
+        const targetWeekKey = startOfWeek(new Date(editingSlot.date + "T00:00:00"));
+
+        // Delete from original location
+        actions.deleteScheduleSlot(origWeekKey, origDate, origHour, editingSlot.slotId);
+
+        // Add to new destination
+        actions.addScheduleSlot(targetWeekKey, editingSlot.date, finalHour, {
+          id: editingSlot.slotId,
           title: editingSlot.title.trim(),
           type: editingSlot.type,
           color: editingSlot.color,
           notes: editingSlot.notes,
           timeLabel: finalTimeLabel || undefined,
+          completed: editingSlot.completed ?? false,
+          linkedId: editingSlot.linkedId,
         });
+
+        if (targetWeekKey !== currentWeekKey) {
+          setCurrentWeekKey(targetWeekKey);
+        }
+
+        const dateName = weekDays.find((d) => d.dateStr === editingSlot.date)?.name || editingSlot.date;
+        toast.success(`تم نقل المهمة بنجاح إلى يوم ${dateName}! 🚀`);
       } else {
         actions.updateScheduleSlot(
           currentWeekKey,
-          editingSlot.date,
-          editingSlot.hour,
+          origDate,
+          origHour,
           editingSlot.slotId,
           {
             title: editingSlot.title.trim(),
@@ -478,8 +506,8 @@ export default function SchedulePage() {
             timeLabel: finalTimeLabel || undefined,
           }
         );
+        toast.success("تم تحديث البلوك الزمني بنجاح");
       }
-      toast.success("تم تحديث البلوك الزمني بنجاح");
     } else {
       actions.addScheduleSlot(currentWeekKey, editingSlot.date, finalHour, {
         title: editingSlot.title.trim(),
@@ -498,10 +526,14 @@ export default function SchedulePage() {
   // Delete slot
   const handleDeleteSlot = () => {
     if (!editingSlot || !editingSlot.slotId) return;
+    const origDate = editingSlot.originalDate || editingSlot.date;
+    const origHour = editingSlot.originalHour !== undefined ? editingSlot.originalHour : editingSlot.hour;
+    const origWeekKey = startOfWeek(new Date(origDate + "T00:00:00"));
+
     actions.deleteScheduleSlot(
-      currentWeekKey,
-      editingSlot.date,
-      editingSlot.hour,
+      origWeekKey,
+      origDate,
+      origHour,
       editingSlot.slotId
     );
     toast.success("تم حذف البلوك الزمني");
@@ -2222,9 +2254,56 @@ export default function SchedulePage() {
                           {wd.name} ({wd.dateStr}) {wd.isToday ? "· اليوم" : ""}
                         </SelectItem>
                       ))}
+                      {!weekDays.some((wd) => wd.dateStr === editingSlot.date) && (
+                        <SelectItem value={editingSlot.date} className="text-xs text-amber-300">
+                          {editingSlot.date} (تاريخ محدد)
+                        </SelectItem>
+                      )}
                     </SelectContent>
                   </Select>
                 </div>
+
+                {/* Quick 1-tap reschedule shortcuts */}
+                {editingSlot.slotId && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    {editingSlot.date !== today() && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingSlot({ ...editingSlot, date: today() })}
+                        className="text-[0.62rem] px-2 py-0.5 rounded-md border border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 font-bold flex items-center gap-1 transition"
+                      >
+                        <Zap className="size-2.5" />
+                        <span>⚡ نقل إلى اليوم ({today()})</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setEditingSlot({ ...editingSlot, date: addDays(editingSlot.date, 1) })}
+                      className="text-[0.62rem] px-2 py-0.5 rounded-md border border-violet-500/40 bg-violet-500/15 text-violet-300 hover:bg-violet-500/25 font-bold flex items-center gap-1 transition"
+                    >
+                      <span>➡️ ترحيل إلى الغد</span>
+                    </button>
+                    {editingSlot.originalDate && editingSlot.originalDate !== editingSlot.date && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingSlot({ ...editingSlot, date: editingSlot.originalDate! })}
+                        className="text-[0.6rem] px-2 py-0.5 rounded-md border border-white/10 bg-white/5 text-zinc-400 hover:text-white transition"
+                      >
+                        إلغاء النقل
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* Relocation indicator banner */}
+                {editingSlot.slotId && editingSlot.originalDate && editingSlot.originalDate !== editingSlot.date && (
+                  <div className="flex items-center gap-1.5 text-[0.62rem] text-amber-300 bg-amber-500/10 border border-amber-500/20 px-2 py-1 rounded-md">
+                    <RotateCcw className="size-3 text-amber-400 shrink-0" />
+                    <span>
+                      سيتم نقل المهمة من <strong>{editingSlot.originalDate}</strong> إلى <strong>{editingSlot.date}</strong> عند الحفظ
+                    </span>
+                  </div>
+                )}
 
                 {/* Time Picker (From & To) */}
                 <div className="grid grid-cols-2 gap-2 pt-1 border-t border-white/5">
