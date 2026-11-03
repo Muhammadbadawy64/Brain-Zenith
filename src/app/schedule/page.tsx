@@ -50,6 +50,7 @@ import {
   WeeklyScheduleSlot,
   WeeklyRoleGoal,
   SelfRolesGoals,
+  SelfGoalCategory,
   ScheduleBlockType,
   RoutineRule,
 } from "@/lib/types";
@@ -87,6 +88,17 @@ import { cn } from "@/lib/utils";
 
 const DAY_NAMES = ["السبت", "الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة"];
 const currentMonth = () => today().slice(0, 7);
+const ROLE_COLOR_PALETTE = [
+  { key: "fuchsia", label: "فوشيا", bg: "bg-fuchsia-500", text: "text-fuchsia-300", border: "border-fuchsia-500/50", lightBg: "bg-fuchsia-500/15" },
+  { key: "sky", label: "سماوي", bg: "bg-sky-500", text: "text-sky-300", border: "border-sky-500/50", lightBg: "bg-sky-500/15" },
+  { key: "emerald", label: "زمردي", bg: "bg-emerald-500", text: "text-emerald-300", border: "border-emerald-500/50", lightBg: "bg-emerald-500/15" },
+  { key: "amber", label: "كهرماني", bg: "bg-amber-500", text: "text-amber-300", border: "border-amber-500/50", lightBg: "bg-amber-500/15" },
+  { key: "violet", label: "بنفسجي", bg: "bg-violet-500", text: "text-violet-300", border: "border-violet-500/50", lightBg: "bg-violet-500/15" },
+  { key: "rose", label: "وردي/أحمر", bg: "bg-rose-500", text: "text-rose-300", border: "border-rose-500/50", lightBg: "bg-rose-500/15" },
+  { key: "teal", label: "تيل مائي", bg: "bg-teal-500", text: "text-teal-300", border: "border-teal-500/50", lightBg: "bg-teal-500/15" },
+  { key: "indigo", label: "نيلي داكن", bg: "bg-indigo-500", text: "text-indigo-300", border: "border-indigo-500/50", lightBg: "bg-indigo-500/15" },
+];
+
 
 const HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
 
@@ -301,9 +313,11 @@ export default function SchedulePage() {
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [routineModalOpen, setRoutineModalOpen] = useState(false);
   const [roleModalOpen, setRoleModalOpen] = useState<{
+    roleId?: string;
     category: "passion" | "other";
     roleName: string;
     goal: string;
+    color?: string;
   } | null>(null);
 
   // New Routine Rule Form State (inside Routine Modal)
@@ -336,7 +350,8 @@ export default function SchedulePage() {
     hour: number,
     defaultTitle = "",
     defaultType?: ScheduleBlockType,
-    defaultTimeLabel = ""
+    defaultTimeLabel = "",
+    defaultColor?: string
   ) => {
     const bType = defaultType || "work";
     const parsed = parseTimeLabelTo24(defaultTimeLabel, hour);
@@ -345,7 +360,7 @@ export default function SchedulePage() {
       hour,
       title: defaultTitle,
       type: bType,
-      color: BLOCK_TYPES[bType]?.defaultColor || "sky",
+      color: defaultColor || BLOCK_TYPES[bType]?.defaultColor || "sky",
       timeLabel: defaultTimeLabel,
       startTime: parsed.start,
       endTime: parsed.end,
@@ -503,31 +518,45 @@ export default function SchedulePage() {
     toast.success("تم حفظ خريطة هذا الأسبوع كقالب روتين دائم! 💾");
   };
 
-  // Add Role in Sidebar
+  // Add or Edit Role in Sidebar
   const handleSaveRole = () => {
     if (!roleModalOpen || !roleModalOpen.roleName.trim()) {
       toast.error("يرجى كتابة اسم الدور");
       return;
     }
-    actions.addWeeklyRole(
-      currentWeekKey,
-      roleModalOpen.category,
-      roleModalOpen.roleName.trim(),
-      roleModalOpen.goal.trim()
-    );
-    toast.success("تمت إضافة الدور بنجاح");
+    if (roleModalOpen.roleId) {
+      actions.updateWeeklyRole(
+        currentWeekKey,
+        roleModalOpen.category,
+        roleModalOpen.roleId,
+        {
+          roleName: roleModalOpen.roleName.trim(),
+          goal: roleModalOpen.goal.trim(),
+          color: roleModalOpen.color,
+        }
+      );
+      toast.success("تم تحديث الدور بنجاح");
+    } else {
+      actions.addWeeklyRole(
+        currentWeekKey,
+        roleModalOpen.category,
+        roleModalOpen.roleName.trim(),
+        roleModalOpen.goal.trim(),
+        roleModalOpen.color
+      );
+      toast.success("تمت إضافة الدور بنجاح");
+    }
     setRoleModalOpen(null);
   };
 
   // Schedule a role or goal directly from sidebar: Opens modal with Day and Hour pickers!
-  const handleScheduleRoleDirectly = (roleName: string, goal: string, type: ScheduleBlockType) => {
+  const handleScheduleRoleDirectly = (roleName: string, goal: string, type: ScheduleBlockType, color?: string) => {
     const todayStr = today();
     const targetDate = weekDays.some((w) => w.dateStr === todayStr) ? todayStr : weekDays[0].dateStr;
     const title = goal?.trim() ? goal.trim() : roleName;
-    // Defaults to 12pm or 10am depending on current hour
     const nowHour = new Date().getHours();
     const defaultH = nowHour >= 8 && nowHour <= 22 ? nowHour : 12;
-    openNewSlotDialog(targetDate, defaultH, title, type);
+    openNewSlotDialog(targetDate, defaultH, title, type, "", color);
   };
 
   // Drag and drop handler onto a cell
@@ -544,6 +573,31 @@ export default function SchedulePage() {
           color: data.color || BLOCK_TYPES[data.type as ScheduleBlockType]?.defaultColor || "violet",
           timeLabel: data.timeLabel || undefined,
         });
+
+        // Auto-mark as planned in the sidebar
+        const targetTitle = data.title.trim();
+        Object.entries(weekData.selfGoals || {}).forEach(([k, v]) => {
+          if (typeof v === "string" && (v.trim() === targetTitle || k === targetTitle)) {
+            if (!weekData.selfGoals?.planned?.[k]) {
+              actions.toggleSelfRolePlanned(currentWeekKey, k);
+            }
+          }
+        });
+        weekData.passionRoles?.forEach((pr) => {
+          if (pr.roleName.trim() === targetTitle || (pr.goal && pr.goal.trim() === targetTitle)) {
+            if (!pr.planned) {
+              actions.toggleWeeklyRolePlanned(currentWeekKey, "passion", pr.id);
+            }
+          }
+        });
+        weekData.otherRoles?.forEach((or) => {
+          if (or.roleName.trim() === targetTitle || (or.goal && or.goal.trim() === targetTitle)) {
+            if (!or.planned) {
+              actions.toggleWeeklyRolePlanned(currentWeekKey, "other", or.id);
+            }
+          }
+        });
+
         toast.success(`تمت جدولة "${data.title}" في تمام ${formatHourArabic(hour)}! 🎯`);
       }
     } catch (err) {}
@@ -1241,19 +1295,21 @@ export default function SchedulePage() {
             <div className="flex flex-col divide-y divide-white/5 p-1">
               {/* SECTION 1: دورك تجاه نفسك */}
               <div className="flex flex-col">
-                <div className="bg-[#2d1b3e] px-3 py-1.5 text-[0.72rem] font-black text-purple-300">
-                  دورك تجاه نفسك
+                <div className="bg-[#2d1b3e] px-3 py-1.5 text-[0.72rem] font-black text-purple-300 flex items-center justify-between">
+                  <span>دورك تجاه نفسك</span>
+                  <span className="text-[0.6rem] text-purple-300/70 font-normal">علّم على ما خُطط</span>
                 </div>
                 <div className="flex flex-col gap-1.5 p-2.5">
                   {[
-                    { key: "spiritual", label: "روحانياً (Spiritual)", type: "prayer" as const },
-                    { key: "physical", label: "جسدياً (Physical)", type: "personal" as const },
-                    { key: "mental", label: "ذهنياً (Mental)", type: "study" as const },
-                    { key: "psychological", label: "نفسياً (Psychological)", type: "personal" as const },
-                    { key: "social", label: "اجتماعياً/عاطفياً (Social/Emotional)", type: "personal" as const },
+                    { key: "spiritual" as SelfGoalCategory, label: "روحانياً (Spiritual)", type: "prayer" as const, defaultColor: "emerald" },
+                    { key: "physical" as SelfGoalCategory, label: "جسدياً (Physical)", type: "personal" as const, defaultColor: "amber" },
+                    { key: "mental" as SelfGoalCategory, label: "ذهنياً (Mental)", type: "study" as const, defaultColor: "violet" },
+                    { key: "psychological" as SelfGoalCategory, label: "نفسياً (Psychological)", type: "personal" as const, defaultColor: "rose" },
+                    { key: "social" as SelfGoalCategory, label: "اجتماعياً/عاطفياً (Social/Emotional)", type: "personal" as const, defaultColor: "sky" },
                   ].map((item) => {
-                    const goalVal = weekData.selfGoals?.[item.key as keyof SelfRolesGoals] || "";
-                    const titleForDrag = goalVal?.trim() ? goalVal.trim() : item.label;
+                    const goalVal = (weekData.selfGoals?.[item.key] as string) || "";
+                    const titleForDrag = goalVal.trim() ? goalVal.trim() : item.label;
+                    const isPlanned = !!weekData.selfGoals?.planned?.[item.key];
 
                     return (
                       <div
@@ -1262,39 +1318,75 @@ export default function SchedulePage() {
                         onDragStart={(e) => {
                           e.dataTransfer.setData(
                             "application/json",
-                            JSON.stringify({ title: titleForDrag, type: item.type, color: "fuchsia" })
+                            JSON.stringify({ title: titleForDrag, type: item.type, color: item.defaultColor })
                           );
                         }}
-                        className="flex flex-col gap-1 rounded-lg p-1 hover:bg-white/[0.02] transition cursor-grab active:cursor-grabbing border border-transparent hover:border-white/5"
+                        className={cn(
+                          "flex flex-col gap-1 rounded-xl p-2 transition cursor-grab active:cursor-grabbing border",
+                          isPlanned
+                            ? "border-emerald-500/40 bg-emerald-950/20 shadow-sm shadow-emerald-950/20"
+                            : "border-transparent hover:border-white/10 hover:bg-white/[0.02]"
+                        )}
                       >
                         <div className="flex items-center justify-between text-[0.68rem] font-bold text-zinc-300">
-                          <span className="flex items-center gap-1">
-                            <GripVertical className="size-3 text-zinc-600" />
-                            <span>:: {item.label}</span>
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleScheduleRoleDirectly(item.label, goalVal, item.type)
-                            }
-                            className="text-[0.62rem] text-purple-400 hover:text-purple-200 flex items-center gap-0.5"
-                            title="جدولة وقت لهذا الدور في الجدول"
-                          >
-                            <CalendarClock className="size-2.5" />
-                            <span>جدول</span>
-                          </button>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {/* Planning Checkbox */}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                actions.toggleSelfRolePlanned(currentWeekKey, item.key);
+                              }}
+                              className={cn(
+                                "size-4 shrink-0 rounded flex items-center justify-center transition border",
+                                isPlanned
+                                  ? "bg-emerald-500 border-emerald-400 text-black shadow-[0_0_8px_rgba(16,185,129,0.5)]"
+                                  : "border-white/20 bg-black/40 hover:border-purple-400"
+                              )}
+                              title={isPlanned ? "تم تخطيط هذا الجانب (اضغط للإلغاء)" : "علّم بأنه تم تخطيطه وجدولته"}
+                            >
+                              {isPlanned && <Check className="size-3 stroke-[3]" />}
+                            </button>
+                            <GripVertical className="size-3 text-zinc-600 shrink-0" />
+                            <span className={cn("truncate", isPlanned && "text-emerald-200")}>
+                              {item.label}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {isPlanned && (
+                              <span className="text-[0.55rem] font-bold text-emerald-300 bg-emerald-500/20 px-1.5 py-0.2 rounded border border-emerald-500/30">
+                                مخطّط ✔️
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleScheduleRoleDirectly(item.label, goalVal, item.type, item.defaultColor)
+                              }
+                              className="text-[0.62rem] text-purple-400 hover:text-purple-200 flex items-center gap-0.5"
+                              title="جدولة وقت لهذا الدور في الجدول"
+                            >
+                              <CalendarClock className="size-2.5" />
+                              <span>جدول</span>
+                            </button>
+                          </div>
                         </div>
+
                         <Input
                           placeholder="الهدف..."
                           value={goalVal}
                           onChange={(e) =>
                             actions.updateSelfGoal(
                               currentWeekKey,
-                              item.key as keyof SelfRolesGoals,
+                              item.key,
                               e.target.value
                             )
                           }
-                          className="h-7 text-xs bg-black/40 border-white/10 focus:border-purple-400/50"
+                          className={cn(
+                            "h-7 text-xs bg-black/40 border-white/10 focus:border-purple-400/50",
+                            isPlanned && "border-emerald-500/30 text-emerald-100"
+                          )}
                         />
                       </div>
                     );
@@ -1302,166 +1394,278 @@ export default function SchedulePage() {
                 </div>
               </div>
 
-                {/* SECTION 2: أدوارك تجاه شغفك */}
-                <div className="flex flex-col">
-                  <div className="flex items-center justify-between bg-[#381a4d] px-3 py-1.5 print:bg-zinc-200 print:text-black">
-                    <span className="text-[0.72rem] font-black text-fuchsia-300 print:text-black">
-                      أدوارك تجاه شغفك
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setRoleModalOpen({
-                          category: "passion",
-                          roleName: "",
-                          goal: "",
-                        })
-                      }
-                      className="print:hidden text-[0.65rem] font-bold text-fuchsia-300 hover:text-white"
-                    >
-                      + إضافة دور
-                    </button>
-                  </div>
-                  <div className="flex flex-col gap-2 p-2.5">
-                    {weekData.passionRoles?.map((r) => {
-                      const titleForDrag = r.goal?.trim() ? r.goal.trim() : r.roleName;
-                      return (
-                        <div
-                          key={r.id}
-                          draggable
-                          onDragStart={(e) => {
-                            e.dataTransfer.setData(
-                              "application/json",
-                              JSON.stringify({ title: titleForDrag, type: "passion", color: "amber" })
-                            );
-                          }}
-                          className="group relative flex flex-col gap-1 rounded-lg p-1 hover:bg-white/[0.02] transition cursor-grab active:cursor-grabbing"
-                        >
-                          <div className="flex items-center justify-between text-[0.68rem]">
-                            <span className="font-bold text-amber-300 print:text-black truncate flex items-center gap-1">
-                              <GripVertical className="size-3 text-zinc-600 print:hidden" />
-                              <span>:: {r.roleName}</span>
-                            </span>
-                            <div className="flex items-center gap-1.5 print:hidden">
-                              <button
-                                type="button"
-                                onClick={() => handleScheduleRoleDirectly(r.roleName, r.goal, "passion")}
-                                className="text-[0.62rem] text-amber-400 hover:text-amber-200 flex items-center gap-0.5"
-                                title="جدولة وقت لهذا الشغف"
-                              >
-                                <CalendarClock className="size-2.5" />
-                                <span>جدول</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => actions.deleteWeeklyRole(currentWeekKey, "passion", r.id)}
-                                className="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-rose-400 transition"
-                                title="حذف هذا الدور"
-                              >
-                                <X className="size-3" />
-                              </button>
-                            </div>
-                          </div>
-                          <Input
-                            placeholder="الهدف..."
-                            value={r.goal}
-                            onChange={(e) =>
-                              actions.updateWeeklyRole(currentWeekKey, "passion", r.id, {
-                                goal: e.target.value,
-                              })
-                            }
-                            className="h-7 text-xs bg-black/40 border-white/10 focus:border-amber-400/50 print:border-zinc-300 print:bg-white print:text-black"
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
+              {/* SECTION 2: أدوارك تجاه شغفك */}
+              <div className="flex flex-col">
+                <div className="flex items-center justify-between bg-[#381a4d] px-3 py-1.5 print:bg-zinc-200 print:text-black">
+                  <span className="text-[0.72rem] font-black text-fuchsia-300 print:text-black">
+                    أدوارك تجاه شغفك
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRoleModalOpen({
+                        category: "passion",
+                        roleName: "",
+                        goal: "",
+                        color: "fuchsia",
+                      })
+                    }
+                    className="print:hidden text-[0.65rem] font-bold text-fuchsia-300 hover:text-white"
+                  >
+                    + إضافة دور
+                  </button>
                 </div>
 
-                {/* SECTION 3: أدوارك الباقية */}
-                <div className="flex flex-col">
-                  <div className="flex items-center justify-between bg-[#162744] px-3 py-1.5 print:bg-zinc-200 print:text-black">
-                    <span className="text-[0.72rem] font-black text-sky-300 print:text-black">
-                      أدوارك الباقية
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setRoleModalOpen({
-                          category: "other",
-                          roleName: "",
-                          goal: "",
-                        })
-                      }
-                      className="print:hidden text-[0.65rem] font-bold text-sky-300 hover:text-white"
-                    >
-                      + إضافة دور
-                    </button>
-                  </div>
-                  <div className="flex flex-col gap-2 p-2.5">
-                    {weekData.otherRoles?.map((r) => {
-                      const titleForDrag = r.goal?.trim() ? r.goal.trim() : r.roleName;
-                      const isCyan = r.roleName.includes("دان كو") || r.roleName.includes("اقتصاد");
-                      return (
-                        <div
-                          key={r.id}
-                          draggable
-                          onDragStart={(e) => {
-                            e.dataTransfer.setData(
-                              "application/json",
-                              JSON.stringify({ title: titleForDrag, type: "work", color: "sky" })
-                            );
-                          }}
-                          className="group relative flex flex-col gap-1 rounded-lg p-1 hover:bg-white/[0.02] transition cursor-grab active:cursor-grabbing"
-                        >
-                          <div className="flex items-center justify-between text-[0.68rem]">
-                            <span
+                <div className="flex flex-col gap-2 p-2.5">
+                  {weekData.passionRoles?.map((r) => {
+                    const titleForDrag = r.goal?.trim() ? r.goal.trim() : r.roleName;
+                    const isPlanned = !!r.planned;
+                    const rColor = r.color || "fuchsia";
+                    const colorMeta = ROLE_COLOR_PALETTE.find((c) => c.key === rColor) || ROLE_COLOR_PALETTE[0];
+
+                    return (
+                      <div
+                        key={r.id}
+                        draggable
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData(
+                            "application/json",
+                            JSON.stringify({ title: titleForDrag, type: "passion", color: rColor })
+                          );
+                        }}
+                        className={cn(
+                          "group relative flex flex-col gap-1 rounded-xl p-2 transition cursor-grab active:cursor-grabbing border",
+                          isPlanned
+                            ? "border-emerald-500/40 bg-emerald-950/20 shadow-sm shadow-emerald-950/20"
+                            : "border-white/5 bg-white/[0.01] hover:border-white/10 hover:bg-white/[0.03]"
+                        )}
+                      >
+                        <div className="flex items-center justify-between text-[0.68rem]">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {/* Planning Checkbox */}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                actions.toggleWeeklyRolePlanned(currentWeekKey, "passion", r.id);
+                              }}
                               className={cn(
-                                "font-bold truncate flex items-center gap-1 print:text-black",
-                                isCyan ? "text-cyan-400 font-black" : "text-sky-300"
+                                "size-4 shrink-0 rounded flex items-center justify-center transition border",
+                                isPlanned
+                                  ? "bg-emerald-500 border-emerald-400 text-black shadow-[0_0_8px_rgba(16,185,129,0.5)]"
+                                  : "border-white/20 bg-black/40 hover:border-fuchsia-400"
                               )}
+                              title={isPlanned ? "تم تخطيط هذا الدور (اضغط للإلغاء)" : "علّم بأنه تم تخطيطه"}
                             >
-                              <GripVertical className="size-3 text-zinc-600 print:hidden" />
-                              <span>:: {r.roleName}</span>
+                              {isPlanned && <Check className="size-3 stroke-[3]" />}
+                            </button>
+
+                            <GripVertical className="size-3 text-zinc-600 print:hidden shrink-0" />
+                            {/* Color indicator dot */}
+                            <span className={cn("size-2 rounded-full shrink-0 shadow-sm", colorMeta.bg)} />
+                            <span className={cn("font-bold truncate", colorMeta.text)}>
+                              {r.roleName}
                             </span>
-                            <div className="flex items-center gap-1.5 print:hidden">
-                              <button
-                                type="button"
-                                onClick={() => handleScheduleRoleDirectly(r.roleName, r.goal, "work")}
-                                className="text-[0.62rem] text-sky-400 hover:text-sky-200 flex items-center gap-0.5"
-                                title="جدولة وقت لهذا العمل"
-                              >
-                                <CalendarClock className="size-2.5" />
-                                <span>جدول</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => actions.deleteWeeklyRole(currentWeekKey, "other", r.id)}
-                                className="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-rose-400 transition"
-                                title="حذف هذا الدور"
-                              >
-                                <X className="size-3" />
-                              </button>
-                            </div>
                           </div>
-                          <Input
-                            placeholder="الهدف..."
-                            value={r.goal}
-                            onChange={(e) =>
-                              actions.updateWeeklyRole(currentWeekKey, "other", r.id, {
-                                goal: e.target.value,
-                              })
-                            }
-                            className="h-7 text-xs bg-black/40 border-white/10 focus:border-sky-400/50 print:border-zinc-300 print:bg-white print:text-black"
-                          />
+
+                          <div className="flex items-center gap-1.5 print:hidden shrink-0">
+                            {isPlanned && (
+                              <span className="text-[0.55rem] font-bold text-emerald-300 bg-emerald-500/20 px-1.5 py-0.2 rounded border border-emerald-500/30">
+                                مخطّط ✔️
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleScheduleRoleDirectly(r.roleName, r.goal, "passion", rColor)}
+                              className="text-[0.62rem] text-fuchsia-400 hover:text-fuchsia-200 flex items-center gap-0.5"
+                              title="جدولة وقت لهذا الشغف"
+                            >
+                              <CalendarClock className="size-2.5" />
+                              <span>جدول</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRoleModalOpen({
+                                  roleId: r.id,
+                                  category: "passion",
+                                  roleName: r.roleName,
+                                  goal: r.goal,
+                                  color: rColor,
+                                })
+                              }
+                              className="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-purple-300 p-0.5 rounded transition"
+                              title="تعديل هذا الدور وتغيير لونه"
+                            >
+                              <Edit3 className="size-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => actions.deleteWeeklyRole(currentWeekKey, "passion", r.id)}
+                              className="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-rose-400 p-0.5 rounded transition"
+                              title="حذف هذا الدور"
+                            >
+                              <X className="size-3" />
+                            </button>
+                          </div>
                         </div>
-                      );
-                    })}
-                  </div>
+
+                        <Input
+                          placeholder="الهدف..."
+                          value={r.goal}
+                          onChange={(e) =>
+                            actions.updateWeeklyRole(currentWeekKey, "passion", r.id, {
+                              goal: e.target.value,
+                            })
+                          }
+                          className={cn(
+                            "h-7 text-xs bg-black/40 border-white/10 focus:border-fuchsia-400/50 print:border-zinc-300 print:bg-white print:text-black",
+                            isPlanned && "border-emerald-500/30 text-emerald-100"
+                          )}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* SECTION 3: أدوارك الباقية */}
+              <div className="flex flex-col">
+                <div className="flex items-center justify-between bg-[#162744] px-3 py-1.5 print:bg-zinc-200 print:text-black">
+                  <span className="text-[0.72rem] font-black text-sky-300 print:text-black">
+                    أدوارك الباقية
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRoleModalOpen({
+                        category: "other",
+                        roleName: "",
+                        goal: "",
+                        color: "sky",
+                      })
+                    }
+                    className="print:hidden text-[0.65rem] font-bold text-sky-300 hover:text-white"
+                  >
+                    + إضافة دور
+                  </button>
+                </div>
+
+                <div className="flex flex-col gap-2 p-2.5">
+                  {weekData.otherRoles?.map((r) => {
+                    const titleForDrag = r.goal?.trim() ? r.goal.trim() : r.roleName;
+                    const isPlanned = !!r.planned;
+                    const rColor = r.color || (r.roleName.includes("دان كو") || r.roleName.includes("اقتصاد") ? "teal" : "sky");
+                    const colorMeta = ROLE_COLOR_PALETTE.find((c) => c.key === rColor) || ROLE_COLOR_PALETTE[1];
+
+                    return (
+                      <div
+                        key={r.id}
+                        draggable
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData(
+                            "application/json",
+                            JSON.stringify({ title: titleForDrag, type: "work", color: rColor })
+                          );
+                        }}
+                        className={cn(
+                          "group relative flex flex-col gap-1 rounded-xl p-2 transition cursor-grab active:cursor-grabbing border",
+                          isPlanned
+                            ? "border-emerald-500/40 bg-emerald-950/20 shadow-sm shadow-emerald-950/20"
+                            : "border-white/5 bg-white/[0.01] hover:border-white/10 hover:bg-white/[0.03]"
+                        )}
+                      >
+                        <div className="flex items-center justify-between text-[0.68rem]">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {/* Planning Checkbox */}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                actions.toggleWeeklyRolePlanned(currentWeekKey, "other", r.id);
+                              }}
+                              className={cn(
+                                "size-4 shrink-0 rounded flex items-center justify-center transition border",
+                                isPlanned
+                                  ? "bg-emerald-500 border-emerald-400 text-black shadow-[0_0_8px_rgba(16,185,129,0.5)]"
+                                  : "border-white/20 bg-black/40 hover:border-sky-400"
+                              )}
+                              title={isPlanned ? "تم تخطيط هذا الدور (اضغط للإلغاء)" : "علّم بأنه تم تخطيطه"}
+                            >
+                              {isPlanned && <Check className="size-3 stroke-[3]" />}
+                            </button>
+
+                            <GripVertical className="size-3 text-zinc-600 print:hidden shrink-0" />
+                            {/* Color indicator dot */}
+                            <span className={cn("size-2 rounded-full shrink-0 shadow-sm", colorMeta.bg)} />
+                            <span className={cn("font-bold truncate", colorMeta.text)}>
+                              {r.roleName}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 print:hidden shrink-0">
+                            {isPlanned && (
+                              <span className="text-[0.55rem] font-bold text-emerald-300 bg-emerald-500/20 px-1.5 py-0.2 rounded border border-emerald-500/30">
+                                مخطّط ✔️
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleScheduleRoleDirectly(r.roleName, r.goal, "work", rColor)}
+                              className="text-[0.62rem] text-sky-400 hover:text-sky-200 flex items-center gap-0.5"
+                              title="جدولة وقت لهذا العمل"
+                            >
+                              <CalendarClock className="size-2.5" />
+                              <span>جدول</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRoleModalOpen({
+                                  roleId: r.id,
+                                  category: "other",
+                                  roleName: r.roleName,
+                                  goal: r.goal,
+                                  color: rColor,
+                                })
+                              }
+                              className="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-sky-300 p-0.5 rounded transition"
+                              title="تعديل هذا الدور وتغيير لونه"
+                            >
+                              <Edit3 className="size-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => actions.deleteWeeklyRole(currentWeekKey, "other", r.id)}
+                              className="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-rose-400 p-0.5 rounded transition"
+                              title="حذف هذا الدور"
+                            >
+                              <X className="size-3" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <Input
+                          placeholder="الهدف..."
+                          value={r.goal}
+                          onChange={(e) =>
+                            actions.updateWeeklyRole(currentWeekKey, "other", r.id, {
+                              goal: e.target.value,
+                            })
+                          }
+                          className={cn(
+                            "h-7 text-xs bg-black/40 border-white/10 focus:border-sky-400/50 print:border-zinc-300 print:bg-white print:text-black",
+                            isPlanned && "border-emerald-500/30 text-emerald-100"
+                          )}
+                        />
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>
           </div>
+        </div>
 
         {/* Left Area: The Calendar Grid */}
         <div
@@ -2306,22 +2510,24 @@ export default function SchedulePage() {
         </DialogContent>
       </Dialog>
 
-      {/* 5. Add Role Modal (Sidebar) */}
+      {/* 5. Add / Edit Role Modal (Sidebar) with Color Swatches */}
       <Dialog open={!!roleModalOpen} onOpenChange={() => setRoleModalOpen(null)}>
         <DialogContent className="max-w-md bg-[#0f0e17] border-white/10 text-right" dir="rtl">
           <DialogHeader>
             <DialogTitle className="text-base font-black text-white">
-              {roleModalOpen?.category === "passion"
+              {roleModalOpen?.roleId
+                ? "تعديل الدور وتخصيص لونه"
+                : roleModalOpen?.category === "passion"
                 ? "إضافة دور تجاه شغفك"
                 : "إضافة دور من أدوارك الحياتية / المهنية"}
             </DialogTitle>
             <DialogDescription className="text-xs text-zinc-400">
-              أدخل اسم الدور والهدف الأسبوعي المرتبط به ليظهر بوضوح في قائمتك.
+              أدخل اسم الدور والهدف واحتفظ بلون مميز لتمييزه فوراً في الجدول.
             </DialogDescription>
           </DialogHeader>
 
           {roleModalOpen && (
-            <div className="flex flex-col gap-3 py-2">
+            <div className="flex flex-col gap-3.5 py-2">
               <div className="space-y-1">
                 <Label className="text-xs text-zinc-300">اسم الدور</Label>
                 <Input
@@ -2346,6 +2552,33 @@ export default function SchedulePage() {
                   className="bg-black/40 border-white/10 text-xs text-white"
                 />
               </div>
+
+              {/* Color Swatch Picker */}
+              <div className="space-y-1.5">
+                <Label className="text-xs text-zinc-300">لون الدور المميز في الجدول والأسبوع</Label>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {ROLE_COLOR_PALETTE.map((c) => {
+                    const selectedColor = roleModalOpen.color || (roleModalOpen.category === "passion" ? "fuchsia" : "sky");
+                    const isSelected = selectedColor === c.key;
+                    return (
+                      <button
+                        key={c.key}
+                        type="button"
+                        onClick={() => setRoleModalOpen({ ...roleModalOpen, color: c.key })}
+                        className={cn(
+                          "flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-xs font-bold transition",
+                          isSelected
+                            ? `${c.border} bg-white/10 text-white shadow-md ring-1 ring-white/30`
+                            : "border-white/10 bg-white/[0.02] text-zinc-400 hover:text-white"
+                        )}
+                      >
+                        <span className={cn("size-2.5 rounded-full shrink-0", c.bg)} />
+                        <span className="truncate text-[0.68rem]">{c.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           )}
 
@@ -2363,7 +2596,7 @@ export default function SchedulePage() {
               onClick={handleSaveRole}
               className="bg-brain-gradient text-white text-xs font-bold"
             >
-              إضافة الدور
+              {roleModalOpen?.roleId ? "حفظ التعديل" : "إضافة الدور"}
             </Button>
           </DialogFooter>
         </DialogContent>

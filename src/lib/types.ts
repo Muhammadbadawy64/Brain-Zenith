@@ -500,7 +500,11 @@ export interface WeeklyRoleGoal {
   roleName: string;
   goal: string;
   category: "self" | "passion" | "other";
+  color?: string;
+  planned?: boolean;
 }
+
+export type SelfGoalCategory = "spiritual" | "physical" | "mental" | "psychological" | "social";
 
 export interface SelfRolesGoals {
   spiritual: string;
@@ -508,6 +512,7 @@ export interface SelfRolesGoals {
   mental: string;
   psychological: string;
   social: string;
+  planned?: Record<string, boolean>;
 }
 
 export interface WeeklyScheduleWeek {

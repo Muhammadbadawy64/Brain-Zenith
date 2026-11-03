@@ -45,6 +45,7 @@ WeeklyReviewDraft,
   WeeklyScheduleSlot,
   WeeklyRoleGoal,
   SelfRolesGoals,
+  SelfGoalCategory,
   ScheduleBlockType,
   RoutineTemplateSlot,
   RoutineRule,
@@ -3011,7 +3012,7 @@ export function setWeeklyEnergyLevel(
 export function updateSelfGoal(
   s: BrainState,
   weekKey: string,
-  field: keyof SelfRolesGoals,
+  field: SelfGoalCategory,
   goal: string
 ): R {
   const state = clone(s);
@@ -3020,12 +3021,41 @@ export function updateSelfGoal(
   return { state };
 }
 
+export function toggleSelfRolePlanned(
+  s: BrainState,
+  weekKey: string,
+  field: string
+): R {
+  const state = clone(s);
+  const week = getOrInitWeekSchedule(state, weekKey);
+  if (!week.selfGoals.planned) week.selfGoals.planned = {};
+  week.selfGoals.planned[field] = !week.selfGoals.planned[field];
+  return { state };
+}
+
+export function toggleWeeklyRolePlanned(
+  s: BrainState,
+  weekKey: string,
+  category: "passion" | "other",
+  roleId: string
+): R {
+  const state = clone(s);
+  const week = getOrInitWeekSchedule(state, weekKey);
+  const list = category === "passion" ? week.passionRoles : week.otherRoles;
+  const role = list.find((r) => r.id === roleId);
+  if (role) {
+    role.planned = !role.planned;
+  }
+  return { state, id: roleId };
+}
+
 export function addWeeklyRole(
   s: BrainState,
   weekKey: string,
   category: "passion" | "other",
   roleName: string,
-  goal: string = ""
+  goal: string = "",
+  color?: string
 ): R {
   const state = clone(s);
   const week = getOrInitWeekSchedule(state, weekKey);
@@ -3034,6 +3064,8 @@ export function addWeeklyRole(
     roleName: roleName.trim(),
     goal: goal.trim(),
     category,
+    color: color || (category === "passion" ? "fuchsia" : "sky"),
+    planned: false,
   };
   if (category === "passion") {
     week.passionRoles.push(newRole);
