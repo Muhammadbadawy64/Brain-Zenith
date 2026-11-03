@@ -1,7 +1,7 @@
 "use client";
 
 import confetti from "canvas-confetti";
-import { ReactNode, useId } from "react";
+import { ReactNode, useId, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -352,57 +352,85 @@ export function TagInput({
   placeholder?: string;
   suggestions?: string[];
 }) {
+  const [inputVal, setInputVal] = useState("");
+
+  const addTag = (text?: string) => {
+    const t = (text ?? inputVal).trim();
+    if (t && !value.includes(t)) {
+      onChange([...value, t]);
+    }
+    setInputVal("");
+  };
+
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <AnimatePresence initial={false}>
-        {value.map((tag) => (
-          <motion.div
-            key={tag}
-            layout
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.8 }}
-          >
-            <Badge variant="secondary" className="gap-1 py-1">
-              {tag}
-              <button
-                type="button"
-                aria-label={`حذف ${tag}`}
-                className="text-zinc-500 hover:text-rose-400"
-                onClick={() => onChange(value.filter((t) => t !== tag))}
-              >
-                ✕
-              </button>
-            </Badge>
-          </motion.div>
-        ))}
-      </AnimatePresence>
-      <input
-        className="h-8 min-w-32 flex-1 rounded-lg border border-transparent bg-transparent px-2 text-sm outline-none transition focus:border-violet-400/40 focus:bg-white/5"
-        placeholder={placeholder ?? "اكتب واضغط Enter"}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            const t = (e.target as HTMLInputElement).value.trim();
-            if (t && !value.includes(t)) onChange([...value, t]);
-            (e.target as HTMLInputElement).value = "";
-          }
-        }}
-      />
-      {suggestions &&
-        suggestions
-          .filter((s) => !value.includes(s))
-          .slice(0, 4)
-          .map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => onChange([...value, s])}
-              className="rounded-full border border-white/10 px-2.5 py-1 text-xs text-zinc-400 transition hover:border-violet-400/40 hover:text-violet-300"
+    <div className="flex flex-col gap-2 w-full">
+      <div className="flex flex-wrap items-center gap-2">
+        <AnimatePresence initial={false}>
+          {value.map((tag) => (
+            <motion.div
+              key={tag}
+              layout
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.8 }}
             >
-              + {s}
-            </button>
+              <Badge variant="secondary" className="gap-1 py-1 px-2.5 text-xs bg-white/10 text-zinc-200 border border-white/10">
+                {tag}
+                <button
+                  type="button"
+                  aria-label={`حذف ${tag}`}
+                  className="text-zinc-500 hover:text-rose-400 ms-1"
+                  onClick={() => onChange(value.filter((t) => t !== tag))}
+                >
+                  ✕
+                </button>
+              </Badge>
+            </motion.div>
           ))}
+        </AnimatePresence>
+
+        <div className="flex items-center gap-1.5 flex-1 min-w-44">
+          <input
+            value={inputVal}
+            onChange={(e) => setInputVal(e.target.value)}
+            className="h-8 flex-1 rounded-lg border border-white/10 bg-black/40 px-2.5 text-xs text-white placeholder:text-zinc-500 outline-none transition focus:border-violet-400/60 focus:bg-white/5"
+            placeholder={placeholder ?? "اكتب الصفة واضغط إضافة..."}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                addTag();
+              }
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => addTag()}
+            disabled={!inputVal.trim()}
+            className="h-8 px-2.5 rounded-lg border border-violet-500/30 bg-violet-500/15 text-violet-200 hover:bg-violet-500/25 disabled:opacity-40 disabled:pointer-events-none text-xs font-bold transition shrink-0 flex items-center gap-1"
+          >
+            <span>+ إضافة</span>
+          </button>
+        </div>
+      </div>
+
+      {suggestions && suggestions.filter((s) => !value.includes(s)).length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 w-full pt-0.5">
+          <span className="text-[0.62rem] text-zinc-500 font-bold">مقترحات:</span>
+          {suggestions
+            .filter((s) => !value.includes(s))
+            .slice(0, 8)
+            .map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => addTag(s)}
+                className="rounded-full border border-white/10 bg-white/[0.02] px-2 py-0.5 text-[0.62rem] text-zinc-400 transition hover:border-violet-400/40 hover:text-violet-200 hover:bg-violet-500/10"
+              >
+                + {s}
+              </button>
+            ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 import { DeviceNotificationSettings } from "@/components/device-notification-settings";
 import { DigestSettings } from "@/components/digest-settings";
+import { LevelsCard } from "@/components/levels-dialog";
 
 import { useState, useRef } from "react";
 import { motion } from "framer-motion";
@@ -63,7 +64,7 @@ export default function ProfilePage() {
   const { state, actions, syncStatus, syncNow } = useBrain();
   const { user: authUser, signOut, updateProfile } = useAuth();
   const router = useRouter();
-  const [tab, setTab] = useState<"profile" | "account" | "features" | "data">("profile");
+  const [tab, setTab] = useState<"profile" | "levels" | "account" | "features" | "data">("profile");
   const [isSyncingManual, setIsSyncingManual] = useState(false);
 
   // Profile
@@ -166,6 +167,7 @@ export default function ProfilePage() {
 
   const TABS = [
     { key: "profile" as const, label: "البروفايل", icon: User },
+    { key: "levels" as const, label: "المستويات والـ XP", icon: Flame },
     { key: "account" as const, label: "الحساب", icon: ShieldCheck },
     { key: "features" as const, label: "الأقسام", icon: LayoutDashboard },
     { key: "data" as const, label: "المزامنة السحابية", icon: Cloud },
@@ -345,6 +347,19 @@ export default function ProfilePage() {
                 {nameSaved ? "تم الحفظ بنجاح ✓" : "حفظ التغييرات"}
               </GradientButton>
             </div>
+          </GlassCard>
+        </motion.div>
+      )}
+
+            {/* Levels & Gamification Tab */}
+      {tab === "levels" && (
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="flex flex-col gap-4"
+        >
+          <GlassCard className="p-5">
+            <LevelsCard />
           </GlassCard>
         </motion.div>
       )}

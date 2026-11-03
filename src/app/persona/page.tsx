@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import { motion } from "framer-motion";
 import {
   Sparkles,
@@ -607,6 +608,123 @@ export default function PersonaPage() {
             >
               <Plus className="size-4" />
               إضافة
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Persona Action Step Dialog */}
+      <Dialog open={showAddStepModal} onOpenChange={setShowAddStepModal}>
+        <DialogContent className="max-w-md bg-[#0f0e17] border-white/10 text-right" dir="rtl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-black text-white flex items-center gap-2">
+              <Crown className="size-4 text-amber-300" />
+              <span>إضافة خطوة عملية للنسخة الأفضل</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-zinc-400">
+              اربط سمة من صفاتك المستهدفة بفعل أو عادة متكررة يمكنك إثباتها كل أسبوع.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex flex-col gap-3.5 py-2">
+            <div className="space-y-1">
+              <Label className="text-xs text-zinc-300">السمة المستهدفة</Label>
+              {state.user.targetPersona.traits.length > 0 ? (
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex flex-wrap gap-1.5">
+                    {state.user.targetPersona.traits.map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setNewStepTrait(t)}
+                        className={cn(
+                          "rounded-lg border px-2.5 py-1 text-xs font-bold transition",
+                          newStepTrait === t
+                            ? "border-amber-400/60 bg-amber-500/20 text-amber-200"
+                            : "border-white/10 bg-white/[0.02] text-zinc-400 hover:text-zinc-200"
+                        )}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                  <Input
+                    value={newStepTrait}
+                    onChange={(e) => setNewStepTrait(e.target.value)}
+                    placeholder="أو اكتب سمة مخصصة..."
+                    className="h-8 text-xs bg-black/40 border-white/10 mt-1"
+                  />
+                </div>
+              ) : (
+                <Input
+                  value={newStepTrait}
+                  onChange={(e) => setNewStepTrait(e.target.value)}
+                  placeholder="مثال: منضبط، رياضي، متحدث بارع، قارئ..."
+                  className="h-8 text-xs bg-black/40 border-white/10"
+                />
+              )}
+            </div>
+
+            <div className="space-y-1">
+              <Label className="text-xs text-zinc-300">العادة أو الفعل الملموس (الخطوة الإجرائية)</Label>
+              <Input
+                value={newStepAction}
+                onChange={(e) => setNewStepAction(e.target.value)}
+                placeholder="مثال: قراءة 20 دقيقة يومياً، حل مسألة كود، تمرين 45 دقيقة..."
+                className="h-8 text-xs bg-black/40 border-white/10"
+                autoFocus
+              />
+            </div>
+
+            <div className="space-y-1">
+              <Label className="text-xs text-zinc-300">التكرار أو اليوم المفضل (اختياري)</Label>
+              <div className="flex flex-wrap gap-1">
+                {["يومياً", "السبت", "الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة"].map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setNewStepDay(newStepDay === d ? "" : d)}
+                    className={cn(
+                      "rounded-md border px-2 py-0.5 text-[0.68rem] font-bold transition",
+                      newStepDay === d
+                        ? "border-purple-400/60 bg-purple-500/25 text-purple-200"
+                        : "border-white/10 bg-white/[0.02] text-zinc-400 hover:text-zinc-200"
+                    )}
+                  >
+                    {d}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter className="flex items-center justify-end gap-2 border-t border-white/10 pt-3">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowAddStepModal(false)}
+              className="text-xs"
+            >
+              إلغاء
+            </Button>
+            <Button
+              size="sm"
+              disabled={!newStepTrait.trim() || !newStepAction.trim()}
+              onClick={() => {
+                actions.addPersonaActionStep({
+                  trait: newStepTrait.trim(),
+                  action: newStepAction.trim(),
+                  scheduledDay: newStepDay.trim() || undefined,
+                });
+                toast.success("تم إضافة الخطوة العملية للنسخة الأفضل بنجاح! 🎯");
+                setNewStepAction("");
+                setNewStepDay("");
+                setShowAddStepModal(false);
+                celebrate("streak");
+              }}
+              className="bg-brain-gradient text-white text-xs font-bold"
+            >
+              حفظ الخطوة (+25 XP عند الإثبات)
             </Button>
           </DialogFooter>
         </DialogContent>

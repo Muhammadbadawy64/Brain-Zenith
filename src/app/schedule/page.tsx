@@ -40,6 +40,8 @@ import {
   Activity,
   BarChart3,
   TrendingUp,
+  Search,
+  TrendingDown,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useBrain } from "@/components/store";
@@ -84,6 +86,7 @@ import { celebrate, ARABIC_MONTHS } from "@/components/ui-extras";
 import { cn } from "@/lib/utils";
 
 const DAY_NAMES = ["السبت", "الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة"];
+const currentMonth = () => today().slice(0, 7);
 
 const HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
 
@@ -275,6 +278,10 @@ export default function SchedulePage() {
   // Modals state
   const [slotModalOpen, setSlotModalOpen] = useState(false);
   const [analyticsModalOpen, setAnalyticsModalOpen] = useState(false);
+  const [analyticsTab, setAnalyticsTab] = useState<"energy" | "tasks">("energy");
+  const [analyticsWeekOffset, setAnalyticsWeekOffset] = useState<number>(0);
+  const [selectedMonthPrefix, setSelectedMonthPrefix] = useState<string>(() => currentMonth());
+  const [tasksSearchQuery, setTasksSearchQuery] = useState<string>("");
   const [smartImportOpen, setSmartImportOpen] = useState(false);
   const [editingSlot, setEditingSlot] = useState<{
     slotId?: string; // if editing existing
@@ -692,6 +699,299 @@ export default function SchedulePage() {
       recommendation,
     };
   }, [weekData.energyLevels, weekDays]);
+
+  // Selected Analytics Week Key and Days
+  const selectedAnalyticsWeekKey = useMemo(() => {
+    return addDays(currentWeekKey, analyticsWeekOffset * 7);
+  }, [currentWeekKey, analyticsWeekOffset]);
+
+  const prevAnalyticsWeekKey = useMemo(() => {
+    return addDays(selectedAnalyticsWeekKey, -7);
+  }, [selectedAnalyticsWeekKey]);
+
+  const selectedAnalyticsWeekDays = useMemo(() => {
+    return Array.from({ length: 7 }, (_, i) => {
+      const dateStr = addDays(selectedAnalyticsWeekKey, i);
+      const d = new Date(dateStr + "T00:00:00");
+      return {
+        offset: i,
+        name: DAY_NAMES[i],
+        dateStr,
+        dayNum: d.getDate(),
+        monthNum: d.getMonth() + 1,
+        isToday: dateStr === today(),
+      };
+    });
+  }, [selectedAnalyticsWeekKey]);
+
+  const selectedAnalyticsWeekRange = useMemo(() => {
+    if (selectedAnalyticsWeekDays.length < 7) return "";
+    const start = selectedAnalyticsWeekDays[0];
+    const end = selectedAnalyticsWeekDays[6];
+    const startMonth = ARABIC_MONTHS[start.monthNum - 1];
+    const endMonth = ARABIC_MONTHS[end.monthNum - 1];
+    if (start.monthNum === end.monthNum) {
+      return `${start.dayNum} - ${end.dayNum} ${startMonth}`;
+    }
+    return `${start.dayNum} ${startMonth} - ${end.dayNum} ${endMonth}`;
+  }, [selectedAnalyticsWeekDays]);
+
+  const selectedAnalyticsWeekData: WeeklyScheduleWeek = useMemo(() => {
+    const existing = state.weeklySchedules?.[selectedAnalyticsWeekKey];
+    if (existing) return existing;
+    return createDefaultScheduleWeek(selectedAnalyticsWeekKey);
+  }, [state.weeklySchedules, selectedAnalyticsWeekKey]);
+
+  const prevAnalyticsWeekData: WeeklyScheduleWeek = useMemo(() => {
+    const existing = state.weeklySchedules?.[prevAnalyticsWeekKey];
+    if (existing) return existing;
+    return createDefaultScheduleWeek(prevAnalyticsWeekKey);
+  }, [state.weeklySchedules, prevAnalyticsWeekKey]);
+
+  // Energy and Health for the selected analytics week
+  const selectedWeekEnergyHealth = useMemo(() => {
+    const levels = selectedAnalyticsWeekData.energyLevels || {};
+    let sum = 0;
+    let ratedDaysCount = 0;
+    let highDaysCount = 0;
+    let moderateDaysCount = 0;
+    let lowDaysCount = 0;
+    let highestDay: { name: string; dateStr: string; val: number } | null = null;
+    let lowestDay: { name: string; dateStr: string; val: number } | null = null;
+
+    selectedAnalyticsWeekDays.forEach((wd) => {
+      const val = levels[wd.dateStr] || 0;
+      if (val > 0) {
+        sum += val;
+        ratedDaysCount++;
+        if (val >= 8) highDaysCount++;
+        else if (val >= 4) moderateDaysCount++;
+        else lowDaysCount++;
+
+        if (!highestDay || val > (highestDay as any).val) {
+          highestDay = { name: wd.name, dateStr: wd.dateStr, val };
+        }
+        if (!lowestDay || val < (lowestDay as any).val) {
+          lowestDay = { name: wd.name, dateStr: wd.dateStr, val };
+        }
+      }
+    });
+
+    const avg = ratedDaysCount > 0 ? (sum / ratedDaysCount).toFixed(1) : "0";
+    const numAvg = parseFloat(avg);
+
+    let totalSlots = 0;
+    let completedSlots = 0;
+    const dayCompletedCounts: Record<string, number> = {};
+
+    selectedAnalyticsWeekDays.forEach((wd) => {
+      dayCompletedCounts[wd.dateStr] = 0;
+      const hourSlots = selectedAnalyticsWeekData.slots?.[wd.dateStr] || {};
+      Object.values(hourSlots).forEach((slotVal) => {
+        const arr = Array.isArray(slotVal) ? slotVal : slotVal ? [slotVal as any] : [];
+        arr.forEach((s) => {
+          totalSlots++;
+          if (s.completed) {
+            completedSlots++;
+            dayCompletedCounts[wd.dateStr] = (dayCompletedCounts[wd.dateStr] || 0) + 1;
+          }
+        });
+      });
+    });
+
+    const completionRate = totalSlots > 0 ? Math.round((completedSlots / totalSlots) * 100) : 0;
+
+    const prevLevels = prevAnalyticsWeekData.energyLevels || {};
+    let prevSum = 0;
+    let prevRatedDays = 0;
+    let prevCompleted = 0;
+
+    selectedAnalyticsWeekDays.forEach((wd, i) => {
+      const prevDateStr = addDays(prevAnalyticsWeekKey, i);
+      const pVal = prevLevels[prevDateStr] || 0;
+      if (pVal > 0) {
+        prevSum += pVal;
+        prevRatedDays++;
+      }
+      const prevSlots = prevAnalyticsWeekData.slots?.[prevDateStr] || {};
+      Object.values(prevSlots).forEach((slotVal) => {
+        const arr = Array.isArray(slotVal) ? slotVal : slotVal ? [slotVal as any] : [];
+        arr.forEach((s) => {
+          if (s.completed) prevCompleted++;
+        });
+      });
+    });
+
+    const prevAvg = prevRatedDays > 0 ? (prevSum / prevRatedDays).toFixed(1) : "0";
+    const prevNumAvg = parseFloat(prevAvg);
+
+    let energyDiffNote = "";
+    if (ratedDaysCount > 0 && prevRatedDays > 0) {
+      const diff = numAvg - prevNumAvg;
+      if (diff <= -0.5) {
+        energyDiffNote = `انخفض متوسط الجهد بمقدار ${Math.abs(diff).toFixed(1)} درجة مقارنة بالأسبوع السابق (مؤشر راحة واستقرار إيجابي! 🌿)`;
+      } else if (diff >= 0.5) {
+        energyDiffNote = `ارتفع متوسط الجهد بمقدار ${diff.toFixed(1)} درجة مقارنة بالأسبوع السابق (احرص على أخذ قسط من الراحة ⚠️)`;
+      } else {
+        energyDiffNote = "مستوى الجهد متقارب ومستقر مع الأسبوع السابق.";
+      }
+    }
+
+    let statusBadge = "متوازن ومنتج";
+    let statusColor = "emerald";
+    let statusIcon = "🌱";
+    let statusDescription = "";
+
+    if (highDaysCount >= 2 || numAvg >= 7.5) {
+      statusBadge = "أسبوع ضغط وإجهاد مفرط (خطر الاحتراق)";
+      statusColor = "rose";
+      statusIcon = "🔥";
+      statusDescription = `سجلت ${highDaysCount} أيام بدرجة جهد 8 أو أكثر بمتوسط ${avg}/10. هذا الأسبوع كان شاقاً جداً وقد يؤدي للإرهاق. نوصي فوراً بترحيل بعض المهام لأيام الراحة في الأسبوع القادم وتخفيف الكثافة.`;
+    } else if (numAvg >= 4 && numAvg <= 7) {
+      statusBadge = "أداء متوازن وممتاز (استدامة عالية)";
+      statusColor = "emerald";
+      statusIcon = "🟢";
+      statusDescription = `توزيع طاقتك الأسبوعية متزن جداً (${avg}/10) ونسبة إنجازك (${completionRate}%) تعكس أداءً صحياً ومستداماً يدعم الإنتاجية بدون استنزاف.`;
+    } else if (numAvg > 0 && numAvg < 4) {
+      statusBadge = "أسبوع هادئ / بحاجة لتنشيط المهام";
+      statusColor = "amber";
+      statusIcon = "⚡";
+      statusDescription = `مستوى الجهد كان منخفضاً نسبياً (${avg}/10). قد يفيدك جدولة فترات تركيز محددة (Focus Blocks) لرفع وتيرة الحماس والإنجاز.`;
+    } else {
+      statusBadge = "بانتظار تسجيل قياسات الطاقة (1-10)";
+      statusColor = "zinc";
+      statusIcon = "📊";
+      statusDescription = "لم يتم تسجيل مستويات الطاقة لهذا الأسبوع بعد. استخدم أزرار (+ / -) أسفل كل يوم لتقييم مستوى طاقتك ومجهودك.";
+    }
+
+    let rebalanceAdvice = "";
+    if (highestDay && (highestDay as any).val >= 8) {
+      const highName = (highestDay as any).name;
+      const highVal = (highestDay as any).val;
+      if (lowestDay && (lowestDay as any).val <= 5 && (lowestDay as any).dateStr !== (highestDay as any).dateStr) {
+        const lowName = (lowestDay as any).name;
+        const lowVal = (lowestDay as any).val;
+        rebalanceAdvice = `يوم ${highName} وصل الجهد فيه إلى (${highVal}/10) وهو ضغط مرتفع. يُنصح بنقل أو تخفيف مهام معينة ليوم ${lowName} (الجهد فيه ${lowVal}/10) لموازنة طاقتك وتجنب الاحتراق النفسي.`;
+      } else {
+        rebalanceAdvice = `يوم ${highName} كان شديد الكثافة (${highVal}/10). حاول في تخطيط الأسبوع القادم توزيع الالتزامات لتفادي الإرهاق.`;
+      }
+    }
+
+    return {
+      avg,
+      numAvg,
+      ratedDaysCount,
+      highDaysCount,
+      moderateDaysCount,
+      lowDaysCount,
+      totalSlots,
+      completedSlots,
+      completionRate,
+      highestDay,
+      lowestDay,
+      prevAvg,
+      prevCompleted,
+      energyDiffNote,
+      statusBadge,
+      statusColor,
+      statusIcon,
+      statusDescription,
+      rebalanceAdvice,
+      dayCompletedCounts,
+    };
+  }, [selectedAnalyticsWeekData, selectedAnalyticsWeekDays, prevAnalyticsWeekData, prevAnalyticsWeekKey]);
+
+  // Available months list for monthly completed tasks
+  const availableMonthsList = useMemo(() => {
+    const set = new Set<string>();
+    const curr = currentMonth();
+    set.add(curr);
+
+    const d = new Date();
+    d.setMonth(d.getMonth() - 1);
+    const prevM = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    set.add(prevM);
+
+    const d2 = new Date();
+    d2.setMonth(d2.getMonth() - 2);
+    const prev2M = `${d2.getFullYear()}-${String(d2.getMonth() + 1).padStart(2, "0")}`;
+    set.add(prev2M);
+
+    Object.values(state.weeklySchedules || {}).forEach((wk) => {
+      if (wk.slots) {
+        Object.keys(wk.slots).forEach((dateStr) => {
+          if (dateStr.length >= 7) set.add(dateStr.slice(0, 7));
+        });
+      }
+    });
+
+    return Array.from(set).sort().reverse();
+  }, [state.weeklySchedules]);
+
+  const monthNameFromPrefix = (prefix: string) => {
+    const [y, m] = prefix.split("-");
+    const monthIdx = parseInt(m, 10) - 1;
+    const monthName = ARABIC_MONTHS[monthIdx] || prefix;
+    return `${monthName} ${y}`;
+  };
+
+  const monthlyData = useMemo(() => {
+    const list: {
+      id: string;
+      title: string;
+      date: string;
+      hour: number;
+      timeLabel?: string;
+      type: ScheduleBlockType;
+      color?: string;
+    }[] = [];
+
+    const categoryCounts: Record<string, number> = {};
+
+    Object.values(state.weeklySchedules || {}).forEach((wk) => {
+      if (!wk.slots) return;
+      Object.entries(wk.slots).forEach(([dateStr, hourSlots]) => {
+        if (!dateStr.startsWith(selectedMonthPrefix)) return;
+
+        Object.entries(hourSlots).forEach(([hStr, slotVal]) => {
+          const h = parseInt(hStr, 10);
+          const slotsArr: WeeklyScheduleSlot[] = Array.isArray(slotVal)
+            ? slotVal
+            : slotVal
+            ? [slotVal as any]
+            : [];
+
+          slotsArr.forEach((s) => {
+            if (s.completed) {
+              list.push({
+                id: s.id,
+                title: s.title,
+                date: dateStr,
+                hour: h,
+                timeLabel: s.timeLabel,
+                type: s.type,
+                color: s.color,
+              });
+              categoryCounts[s.type] = (categoryCounts[s.type] || 0) + 1;
+            }
+          });
+        });
+      });
+    });
+
+    list.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.hour < b.hour ? 1 : -1));
+
+    const filteredList = tasksSearchQuery.trim()
+      ? list.filter((item) => item.title.toLowerCase().includes(tasksSearchQuery.toLowerCase()))
+      : list;
+
+    return {
+      totalCompleted: list.length,
+      totalXp: list.length * 15,
+      categoryCounts,
+      tasks: filteredList,
+    };
+  }, [state.weeklySchedules, selectedMonthPrefix, tasksSearchQuery]);
 
   const activePrioritiesGoals = useMemo(() => {
     return (state.priorities || [])
@@ -2137,142 +2437,364 @@ export default function SchedulePage() {
 
       {/* 8. Energy & Monthly Completion Analytics Dialog */}
       <Dialog open={analyticsModalOpen} onOpenChange={setAnalyticsModalOpen}>
-        <DialogContent className="max-w-2xl bg-[#0f0e17] border-white/10 text-right max-h-[88vh] overflow-y-auto thin-scrollbar" dir="rtl">
+        <DialogContent className="max-w-3xl bg-[#0f0e17] border-white/10 text-right max-h-[90vh] overflow-y-auto thin-scrollbar" dir="rtl">
           <DialogHeader>
-            <DialogTitle className="text-base font-black text-white flex items-center gap-2">
-              <Activity className="size-5 text-emerald-400" />
-              <span>ميزان الطاقة الأسبوعي وسجل الإنجاز الشهري</span>
+            <DialogTitle className="text-base font-black text-white flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Activity className="size-5 text-purple-400" />
+                <span>تحليل الطاقة الأسبوعية وسجل الإنجاز الشهري</span>
+              </div>
+              <span className="text-[0.68rem] text-zinc-400 font-normal">
+                {analyticsTab === "energy" ? "⚡ ميزان الأداء والطاقة" : "🎯 سجل المهام المنجزة"}
+              </span>
             </DialogTitle>
             <DialogDescription className="text-xs text-zinc-400">
-              تحليل توزيع جهدك وطاقتك الأسبوعية لحمايتك من الاحتراق، مع إجمالي مهامك المنجزة.
+              لوحة قياس الجهد وحماية طاقتك من الاحتراق، مع سجل مفصل ومقارنة بين الأسابيع والأشهر.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="flex flex-col gap-4 py-2">
-            {/* 4 Summary Stats Cards */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3 text-center">
-                <span className="block text-[0.62rem] text-zinc-500 font-bold mb-1">إجمالي المهام المنجزة</span>
-                <span className="text-xl font-black text-white font-mono">{completedStats.totalCompletedAllTime}</span>
-                <span className="block text-[0.58rem] text-purple-400 mt-0.5">كل الأوقات 🔥</span>
+          {/* Tab Switcher */}
+          <div className="flex items-center gap-1.5 p-1 bg-black/50 border border-white/10 rounded-xl mt-1">
+            <button
+              type="button"
+              onClick={() => setAnalyticsTab("energy")}
+              className={cn(
+                "flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-bold transition",
+                analyticsTab === "energy"
+                  ? "bg-purple-600 text-white shadow-md shadow-purple-900/50"
+                  : "text-zinc-400 hover:text-white hover:bg-white/[0.04]"
+              )}
+            >
+              <Activity className="size-4" />
+              <span>ميزان وتحليل الطاقة الأسبوعية (ومقارنة الأسابيع)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setAnalyticsTab("tasks")}
+              className={cn(
+                "flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-bold transition",
+                analyticsTab === "tasks"
+                  ? "bg-emerald-600 text-white shadow-md shadow-emerald-900/50"
+                  : "text-zinc-400 hover:text-white hover:bg-white/[0.04]"
+              )}
+            >
+              <CheckCircle2 className="size-4" />
+              <span>سجل المهام المنجزة شهرياً ({completedStats.totalCompletedThisMonth})</span>
+            </button>
+          </div>
+
+          {/* TAB 1: ENERGY & WEEKLY ANALYSIS */}
+          {analyticsTab === "energy" && (
+            <div className="flex flex-col gap-4 py-2">
+              {/* Week Navigation / Selector Bar */}
+              <div className="flex items-center justify-between bg-white/[0.02] border border-white/10 rounded-xl p-2.5">
+                <button
+                  type="button"
+                  onClick={() => setAnalyticsWeekOffset((prev) => prev - 1)}
+                  className="flex items-center gap-1 text-xs text-zinc-300 hover:text-white bg-white/[0.05] hover:bg-white/10 px-2.5 py-1.5 rounded-lg border border-white/10 transition"
+                >
+                  <ChevronRight className="size-3.5" />
+                  <span>الأسبوع السابق</span>
+                </button>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-black text-purple-200">
+                    أسبوع: {selectedAnalyticsWeekRange}
+                  </span>
+                  {analyticsWeekOffset !== 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setAnalyticsWeekOffset(0)}
+                      className="text-[0.62rem] text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-full hover:bg-amber-500/25 transition font-bold"
+                    >
+                      العودة للأسبوع الحالي
+                    </button>
+                  ) : (
+                    <span className="text-[0.62rem] text-purple-400 bg-purple-500/15 border border-purple-500/30 px-2 py-0.5 rounded-full font-bold">
+                      الأسبوع الحالي
+                    </span>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setAnalyticsWeekOffset((prev) => prev + 1)}
+                  className="flex items-center gap-1 text-xs text-zinc-300 hover:text-white bg-white/[0.05] hover:bg-white/10 px-2.5 py-1.5 rounded-lg border border-white/10 transition"
+                >
+                  <span>الأسبوع التالي</span>
+                  <ChevronLeft className="size-3.5" />
+                </button>
               </div>
 
-              <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-center">
-                <span className="block text-[0.62rem] text-zinc-400 font-bold mb-1">منجز هذا الشهر</span>
-                <span className="text-xl font-black text-emerald-300 font-mono">{completedStats.totalCompletedThisMonth}</span>
-                <span className="block text-[0.58rem] text-emerald-400 mt-0.5">مهمة مكتملة 🎯</span>
-              </div>
-
-              <div className="rounded-xl border border-purple-500/20 bg-purple-500/5 p-3 text-center">
-                <span className="block text-[0.62rem] text-zinc-400 font-bold mb-1">إنجاز الأسبوع</span>
-                <span className="text-xl font-black text-purple-300 font-mono">{completedStats.weekRate}%</span>
-                <span className="block text-[0.58rem] text-purple-400 mt-0.5">{completedStats.totalCompletedThisWeek} من {completedStats.totalSlotsThisWeek} مهام</span>
-              </div>
-
-              <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-center">
-                <span className="block text-[0.62rem] text-zinc-400 font-bold mb-1">متوسط طاقة الأسبوع</span>
-                <span className="text-xl font-black text-amber-300 font-mono">{energyAnalysis.avg}/10</span>
-                <span className="block text-[0.58rem] text-amber-400 mt-0.5 truncate">{energyAnalysis.statusLabel}</span>
-              </div>
-            </div>
-
-            {/* Weekly Energy Rebalancing Advice Box */}
-            <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3.5 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black text-zinc-200 flex items-center gap-1.5">
-                  <Flame className="size-4 text-amber-400" />
-                  <span>ميزان وتوزيع الطاقة اليومية (1-10)</span>
-                </span>
-                <span className="text-[0.62rem] text-zinc-500">
-                  (5+ ضغط متزايد · 9-10 إرهاق يحتاج ترحيل)
-                </span>
-              </div>
-
-              {/* Energy Heatmap Bars for the 7 Days */}
-              <div className="grid grid-cols-7 gap-1.5 pt-1">
-                {weekDays.map((wd) => {
-                  const energy = weekData.energyLevels?.[wd.dateStr] || 0;
-                  const barPercent = Math.max(8, energy * 10);
-                  const barColor =
-                    energy >= 8
-                      ? "bg-rose-500 shadow-rose-900/50"
-                      : energy >= 5
-                      ? "bg-amber-500 shadow-amber-900/50"
-                      : energy > 0
-                      ? "bg-emerald-500 shadow-emerald-900/50"
-                      : "bg-zinc-800";
-
-                  return (
-                    <div key={`heatmap-${wd.dateStr}`} className="flex flex-col items-center gap-1.5 bg-black/40 p-2 rounded-lg border border-white/5">
-                      <span className="text-[0.65rem] font-bold text-zinc-300">{wd.name}</span>
-                      <div className="w-full h-16 bg-white/[0.04] rounded flex flex-col justify-end p-0.5">
-                        <div
-                          className={`w-full rounded transition-all duration-300 ${barColor}`}
-                          style={{ height: `${barPercent}%` }}
-                        />
-                      </div>
-                      <span className="text-[0.68rem] font-bold font-mono text-zinc-200">
-                        {energy > 0 ? energy : "–"}
+              {/* Weekly Performance Health Verdict Card */}
+              <div
+                className={cn(
+                  "rounded-2xl border p-4 transition",
+                  selectedWeekEnergyHealth.statusColor === "rose"
+                    ? "border-rose-500/40 bg-rose-950/20 shadow-lg shadow-rose-950/20"
+                    : selectedWeekEnergyHealth.statusColor === "emerald"
+                    ? "border-emerald-500/40 bg-emerald-950/20 shadow-lg shadow-emerald-950/20"
+                    : selectedWeekEnergyHealth.statusColor === "amber"
+                    ? "border-amber-500/40 bg-amber-950/20 shadow-lg shadow-amber-950/20"
+                    : "border-white/10 bg-white/[0.02]"
+                )}
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-white/10 pb-3">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xl">{selectedWeekEnergyHealth.statusIcon}</span>
+                    <div className="flex flex-col">
+                      <span className="text-[0.65rem] text-zinc-400 font-bold uppercase">
+                        حالة الأداء وجودة الطاقة الأسبوعية
+                      </span>
+                      <span className="text-sm font-black text-white">
+                        {selectedWeekEnergyHealth.statusBadge}
                       </span>
                     </div>
-                  );
-                })}
-              </div>
+                  </div>
 
-              {/* Smart Rebalancing Recommendation */}
-              {energyAnalysis.recommendation && (
-                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-200 leading-relaxed flex items-start gap-2">
-                  <span className="text-base shrink-0">💡</span>
-                  <div>
-                    <strong className="block text-amber-300 font-bold mb-0.5">نصيحة إعادة موازنة الطاقة الذكية:</strong>
-                    <span>{energyAnalysis.recommendation}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-lg bg-black/40 border border-white/10 px-2.5 py-1 text-xs font-mono font-bold text-amber-300">
+                      متوسط الجهد: {selectedWeekEnergyHealth.avg}/10
+                    </span>
+                    <span className="rounded-lg bg-black/40 border border-white/10 px-2.5 py-1 text-xs font-mono font-bold text-emerald-300">
+                      إنجاز المهام: {selectedWeekEnergyHealth.completionRate}%
+                    </span>
                   </div>
                 </div>
-              )}
-            </div>
 
-            {/* Monthly Completed Tasks Log */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black text-zinc-200 flex items-center gap-1.5">
-                  <CheckCircle2 className="size-4 text-emerald-400" />
-                  <span>سجل المهام المنجزة لهذا الشهر ({completedStats.totalCompletedThisMonth} مهمة)</span>
-                </span>
+                <p className="text-xs text-zinc-300 leading-relaxed mt-3">
+                  {selectedWeekEnergyHealth.statusDescription}
+                </p>
+
+                {/* Comparison Note with Previous Week */}
+                {selectedWeekEnergyHealth.energyDiffNote && (
+                  <div className="mt-3 flex items-center gap-2 text-xs text-zinc-300 bg-black/40 p-2.5 rounded-xl border border-white/5">
+                    <BarChart3 className="size-4 text-purple-400 shrink-0" />
+                    <span>
+                      <strong>مقارنة بالأسبوع السابق:</strong> {selectedWeekEnergyHealth.energyDiffNote} · أنجزت {selectedWeekEnergyHealth.completedSlots} مهمة مقابل {selectedWeekEnergyHealth.prevCompleted} مهمة سابقة.
+                    </span>
+                  </div>
+                )}
               </div>
 
-              <div className="max-h-56 overflow-y-auto thin-scrollbar rounded-xl border border-white/10 bg-black/30 p-2 space-y-1.5">
-                {completedStats.monthlyCompletedList.length === 0 ? (
-                  <div className="py-6 text-center text-xs text-zinc-500">
-                    لم تسجل مهام منجزة بعد هذا الشهر، ابدأ بإنجاز أول مهمة لتسجيل أثرك! 🚀
-                  </div>
-                ) : (
-                  completedStats.monthlyCompletedList.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex items-center justify-between gap-2 p-2 rounded-lg border border-white/5 bg-white/[0.02] hover:bg-white/[0.04] transition"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="size-5 rounded-md bg-emerald-500/20 text-emerald-300 grid place-items-center shrink-0">
-                          <Check className="size-3 stroke-[3]" />
-                        </span>
-                        <div className="flex flex-col min-w-0">
-                          <span className="text-xs font-bold text-zinc-200 truncate">{item.title}</span>
-                          <span className="text-[0.62rem] text-zinc-400 font-mono">
-                            {item.date} {item.timeLabel ? `· ${item.timeLabel}` : `· ساعة ${item.hour}:00`}
-                          </span>
+              {/* 3 Metric Summary Cards */}
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-xl border border-white/10 bg-white/[0.02] p-2.5 text-center">
+                  <span className="block text-[0.62rem] text-zinc-400 font-bold mb-1">أيام الضغط المرتفع (8+)</span>
+                  <span className={cn(
+                    "text-lg font-black font-mono",
+                    selectedWeekEnergyHealth.highDaysCount > 0 ? "text-rose-400" : "text-zinc-300"
+                  )}>
+                    {selectedWeekEnergyHealth.highDaysCount} من 7 أيام
+                  </span>
+                  <span className="block text-[0.55rem] text-zinc-500 mt-0.5">
+                    {selectedWeekEnergyHealth.highDaysCount >= 2 ? "تحتاج ترحيل ⚠️" : "ضمن الحدود الطبيعية"}
+                  </span>
+                </div>
+
+                <div className="rounded-xl border border-white/10 bg-white/[0.02] p-2.5 text-center">
+                  <span className="block text-[0.62rem] text-zinc-400 font-bold mb-1">الأيام المعتدلة (4 - 7)</span>
+                  <span className="text-lg font-black text-amber-300 font-mono">
+                    {selectedWeekEnergyHealth.moderateDaysCount} أيام
+                  </span>
+                  <span className="block text-[0.55rem] text-amber-400 mt-0.5">إنتاجية نشطة ⚡</span>
+                </div>
+
+                <div className="rounded-xl border border-white/10 bg-white/[0.02] p-2.5 text-center">
+                  <span className="block text-[0.62rem] text-zinc-400 font-bold mb-1">مهام الأسبوع المنجزة</span>
+                  <span className="text-lg font-black text-emerald-300 font-mono">
+                    {selectedWeekEnergyHealth.completedSlots} من {selectedWeekEnergyHealth.totalSlots}
+                  </span>
+                  <span className="block text-[0.55rem] text-emerald-400 mt-0.5">
+                    {selectedWeekEnergyHealth.completionRate}% مكتمل
+                  </span>
+                </div>
+              </div>
+
+              {/* 7-Day Energy Chart */}
+              <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3.5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-zinc-200 flex items-center gap-1.5">
+                    <Flame className="size-4 text-amber-400" />
+                    <span>مخطط الجهد اليومي لأيام الأسبوع (1-10)</span>
+                  </span>
+                  <span className="text-[0.62rem] text-zinc-500">
+                    (أخضر 1-4 معتدل · برتقالي 5-7 ضغط · أحمر 8+ إرهاق)
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-7 gap-1.5 pt-1">
+                  {selectedAnalyticsWeekDays.map((wd) => {
+                    const energy = selectedAnalyticsWeekData.energyLevels?.[wd.dateStr] || 0;
+                    const barPercent = Math.max(8, energy * 10);
+                    const completedOnDay = selectedWeekEnergyHealth.dayCompletedCounts[wd.dateStr] || 0;
+                    const barColor =
+                      energy >= 8
+                        ? "bg-rose-500 shadow-rose-900/50"
+                        : energy >= 5
+                        ? "bg-amber-500 shadow-amber-900/50"
+                        : energy > 0
+                        ? "bg-emerald-500 shadow-emerald-900/50"
+                        : "bg-zinc-800";
+
+                    return (
+                      <div key={`heatmap-${wd.dateStr}`} className="flex flex-col items-center gap-1 bg-black/40 p-2 rounded-lg border border-white/5">
+                        <span className="text-[0.65rem] font-bold text-zinc-300">{wd.name}</span>
+                        <div className="w-full h-16 bg-white/[0.04] rounded flex flex-col justify-end p-0.5">
+                          <div
+                            className={`w-full rounded transition-all duration-300 ${barColor}`}
+                            style={{ height: `${barPercent}%` }}
+                          />
                         </div>
+                        <span className="text-[0.68rem] font-bold font-mono text-zinc-200">
+                          {energy > 0 ? `${energy}/10` : "–"}
+                        </span>
+                        <span className="text-[0.55rem] text-emerald-400 font-mono">
+                          {completedOnDay > 0 ? `✔️ ${completedOnDay}` : "0"}
+                        </span>
                       </div>
-                      <Badge variant="outline" className="text-[0.6rem] border-white/10 text-zinc-400 shrink-0 font-normal">
-                        منجز ✔️
-                      </Badge>
+                    );
+                  })}
+                </div>
+
+                {/* Smart Rebalance Recommendation */}
+                {selectedWeekEnergyHealth.rebalanceAdvice && (
+                  <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-200 leading-relaxed flex items-start gap-2">
+                    <span className="text-base shrink-0">💡</span>
+                    <div>
+                      <strong className="block text-amber-300 font-bold mb-0.5">نصيحة إعادة موازنة الطاقة الذكية:</strong>
+                      <span>{selectedWeekEnergyHealth.rebalanceAdvice}</span>
                     </div>
-                  ))
+                  </div>
                 )}
               </div>
             </div>
-          </div>
+          )}
 
-          <DialogFooter>
+          {/* TAB 2: MONTHLY COMPLETED TASKS */}
+          {analyticsTab === "tasks" && (
+            <div className="flex flex-col gap-3.5 py-2">
+              {/* Month Selector Bar */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white/[0.02] border border-white/10 rounded-xl p-2.5">
+                <div className="flex items-center gap-1.5 overflow-x-auto thin-scrollbar">
+                  <span className="text-xs font-bold text-zinc-400 ms-1 shrink-0">اختر الشهر:</span>
+                  {availableMonthsList.map((mPrefix) => {
+                    const isSelected = selectedMonthPrefix === mPrefix;
+                    return (
+                      <button
+                        key={mPrefix}
+                        type="button"
+                        onClick={() => setSelectedMonthPrefix(mPrefix)}
+                        className={cn(
+                          "rounded-lg px-3 py-1.5 text-xs font-bold transition shrink-0",
+                          isSelected
+                            ? "bg-emerald-600 text-white shadow-md shadow-emerald-950/40"
+                            : "bg-white/[0.04] text-zinc-400 hover:text-white hover:bg-white/10 border border-white/5"
+                        )}
+                      >
+                        {monthNameFromPrefix(mPrefix)}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 text-xs font-mono font-bold text-emerald-300">
+                    {monthlyData.totalCompleted} مهمة مكتملة
+                  </span>
+                  <span className="rounded-full bg-purple-500/15 border border-purple-500/30 px-2.5 py-0.5 text-xs font-mono font-bold text-purple-300">
+                    +{monthlyData.totalXp} XP
+                  </span>
+                </div>
+              </div>
+
+              {/* Category Breakdown Chips */}
+              {Object.keys(monthlyData.categoryCounts).length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 p-2 bg-black/40 rounded-xl border border-white/5">
+                  <span className="text-[0.62rem] font-bold text-zinc-400">توزيع منجزات {monthNameFromPrefix(selectedMonthPrefix)}:</span>
+                  {Object.entries(monthlyData.categoryCounts).map(([catKey, count]) => {
+                    const meta = BLOCK_TYPES[catKey as ScheduleBlockType];
+                    return (
+                      <span
+                        key={catKey}
+                        className="rounded-full bg-white/[0.04] border border-white/10 px-2 py-0.5 text-[0.65rem] text-zinc-300 font-medium"
+                      >
+                        {meta?.label || catKey}: <strong>{count}</strong>
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Search Bar for Monthly Tasks */}
+              <div className="relative">
+                <Input
+                  value={tasksSearchQuery}
+                  onChange={(e) => setTasksSearchQuery(e.target.value)}
+                  placeholder={`ابحث في مهام ${monthNameFromPrefix(selectedMonthPrefix)}...`}
+                  className="h-8.5 bg-black/40 border-white/10 text-xs text-white pr-3 pl-8"
+                />
+                {tasksSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setTasksSearchQuery("")}
+                    className="absolute left-2.5 top-2 text-zinc-500 hover:text-white text-xs"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+
+              {/* Tasks List */}
+              <div className="max-h-72 overflow-y-auto thin-scrollbar rounded-xl border border-white/10 bg-black/30 p-2 space-y-1.5">
+                {monthlyData.tasks.length === 0 ? (
+                  <div className="py-8 text-center text-xs text-zinc-500">
+                    {tasksSearchQuery
+                      ? "لا توجد مهام تطابق البحث في هذا الشهر"
+                      : `لم تسجل مهام منجزة في ${monthNameFromPrefix(selectedMonthPrefix)} حتى الآن.`}
+                  </div>
+                ) : (
+                  monthlyData.tasks.map((item) => {
+                    const bMeta = BLOCK_TYPES[item.type];
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-white/5 bg-white/[0.02] hover:bg-white/[0.04] transition"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="size-6 rounded-md bg-emerald-500/20 text-emerald-300 grid place-items-center shrink-0">
+                            <Check className="size-3.5 stroke-[3]" />
+                          </span>
+                          <div className="flex flex-col min-w-0">
+                            <span className="text-xs font-bold text-zinc-100 truncate">{item.title}</span>
+                            <div className="flex items-center gap-1.5 text-[0.62rem] text-zinc-400 font-mono mt-0.5">
+                              <span>{item.date}</span>
+                              <span>•</span>
+                              <span>{item.timeLabel || `ساعة ${formatHourArabic(item.hour)}`}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="rounded bg-white/[0.05] border border-white/10 px-1.5 py-0.5 text-[0.6rem] text-zinc-300">
+                            {bMeta?.label || item.type}
+                          </span>
+                          <span className="rounded bg-purple-500/15 border border-purple-500/30 px-1.5 py-0.5 text-[0.6rem] font-bold text-purple-300 font-mono">
+                            +15 XP
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+
+          <DialogFooter className="flex items-center justify-between border-t border-white/10 pt-3">
+            <span className="text-[0.65rem] text-zinc-500 font-mono">
+              إجمالي المهام المنجزة كل الأوقات: {completedStats.totalCompletedAllTime} مهمة
+            </span>
             <Button
               size="sm"
               onClick={() => setAnalyticsModalOpen(false)}
