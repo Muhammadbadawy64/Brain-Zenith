@@ -49,6 +49,7 @@ WeeklyReviewDraft,
   ScheduleBlockType,
   RoutineTemplateSlot,
   RoutineRule,
+  AutoScheduleOptions,
 } from "@/lib/types";
 import { clarityScore, intersectionLabel, intersectionSuggestion } from "@/lib/derive";
 
@@ -3650,6 +3651,207 @@ export function applyRoutineRulesToWeek(s: BrainState, weekKey: string): R {
       }
     });
   });
+
+  return { state };
+}
+
+function formatHourHelper(h: number): string {
+  if (h === 0) return "12:00 ص";
+  if (h < 12) return `${h}:00 ص`;
+  if (h === 12) return "12:00 م";
+  return `${h - 12}:00 م`;
+}
+
+export function autoScheduleWeek(
+  s: BrainState,
+  weekKey: string,
+  options?: AutoScheduleOptions
+): R {
+  const state = clone(s);
+  const week = getOrInitWeekSchedule(state, weekKey);
+
+  const opts = {
+    includeRoutine: options?.includeRoutine !== false,
+    includePriorities: options?.includePriorities !== false,
+    includeLessons: options?.includeLessons !== false,
+    includePassions: options?.includePassions !== false,
+    balanceEnergy: options?.balanceEnergy !== false,
+  };
+
+  // 1. Step 1: Apply Routine & Prayers Anchors if requested
+  if (opts.includeRoutine) {
+    const rules = state.routineRules && state.routineRules.length > 0
+      ? state.routineRules
+      : DEFAULT_ROUTINE_RULES;
+
+    rules.forEach((rule) => {
+      rule.days.forEach((dayOffset) => {
+        const targetDate = addDays(weekKey, dayOffset);
+        const startH = rule.hour;
+        const endH = rule.endHour && rule.endHour >= rule.hour ? rule.endHour : rule.hour;
+
+        for (let h = startH; h <= endH; h++) {
+          const arr = getSlotsArray(week, targetDate, h);
+          const titleForSlot = (rule.title.includes("صلاة الظهر") && dayOffset === 6) ? "صلاة الجمعة" : rule.title;
+          const exists = arr.some((st) => st.title === titleForSlot);
+          if (!exists) {
+            arr.push({
+              id: uid("slot_auto_rt"),
+              hour: h,
+              title: titleForSlot,
+              type: rule.type,
+              color: rule.color || (rule.type === "prayer" ? "emerald" : "sky"),
+              timeLabel: rule.exactTime,
+              completed: false,
+            });
+          }
+        }
+      });
+    });
+  }
+
+  // 2. Step 2: Schedule Lessons for this week's dates
+  if (opts.includeLessons && state.lessons && state.lessons.length > 0) {
+    const weekDates = Array.from({ length: 7 }, (_, i) => addDays(weekKey, i));
+    const weekDatesSet = new Set(weekDates);
+
+    const pendingLessons = state.lessons.filter((l) => !l.completed);
+    pendingLessons.forEach((lesson) => {
+      const targetDate = lesson.scheduledDate && weekDatesSet.has(lesson.scheduledDate)
+        ? lesson.scheduledDate
+        : null;
+
+      if (targetDate) {
+        const candidateHours = [19, 20, 18, 21];
+        let chosenHour = candidateHours[0];
+        for (const h of candidateHours) {
+          const arr = getSlotsArray(week, targetDate, h);
+          if (arr.length === 0) {
+            chosenHour = h;
+            break;
+          }
+        }
+        const arr = getSlotsArray(week, targetDate, chosenHour);
+        const exists = arr.some((st) => st.title.includes(lesson.title));
+        if (!exists) {
+          arr.push({
+            id: uid("slot_auto_ls"),
+            hour: chosenHour,
+            title: `درس: ${lesson.title}`,
+            type: "study",
+            color: "violet",
+            timeLabel: formatHourHelper(chosenHour),
+            completed: false,
+          });
+        }
+      }
+    });
+  }
+
+  // 3. Step 3: Schedule Must & Should Priorities
+  if (opts.includePriorities && state.priorities && state.priorities.length > 0) {
+    const activePriorities = state.priorities.filter((p) => !p.archived && (p.level === "must" || p.level === "should"));
+    const weekDates = Array.from({ length: 7 }, (_, i) => addDays(weekKey, i));
+
+    activePriorities.forEach((p) => {
+      const pTitle = p.title || "";
+      if (pTitle.includes("صلاة") || pTitle.includes("صلوات") || p.dailyTargetCount === 5) return;
+
+      weekDates.forEach((dateStr, dayIdx) => {
+        let matchesDay = true;
+        if (p.frequency === "weekdays" && dayIdx === 6) matchesDay = false;
+        else if (p.frequency === "custom_days" && p.targetDays) {
+          const d = new Date(dateStr + "T00:00:00");
+          matchesDay = p.targetDays.includes(d.getDay());
+        } else if (p.frequency === "weekly_count") {
+          matchesDay = dayIdx < (p.weeklyTargetCount || 3);
+        }
+
+        if (matchesDay) {
+          let candidateHours = [16, 17, 21, 10];
+          if (p.timeBlock === "morning") candidateHours = [8, 9, 10];
+          else if (p.timeBlock === "afternoon") candidateHours = [13, 15, 16];
+          else if (p.timeBlock === "evening") candidateHours = [20, 21, 22];
+
+          let chosenH = candidateHours[0];
+          for (const ch of candidateHours) {
+            const arr = getSlotsArray(week, dateStr, ch);
+            if (arr.length === 0) {
+              chosenH = ch;
+              break;
+            }
+          }
+
+          const arr = getSlotsArray(week, dateStr, chosenH);
+          const exists = arr.some((st) => st.title.includes(p.title));
+          if (!exists) {
+            arr.push({
+              id: uid("slot_auto_pr"),
+              hour: chosenH,
+              title: p.title,
+              type: p.level === "must" ? "custom" : "personal",
+              color: p.level === "must" ? "amber" : "sky",
+              timeLabel: formatHourHelper(chosenH),
+              completed: false,
+            });
+          }
+        }
+      });
+    });
+  }
+
+  // 4. Step 4: Schedule Passion Sessions (e.g. Saturday & Thursday evenings)
+  if (opts.includePassions) {
+    const passionRoles = week.passionRoles || [];
+    const activePassions = state.interests || [];
+    const pTitle = passionRoles.length > 0
+      ? (passionRoles[0].goal || passionRoles[0].roleName)
+      : activePassions.length > 0
+      ? `شغف: ${activePassions[0].name}`
+      : "جلسة تجربة شغف 💡";
+
+    const pColor = passionRoles.length > 0 && passionRoles[0].color ? passionRoles[0].color : "fuchsia";
+
+    [0, 5].forEach((dayOffset) => {
+      const targetDate = addDays(weekKey, dayOffset);
+      const chosenHour = 17;
+      const arr = getSlotsArray(week, targetDate, chosenHour);
+      const exists = arr.some((st) => st.type === "passion");
+      if (!exists) {
+        arr.push({
+          id: uid("slot_auto_ps"),
+          hour: chosenHour,
+          title: pTitle,
+          type: "passion",
+          color: pColor,
+          timeLabel: formatHourHelper(chosenHour),
+          completed: false,
+        });
+      }
+    });
+  }
+
+  // 5. Step 5: Balance Energy Levels
+  if (opts.balanceEnergy) {
+    if (!week.energyLevels) week.energyLevels = {};
+    const weekDates = Array.from({ length: 7 }, (_, i) => addDays(weekKey, i));
+
+    weekDates.forEach((dateStr, i) => {
+      let daySlotsCount = 0;
+      const daySlots = week.slots?.[dateStr] || {};
+      Object.values(daySlots).forEach((sVal) => {
+        const sArr: WeeklyScheduleSlot[] = Array.isArray(sVal) ? sVal : sVal ? [sVal as any] : [];
+        daySlotsCount += sArr.filter((s) => s.type !== "work" && s.type !== "routine").length;
+      });
+
+      if (i === 6) {
+        week.energyLevels[dateStr] = Math.min(5, Math.max(2, daySlotsCount));
+      } else {
+        const calculated = Math.min(7, Math.max(3, Math.round(daySlotsCount * 1.2)));
+        week.energyLevels[dateStr] = calculated;
+      }
+    });
+  }
 
   return { state };
 }

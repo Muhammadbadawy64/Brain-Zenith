@@ -122,10 +122,10 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
 
 const MOBILE_PRIMARY = [
   { href: "/app", label: "المركز", icon: LayoutDashboard },
+  { href: "/schedule", label: "الجدول", icon: CalendarClock },
+  { href: "/priorities", label: "الأولويات", icon: ListTodo },
   { href: "/passion", label: "الشغف", icon: Flame },
-  { href: "/message", label: "الرسالة", icon: Wand2 },
-  { href: "/problems", label: "المشاكل", icon: Puzzle },
-  { href: "/goals", label: "الأهداف", icon: Target },
+  { href: "/profile", label: "المزيد", icon: Settings },
 ];
 
 const isAppRoot = (href: string) => href === "/app";
@@ -887,7 +887,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <main
             className={cn(
-              "mx-auto w-full flex-1 px-4 py-6 pb-24 sm:px-6 lg:pb-10",
+              "mx-auto w-full flex-1 px-3 sm:px-6 py-4 sm:py-6 pb-28 sm:pb-24 lg:pb-10",
               pathname === "/schedule"
                 ? "max-w-7xl 2xl:max-w-[1700px] px-2 sm:px-4"
                 : "max-w-5xl xl:max-w-6xl"
@@ -896,7 +896,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {children}
           </main>
 
-          <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/5 bg-[#0d0d12]/85 backdrop-blur-xl lg:hidden">
+          <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#0d0d12]/95 backdrop-blur-2xl lg:hidden pb-[max(6px,env(safe-area-inset-bottom))] shadow-2xl">
             <div className="flex overflow-x-auto no-scrollbar">
               {(() => {
                 let items = MOBILE_PRIMARY.filter(i => isEnabled(i.href) || i.href === '/app' || i.href === '/profile');

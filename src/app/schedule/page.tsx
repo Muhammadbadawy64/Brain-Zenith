@@ -54,6 +54,7 @@ import {
   SelfGoalCategory,
   ScheduleBlockType,
   RoutineRule,
+  AutoScheduleOptions,
 } from "@/lib/types";
 import {
   startOfWeek,
@@ -287,6 +288,27 @@ export default function SchedulePage() {
     }
     return `${start.dayNum} ${startMonth} - ${end.dayNum} ${endMonth}`;
   }, [weekDays]);
+
+  // Mobile Day Selection & View Mode
+  const [mobileActiveDayIdx, setMobileActiveDayIdx] = useState<number>(0);
+  const [mobileViewMode, setMobileViewMode] = useState<"agenda" | "grid">("agenda");
+
+  // AI Auto-Scheduler Modal State
+  const [autoScheduleModalOpen, setAutoScheduleModalOpen] = useState(false);
+  const [autoScheduleOpts, setAutoScheduleOpts] = useState<AutoScheduleOptions>({
+    includeRoutine: true,
+    includePriorities: true,
+    includeLessons: true,
+    includePassions: true,
+    balanceEnergy: true,
+  });
+
+  const handleRunAutoScheduler = () => {
+    actions.autoScheduleWeek(currentWeekKey, autoScheduleOpts);
+    celebrate("streak");
+    toast.success("تم توليد واعتماد الجدولة الذكية للأسبوع بنجاح! 🚀⚡");
+    setAutoScheduleModalOpen(false);
+  };
 
   // Modals state
   const [slotModalOpen, setSlotModalOpen] = useState(false);
@@ -1192,6 +1214,16 @@ export default function SchedulePage() {
             <span>تعبئة الروتين</span>
           </Button>
 
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setAutoScheduleModalOpen(true)}
+            className="gap-1.5 border-amber-500/40 bg-gradient-to-r from-amber-500/20 via-purple-500/20 to-sky-500/20 text-amber-200 hover:from-amber-500/30 hover:to-purple-500/30 text-xs font-bold shadow-lg shadow-amber-950/20"
+          >
+            <Sparkles className="size-3.5 text-amber-300" />
+            <span>الجدولة الذكية ⚡</span>
+          </Button>
+
           
           <Button
             variant="outline"
@@ -1276,6 +1308,218 @@ export default function SchedulePage() {
             {weekRangeLabel}
           </span>
         </div>
+      </div>
+
+      {/* Mobile Day Selector & View Mode Switcher (Visible only on mobile/tablet) */}
+      <div className="lg:hidden flex flex-col gap-2.5 print:hidden">
+        {/* Toggle between Agenda and Full Week */}
+        <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#0d0d14] p-1">
+          <button
+            type="button"
+            onClick={() => setMobileViewMode("agenda")}
+            className={cn(
+              "flex-1 py-1.5 text-xs font-bold rounded-lg transition",
+              mobileViewMode === "agenda"
+                ? "bg-purple-600 text-white shadow-md shadow-purple-900/40"
+                : "text-zinc-400 hover:text-white"
+            )}
+          >
+            📋 عرض اليوم (أجندة مريحة)
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileViewMode("grid")}
+            className={cn(
+              "flex-1 py-1.5 text-xs font-bold rounded-lg transition",
+              mobileViewMode === "grid"
+                ? "bg-purple-600 text-white shadow-md shadow-purple-900/40"
+                : "text-zinc-400 hover:text-white"
+            )}
+          >
+            📅 جدول الأسبوع كاملاً
+          </button>
+        </div>
+
+        {/* 7 Days Horizontal Scroll Strip */}
+        <div className="flex items-center gap-1.5 overflow-x-auto thin-scrollbar pb-1">
+          {weekDays.map((wd, idx) => {
+            const isSelected = idx === mobileActiveDayIdx;
+            const energy = weekData.energyLevels?.[wd.dateStr] || 0;
+            return (
+              <button
+                key={wd.dateStr}
+                type="button"
+                onClick={() => {
+                  setMobileActiveDayIdx(idx);
+                  setMobileViewMode("agenda");
+                }}
+                className={cn(
+                  "flex flex-col items-center min-w-[70px] flex-1 py-2 px-1.5 rounded-xl border transition shrink-0",
+                  isSelected
+                    ? "border-purple-400/60 bg-purple-950/40 text-purple-200 shadow-md shadow-purple-950/40 ring-1 ring-purple-400/40"
+                    : wd.isToday
+                    ? "border-amber-400/40 bg-amber-500/10 text-amber-200"
+                    : "border-white/5 bg-white/[0.02] text-zinc-400 hover:border-white/10"
+                )}
+              >
+                <span className="text-[0.68rem] font-bold">{wd.name}</span>
+                <span className="font-mono text-[0.62rem] font-feature-latin font-bold">{wd.dayNum}</span>
+                {wd.isToday && (
+                  <span className="text-[0.5rem] font-black text-amber-300 bg-amber-500/20 px-1 rounded mt-0.5">
+                    اليوم
+                  </span>
+                )}
+                {energy > 0 && !wd.isToday && (
+                  <span className="text-[0.52rem] font-mono text-zinc-500 mt-0.5">
+                    ⚡ {energy}/10
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Mobile Daily Agenda Timeline View (Visible when mobileViewMode is agenda) */}
+      <div className={cn("flex flex-col gap-3 lg:hidden print:hidden", mobileViewMode !== "agenda" && "hidden")}>
+        {(() => {
+          const activeDay = weekDays[mobileActiveDayIdx] || weekDays[0];
+          const activeDateStr = activeDay.dateStr;
+          const energy = weekData.energyLevels?.[activeDateStr] || 0;
+
+          return (
+            <div className="flex flex-col gap-2.5">
+              {/* Active Day Header Bar */}
+              <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#0d0d14] p-3 shadow-sm">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-black text-white">{activeDay.name}</span>
+                  <span className="font-mono text-xs text-zinc-400 font-feature-latin">
+                    {activeDay.dayNum} {ARABIC_MONTHS[activeDay.monthNum - 1]}
+                  </span>
+                  {activeDay.isToday && (
+                    <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-[0.6rem] font-black text-amber-300">
+                      اليوم
+                    </span>
+                  )}
+                </div>
+
+                {/* Energy Stepper on Mobile */}
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[0.65rem] text-zinc-400 font-bold">طاقة اليوم:</span>
+                  <button
+                    type="button"
+                    onClick={() => handleEnergyDelta(activeDateStr, -1)}
+                    className="size-6 grid place-items-center rounded-lg border border-white/10 bg-white/5 text-zinc-300 text-xs font-bold"
+                  >
+                    -
+                  </button>
+                  <span className="min-w-6 text-center font-mono font-bold text-xs text-purple-300">
+                    {energy}/10
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleEnergyDelta(activeDateStr, 1)}
+                    className="size-6 grid place-items-center rounded-lg border border-white/10 bg-white/5 text-zinc-300 text-xs font-bold"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              {/* Vertical Hours Timeline */}
+              <div className="flex flex-col gap-2">
+                {HOURS.map((hour) => {
+                  const slots = getSlotsAt(activeDateStr, hour);
+
+                  return (
+                    <div
+                      key={`mob-hour-${hour}`}
+                      className={cn(
+                        "flex items-start gap-2.5 p-2 rounded-xl border transition",
+                        slots.length > 0
+                          ? "border-white/10 bg-[#0e0d16]"
+                          : "border-white/5 bg-white/[0.01]"
+                      )}
+                    >
+                      {/* Hour badge */}
+                      <div className="w-16 shrink-0 pt-1 text-center">
+                        <span className="font-mono text-xs font-bold text-zinc-400">
+                          {formatHour(hour)}
+                        </span>
+                      </div>
+
+                      {/* Slots content */}
+                      <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+                        {slots.map((slot) => {
+                          const colorStyle = COLOR_CLASSES[slot.color || "violet"] || COLOR_CLASSES.violet;
+                          const isFixed = slot.type === "work" || slot.type === "routine";
+
+                          return (
+                            <div
+                              key={slot.id}
+                              onClick={(e) => openEditSlotDialog(activeDateStr, hour, slot, e)}
+                              className={cn(
+                                "flex items-center justify-between gap-2 rounded-lg border p-2 text-xs transition shadow-sm",
+                                colorStyle.bg,
+                                colorStyle.border,
+                                !isFixed && slot.completed && "opacity-50 line-through bg-black/40"
+                              )}
+                            >
+                              <div className="flex flex-col min-w-0 flex-1">
+                                <span className={cn("font-bold truncate", !isFixed && slot.completed ? "text-zinc-400" : colorStyle.text)}>
+                                  {slot.title}
+                                </span>
+                                {slot.timeLabel && (
+                                  <span className="text-[0.6rem] font-mono text-zinc-300 mt-0.5">
+                                    🕒 {slot.timeLabel}
+                                  </span>
+                                )}
+                              </div>
+
+                              {isFixed ? (
+                                <span className="p-1 rounded text-zinc-400" title="دوام أو روتين ثابت">
+                                  {slot.type === "work" ? <Briefcase className="size-3.5" /> : <RotateCcw className="size-3.5" />}
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={(e) => handleToggleSlotCompleted(activeDateStr, hour, slot.id, e)}
+                                  className={cn(
+                                    "size-6 shrink-0 rounded-md grid place-items-center border transition",
+                                    slot.completed
+                                      ? "bg-emerald-500 border-emerald-400 text-white"
+                                      : "border-white/20 text-transparent hover:border-white/50"
+                                  )}
+                                >
+                                  <Check className="size-3.5 stroke-[3]" />
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+
+                        {/* Add Task Button for this hour */}
+                        <button
+                          type="button"
+                          onClick={() => openNewSlotDialog(activeDateStr, hour)}
+                          className={cn(
+                            "flex items-center justify-center gap-1 py-1 rounded border border-dashed text-[0.68rem] transition",
+                            slots.length === 0
+                              ? "border-white/10 text-zinc-500 hover:border-white/20 hover:text-zinc-300"
+                              : "border-purple-400/20 text-purple-300 hover:bg-purple-500/10"
+                          )}
+                        >
+                          <Plus className="size-3" />
+                          <span>{slots.length === 0 ? "إضافة نشاط" : "+ مهمة أخرى"}</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* 2. Main Schedule Layout: Table + Roles Sidebar */}
@@ -1690,7 +1934,7 @@ export default function SchedulePage() {
         <div
           className={cn(
             "flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0e0d15]/80 shadow-2xl backdrop-blur-md print:border-white/20 print:bg-[#0e0d15] print:shadow-none print:w-full",
-            isExpanded ? "w-full col-span-12" : "lg:col-span-8 xl:col-span-9"
+            isExpanded ? "w-full col-span-12" : "lg:col-span-8 xl:col-span-9", mobileViewMode === "agenda" && "hidden lg:flex"
           )}
         >
           {/* Calendar Horizontal Scroll Container */}
@@ -2645,6 +2889,106 @@ export default function SchedulePage() {
         tone="destructive"
         onConfirm={handleConfirmClearWeek}
       />
+
+      {/* 8. AI Auto-Scheduler Dialog */}
+      <Dialog open={autoScheduleModalOpen} onOpenChange={setAutoScheduleModalOpen}>
+        <DialogContent className="max-w-lg bg-[#0f0e17] border-white/10 text-right" dir="rtl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-black text-white flex items-center gap-2">
+              <Sparkles className="size-5 text-amber-400" />
+              <span>الجدولة الذكية للأسبوع (AI Auto-Scheduler)</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-zinc-400">
+              يقوم النظام بتوزيع مهامك، دروسك، وأولوياتك بذكاء متوازن حول مواعيد صلواتك ودوامك لتفادي الضغط والإرهاق.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex flex-col gap-3 py-3">
+            <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-xs text-amber-200 leading-relaxed">
+              ⚡ <strong>كيف تعمل الجدولة الذكية؟</strong>
+              <ul className="list-disc list-inside mt-1 space-y-1 text-zinc-300 text-[0.72rem]">
+                <li>تثبيت أوقات الصلوات الخمس والدوام كركائز أساسية ثابتة.</li>
+                <li>جدولة الدروس والمذاكرة في ساعات المساء الهادئة.</li>
+                <li>توزيع أولوياتك الحاسمة (Must) في ساعات الذروة والتركيز.</li>
+                <li>تخصيص جلسة استكشاف للشغف في العطلة أو الأوقات الخفيفة.</li>
+                <li>موازنة درجات الطاقة الأسبوعية (Energy Scale) لتفادي الاحتراق.</li>
+              </ul>
+            </div>
+
+            <div className="flex flex-col gap-2 rounded-xl border border-white/5 bg-white/[0.02] p-3 text-xs">
+              <span className="font-bold text-zinc-200 text-xs mb-1">خيارات التوليد الذكي:</span>
+
+              <label className="flex items-center gap-2 cursor-pointer text-zinc-300 hover:text-white">
+                <input
+                  type="checkbox"
+                  checked={autoScheduleOpts.includeRoutine !== false}
+                  onChange={(e) => setAutoScheduleOpts((prev) => ({ ...prev, includeRoutine: e.target.checked }))}
+                  className="rounded accent-purple-500 size-4"
+                />
+                <span>تثبيت مواعيد الصلوات الخمس والدوام (الروتين)</span>
+              </label>
+
+              <label className="flex items-center gap-2 cursor-pointer text-zinc-300 hover:text-white">
+                <input
+                  type="checkbox"
+                  checked={autoScheduleOpts.includePriorities !== false}
+                  onChange={(e) => setAutoScheduleOpts((prev) => ({ ...prev, includePriorities: e.target.checked }))}
+                  className="rounded accent-purple-500 size-4"
+                />
+                <span>جدولة أولويات الأسبوع النشطة (Must & Should)</span>
+              </label>
+
+              <label className="flex items-center gap-2 cursor-pointer text-zinc-300 hover:text-white">
+                <input
+                  type="checkbox"
+                  checked={autoScheduleOpts.includeLessons !== false}
+                  onChange={(e) => setAutoScheduleOpts((prev) => ({ ...prev, includeLessons: e.target.checked }))}
+                  className="rounded accent-purple-500 size-4"
+                />
+                <span>جدولة دروس الكورسات المحددة لهذا الأسبوع</span>
+              </label>
+
+              <label className="flex items-center gap-2 cursor-pointer text-zinc-300 hover:text-white">
+                <input
+                  type="checkbox"
+                  checked={autoScheduleOpts.includePassions !== false}
+                  onChange={(e) => setAutoScheduleOpts((prev) => ({ ...prev, includePassions: e.target.checked }))}
+                  className="rounded accent-purple-500 size-4"
+                />
+                <span>تخصيص جلسات لتجربة واستكشاف الشغف (Weekend Focus)</span>
+              </label>
+
+              <label className="flex items-center gap-2 cursor-pointer text-zinc-300 hover:text-white">
+                <input
+                  type="checkbox"
+                  checked={autoScheduleOpts.balanceEnergy !== false}
+                  onChange={(e) => setAutoScheduleOpts((prev) => ({ ...prev, balanceEnergy: e.target.checked }))}
+                  className="rounded accent-purple-500 size-4"
+                />
+                <span>موازنة درجات الطاقة تلقائياً (1..10) لمنع الإجهاد</span>
+              </label>
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setAutoScheduleModalOpen(false)}
+              className="text-xs"
+            >
+              إلغاء
+            </Button>
+            <Button
+              onClick={handleRunAutoScheduler}
+              className="gap-1.5 bg-gradient-to-r from-amber-500 via-purple-600 to-sky-500 text-white font-bold text-xs px-4 shadow-lg shadow-purple-900/40"
+            >
+              <Sparkles className="size-3.5" />
+              <span>توليد واعتماد الجدول بذكاء 🚀</span>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* 7. Export & Print Dialog */}
       <Dialog open={exportModalOpen} onOpenChange={setExportModalOpen}>

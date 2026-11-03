@@ -544,6 +544,14 @@ export interface RoutineTemplateSlot {
   color?: string;
 }
 
+export interface AutoScheduleOptions {
+  includeRoutine?: boolean;
+  includePriorities?: boolean;
+  includeLessons?: boolean;
+  includePassions?: boolean;
+  balanceEnergy?: boolean;
+}
+
 export interface BrainState {
   swot?: SwotAnalysis;
   version: number;
