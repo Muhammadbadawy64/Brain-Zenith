@@ -19,6 +19,8 @@ import {
   Clock,
   CalendarClock,
   Flame,
+  Briefcase,
+  RotateCcw,
 } from "lucide-react";
 import { useBrain } from "@/components/store";
 import {
@@ -34,6 +36,24 @@ import { cn } from "@/lib/utils";
 import type { CheckinStatus, PriorityLevel, PriorityTimeBlock, WeeklyScheduleSlot } from "@/lib/types";
 
 const WEEKDAYS = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+
+const SLOT_COLOR_CLASSES: Record<string, { bg: string; text: string; border: string }> = {
+  emerald: { bg: "bg-emerald-500/15", text: "text-emerald-300", border: "border-emerald-500/30" },
+  sky: { bg: "bg-sky-500/15", text: "text-sky-300", border: "border-sky-500/30" },
+  violet: { bg: "bg-violet-500/15", text: "text-violet-300", border: "border-violet-500/30" },
+  amber: { bg: "bg-amber-500/15", text: "text-amber-300", border: "border-amber-500/30" },
+  fuchsia: { bg: "bg-fuchsia-500/15", text: "text-fuchsia-300", border: "border-fuchsia-500/30" },
+  rose: { bg: "bg-rose-500/15", text: "text-rose-300", border: "border-rose-500/30" },
+  teal: { bg: "bg-teal-500/15", text: "text-teal-300", border: "border-teal-500/30" },
+  indigo: { bg: "bg-indigo-500/15", text: "text-indigo-300", border: "border-indigo-500/30" },
+};
+
+function formatHour12(hour: number): string {
+  if (hour === 0) return "12:00 ص";
+  if (hour < 12) return `${hour}:00 ص`;
+  if (hour === 12) return "12:00 م";
+  return `${hour - 12}:00 م`;
+}
 
 const COURSE_DOT: Record<string, string> = {
   emerald: "bg-emerald-400",
@@ -252,17 +272,29 @@ export function TodayBriefDialog({
     });
   }, [state.priorities, now, td]);
 
+  const actionableScheduleSlots = useMemo(() => {
+    return todayScheduleSlots.filter((s) => s.slot.type !== "work" && s.slot.type !== "routine");
+  }, [todayScheduleSlots]);
+
+  const fixedScheduleSlots = useMemo(() => {
+    return todayScheduleSlots.filter((s) => s.slot.type === "work" || s.slot.type === "routine");
+  }, [todayScheduleSlots]);
+
   const totalLessons = todayLessons.length;
   const doneLessons = todayLessons.filter((l) => l.completed).length;
   const pendingGoals = activeGoals.filter((g) => !(g.checkins ?? []).some((c) => c.date === td)).length;
   const donePrioritiesCount = todayPriorityItems.filter((item) => item.done).length;
   const pendingPrioritiesCount = todayPriorityItems.length - donePrioritiesCount;
 
+  const doneScheduleSlotsCount = actionableScheduleSlots.filter((s) => s.slot.completed).length;
+  const pendingScheduleSlotsCount = actionableScheduleSlots.length - doneScheduleSlotsCount;
+
   const allClear =
-    (totalLessons > 0 || todayPriorityItems.length > 0 || activeGoals.length > 0) &&
+    (totalLessons > 0 || todayPriorityItems.length > 0 || activeGoals.length > 0 || actionableScheduleSlots.length > 0) &&
     doneLessons === totalLessons &&
     pendingPrioritiesCount === 0 &&
     pendingGoals === 0 &&
+    pendingScheduleSlotsCount === 0 &&
     !focusProblem;
 
   const go = (href: string) => {
@@ -436,6 +468,108 @@ export function TodayBriefDialog({
                   رتّب أولوياتك ←
                 </button>
               </div>
+            )}
+
+            {/* 0.5 Today's Scheduled Tasks */}
+            {todayScheduleSlots.length > 0 && (
+              <SectionCard
+                icon={<CalendarClock className="size-3.5 text-purple-400" />}
+                title="مهام جدول اليوم"
+                count={pendingScheduleSlotsCount}
+              >
+                <div className="flex flex-col gap-2">
+                  {/* Fixed structural blocks (work, routine) displayed as structural anchor chips */}
+                  {fixedScheduleSlots.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 p-2 rounded-xl border border-white/5 bg-white/[0.01]">
+                      <span className="text-[0.62rem] font-bold text-zinc-400 flex items-center gap-1">
+                        <Briefcase className="size-3 text-sky-400" />
+                        <span>ثوابت اليوم:</span>
+                      </span>
+                      {fixedScheduleSlots.map((fs) => (
+                        <span
+                          key={fs.slot.id}
+                          className="inline-flex items-center gap-1 text-[0.62rem] font-bold px-2 py-0.5 rounded-lg bg-sky-500/10 text-sky-200 border border-sky-500/20"
+                        >
+                          <span>{fs.slot.title}</span>
+                          <span className="text-[0.55rem] text-sky-300/80 font-mono">
+                            ({fs.slot.timeLabel || formatHour12(fs.hour)})
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Actionable schedule tasks */}
+                  {actionableScheduleSlots.map((item) => {
+                    const sColor = item.slot.color || "violet";
+                    const colorStyle = SLOT_COLOR_CLASSES[sColor] || SLOT_COLOR_CLASSES.violet;
+
+                    return (
+                      <div
+                        key={item.slot.id}
+                        className={cn(
+                          "flex items-center gap-2.5 rounded-xl border px-2.5 py-2 transition",
+                          item.slot.completed
+                            ? "border-emerald-500/20 bg-emerald-950/10 opacity-70"
+                            : "border-white/5 bg-white/[0.02]"
+                        )}
+                      >
+                        <button
+                          type="button"
+                          aria-label={item.slot.completed ? "إلغاء الإنجاز" : "علّم كمنجز"}
+                          onClick={() => {
+                            actions.toggleScheduleSlotCompleted(item.weekKey, td, item.hour, item.slot.id);
+                            if (!item.slot.completed) celebrate("streak");
+                          }}
+                          className={cn(
+                            "grid size-5 shrink-0 place-items-center rounded-md border transition",
+                            item.slot.completed
+                              ? "border-transparent bg-emerald-500 text-white"
+                              : "border-white/25 text-transparent hover:border-purple-400/50"
+                          )}
+                        >
+                          <Check className="size-3.5" />
+                        </button>
+
+                        <div className="min-w-0 flex-1">
+                          <span
+                            className={cn(
+                              "block truncate text-[0.78rem] font-bold",
+                              item.slot.completed ? "text-zinc-500 line-through" : "text-zinc-100"
+                            )}
+                          >
+                            {item.slot.title}
+                          </span>
+                          {item.slot.notes && (
+                            <span className="block truncate text-[0.62rem] text-zinc-500">
+                              {item.slot.notes}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <span className={cn("rounded-md border px-1.5 py-0.5 text-[0.62rem] font-mono font-bold", colorStyle.bg, colorStyle.text, colorStyle.border)}>
+                            {item.slot.timeLabel || formatHour12(item.hour)}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  <div className="flex items-center justify-between border-t border-white/5 pt-2 mt-1">
+                    <span className="text-[0.65rem] text-zinc-500 font-mono">
+                      {doneScheduleSlotsCount} من {actionableScheduleSlots.length} مهام مجدولة مكتملة
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => go("/schedule")}
+                      className="text-[0.65rem] font-bold text-purple-300 hover:text-purple-200 hover:underline"
+                    >
+                      افتح الجدول الأسبوعي ←
+                    </button>
+                  </div>
+                </div>
+              </SectionCard>
             )}
 
             {/* 1. Today's lessons */}

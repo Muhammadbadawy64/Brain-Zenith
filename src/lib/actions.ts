@@ -2572,6 +2572,151 @@ export function archivePriority(s: BrainState, id: string): R {
   return { state, id };
 }
 
+/**
+ * Resolves standard Islamic prayer index (1 to 5):
+ * 1: صلاة الفجر (Fajr)
+ * 2: صلاة الظهر / الجمعة (Dhuhr / Jumu'ah)
+ * 3: صلاة العصر (Asr)
+ * 4: صلاة المغرب (Maghrib)
+ * 5: صلاة العشاء (Isha)
+ */
+export function getPrayerIndex(title: string): number | null {
+  if (!title) return null;
+  const t = title.toLowerCase();
+  if (t.includes("فجر")) return 1;
+  if (t.includes("ظهر") || t.includes("جمعة") || t.includes("جمعه")) return 2;
+  if (t.includes("عصر")) return 3;
+  if (t.includes("مغرب")) return 4;
+  if (t.includes("عشاء") || t.includes("عشا")) return 5;
+  return null;
+}
+
+/**
+ * Two-way sync: Syncs priority prayer completion back to schedule slots
+ */
+function syncPriorityPrayerToSchedule(
+  state: BrainState,
+  date: string,
+  targetCount: number,
+  specificPrayerIndex?: number | null
+) {
+  if (!state.weeklySchedules) return;
+  Object.values(state.weeklySchedules).forEach((wk) => {
+    const daySlots = wk.slots?.[date];
+    if (!daySlots) return;
+
+    Object.values(daySlots).forEach((sVal) => {
+      const arr: WeeklyScheduleSlot[] = Array.isArray(sVal) ? sVal : sVal ? [sVal as any] : [];
+      arr.forEach((slot) => {
+        const pIdx = getPrayerIndex(slot.title);
+        if (pIdx !== null || slot.type === "prayer") {
+          const idx = pIdx || 1;
+          if (specificPrayerIndex !== undefined && specificPrayerIndex !== null) {
+            if (idx === specificPrayerIndex) {
+              slot.completed = targetCount > 0;
+            }
+          } else {
+            slot.completed = idx <= targetCount;
+          }
+        }
+      });
+    });
+  });
+}
+
+/**
+ * Two-way sync: Syncs schedule prayer slot completion to priorities
+ */
+function syncSchedulePrayerToPriorities(state: BrainState, date: string, week: WeeklyScheduleWeek) {
+  if (!state.priorities) return;
+  const daySlots = week.slots?.[date] || {};
+  const prayerSlots: { slot: WeeklyScheduleSlot; pIndex: number }[] = [];
+
+  Object.values(daySlots).forEach((sVal) => {
+    const sArr: WeeklyScheduleSlot[] = Array.isArray(sVal) ? sVal : sVal ? [sVal as any] : [];
+    sArr.forEach((s) => {
+      const idx = getPrayerIndex(s.title);
+      if (idx !== null || s.type === "prayer") {
+        prayerSlots.push({ slot: s, pIndex: idx || 0 });
+      }
+    });
+  });
+
+  const completedCount = prayerSlots.filter((ps) => ps.slot.completed).length;
+
+  state.priorities.forEach((p) => {
+    const pTitle = p.title || "";
+    const isFivePrayers =
+      p.dailyTargetCount === 5 ||
+      pTitle.includes("الصلوات") ||
+      pTitle.includes("صلوات") ||
+      pTitle.includes("الصلوات الخمس");
+
+    if (isFivePrayers) {
+      if (!p.dailyCompletions) p.dailyCompletions = {};
+      if (!p.completedDates) p.completedDates = [];
+      p.dailyCompletions[date] = completedCount;
+      if (completedCount >= (p.dailyTargetCount || 5)) {
+        if (!p.completedDates.includes(date)) p.completedDates.push(date);
+      } else {
+        p.completedDates = p.completedDates.filter((d) => d !== date);
+      }
+    }
+
+    const pIdx = getPrayerIndex(pTitle);
+    if (pIdx !== null) {
+      const ps = prayerSlots.find((item) => item.pIndex === pIdx);
+      if (ps) {
+        if (!p.dailyCompletions) p.dailyCompletions = {};
+        if (!p.completedDates) p.completedDates = [];
+        if (ps.slot.completed) {
+          p.dailyCompletions[date] = 1;
+          if (!p.completedDates.includes(date)) p.completedDates.push(date);
+        } else {
+          p.dailyCompletions[date] = 0;
+          p.completedDates = p.completedDates.filter((d) => d !== date);
+        }
+      }
+    }
+
+    (p.goals || []).forEach((g) => {
+      const gTitle = g.title || "";
+      const isGoalFivePrayers =
+        g.dailyTargetCount === 5 ||
+        gTitle.includes("الصلوات") ||
+        gTitle.includes("صلوات") ||
+        gTitle.includes("الصلوات الخمس");
+
+      if (isGoalFivePrayers) {
+        if (!g.dailyCompletions) g.dailyCompletions = {};
+        if (!g.completedDates) g.completedDates = [];
+        g.dailyCompletions[date] = completedCount;
+        if (completedCount >= (g.dailyTargetCount || 5)) {
+          if (!g.completedDates.includes(date)) g.completedDates.push(date);
+        } else {
+          g.completedDates = g.completedDates.filter((d) => d !== date);
+        }
+      }
+
+      const gIdx = getPrayerIndex(gTitle);
+      if (gIdx !== null) {
+        const ps = prayerSlots.find((item) => item.pIndex === gIdx);
+        if (ps) {
+          if (!g.dailyCompletions) g.dailyCompletions = {};
+          if (!g.completedDates) g.completedDates = [];
+          if (ps.slot.completed) {
+            g.dailyCompletions[date] = 1;
+            if (!g.completedDates.includes(date)) g.completedDates.push(date);
+          } else {
+            g.dailyCompletions[date] = 0;
+            g.completedDates = g.completedDates.filter((d) => d !== date);
+          }
+        }
+      }
+    });
+  });
+}
+
 export function togglePriorityForDate(
   s: BrainState,
   id: string,
@@ -2615,6 +2760,21 @@ export function togglePriorityForDate(
       }
     }
     p.updatedAt = nowIso();
+
+    // Two-way sync: Priorities -> Schedule
+    const pTitle = p.title || "";
+    const pIdx = getPrayerIndex(pTitle);
+    const isFivePrayers =
+      p.dailyTargetCount === 5 ||
+      pTitle.includes("الصلوات") ||
+      pTitle.includes("صلوات") ||
+      pTitle.includes("الصلوات الخمس");
+
+    if (isFivePrayers) {
+      syncPriorityPrayerToSchedule(state, date, isCompleted ? 0 : target);
+    } else if (pIdx !== null) {
+      syncPriorityPrayerToSchedule(state, date, isCompleted ? 0 : 1, pIdx);
+    }
   }
   return { state, id };
 }
@@ -2672,6 +2832,21 @@ export function recordPriorityProgress(
       }
     }
     p.updatedAt = nowIso();
+
+    // Two-way sync: Priorities -> Schedule
+    const pTitle = p.title || "";
+    const pIdx = getPrayerIndex(pTitle);
+    const isFivePrayers =
+      p.dailyTargetCount === 5 ||
+      pTitle.includes("الصلوات") ||
+      pTitle.includes("صلوات") ||
+      pTitle.includes("الصلوات الخمس");
+
+    if (isFivePrayers) {
+      syncPriorityPrayerToSchedule(state, date, nextCount);
+    } else if (pIdx !== null) {
+      syncPriorityPrayerToSchedule(state, date, nextCount > 0 ? 1 : 0, pIdx);
+    }
   }
   return { state, id };
 }
@@ -2820,6 +2995,21 @@ export function togglePriorityGoalForDate(
       }
       g.updatedAt = nowIso();
       p.updatedAt = nowIso();
+
+      // Two-way sync: Priorities -> Schedule
+      const gTitle = g.title || "";
+      const gIdx = getPrayerIndex(gTitle);
+      const isGoalFivePrayers =
+        g.dailyTargetCount === 5 ||
+        gTitle.includes("الصلوات") ||
+        gTitle.includes("صلوات") ||
+        gTitle.includes("الصلوات الخمس");
+
+      if (isGoalFivePrayers) {
+        syncPriorityPrayerToSchedule(state, date, isCompleted ? 0 : target);
+      } else if (gIdx !== null) {
+        syncPriorityPrayerToSchedule(state, date, isCompleted ? 0 : 1, gIdx);
+      }
     }
   }
   return { state, id: goalId };
@@ -2870,6 +3060,21 @@ export function recordPriorityGoalProgress(
       }
       g.updatedAt = nowIso();
       p.updatedAt = nowIso();
+
+      // Two-way sync: Priorities -> Schedule
+      const gTitle = g.title || "";
+      const gIdx = getPrayerIndex(gTitle);
+      const isGoalFivePrayers =
+        g.dailyTargetCount === 5 ||
+        gTitle.includes("الصلوات") ||
+        gTitle.includes("صلوات") ||
+        gTitle.includes("الصلوات الخمس");
+
+      if (isGoalFivePrayers) {
+        syncPriorityPrayerToSchedule(state, date, nextCount);
+      } else if (gIdx !== null) {
+        syncPriorityPrayerToSchedule(state, date, nextCount > 0 ? 1 : 0, gIdx);
+      }
     }
   }
   return { state, id: goalId };
@@ -3220,6 +3425,9 @@ export function toggleScheduleSlotCompleted(
       state.xp = Math.max(0, (state.xp || 0) - 15);
       state.streakLogs = state.streakLogs.filter((l) => l.id !== checkinId);
     }
+
+    // Two-way sync: Schedule -> Priorities for prayers
+    syncSchedulePrayerToPriorities(state, date, week);
   }
   return { state };
 }

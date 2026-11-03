@@ -44,6 +44,7 @@ import {
   TrendingDown,
 } from "lucide-react";
 import { toast } from "sonner";
+import { BrainMark } from "@/components/logo";
 import { useBrain } from "@/components/store";
 import {
   WeeklyScheduleWeek,
@@ -655,6 +656,10 @@ export default function SchedulePage() {
             : [];
 
           slotsArr.forEach((s) => {
+            // Work and routine blocks are fixed anchors, not actionable tasks to complete
+            const isFixed = s.type === "work" || s.type === "routine";
+            if (isFixed) return;
+
             if (isThisWeek) totalSlotsThisWeek++;
             if (s.completed) {
               totalCompletedAllTime++;
@@ -1122,11 +1127,15 @@ export default function SchedulePage() {
         @media print {
           @page {
             size: landscape;
-            margin: 8mm;
+            margin: 6mm;
           }
-          body {
-            background: #ffffff !important;
-            color: #000000 !important;
+          html, body {
+            background-color: #0c0b12 !important;
+            color: #f4f4f5 !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+          * {
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
           }
@@ -1252,10 +1261,20 @@ export default function SchedulePage() {
       </div>
 
       {/* Printable Header Banner (Only visible in Print Mode) */}
-      <div className="hidden print:block border-b-2 border-black pb-2 mb-3 text-right">
-        <div className="flex items-center justify-between">
-          <span className="text-xs text-zinc-600">منظومة Brain Zenith لإدارة الحياة والشغف</span>
-          <h1 className="text-xl font-black text-black">جدول الأسبوع ({weekRangeLabel})</h1>
+      <div className="hidden print:flex items-center justify-between border border-white/15 pb-3 mb-4 text-right bg-[#13111c] p-3 rounded-2xl shadow-sm">
+        <div className="flex items-center gap-3">
+          <BrainMark className="size-10 shadow-none" iconClassName="size-6" />
+          <div className="flex flex-col">
+            <span className="text-sm font-black text-white tracking-wide">Brain Zenith | برين زينيث</span>
+            <span className="text-[0.65rem] text-purple-300 font-medium">منظومة إدارة الشغف وتوازن الحياة</span>
+          </div>
+        </div>
+
+        <div className="flex flex-col items-end">
+          <h1 className="text-base font-black text-white">الجدول الأسبوعي المخصص</h1>
+          <span className="text-xs font-bold text-amber-300 font-feature-latin mt-0.5">
+            {weekRangeLabel}
+          </span>
         </div>
       </div>
 
@@ -1670,7 +1689,7 @@ export default function SchedulePage() {
         {/* Left Area: The Calendar Grid */}
         <div
           className={cn(
-            "flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0e0d15]/80 shadow-2xl backdrop-blur-md print:border-black print:bg-white print:shadow-none print:w-full",
+            "flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0e0d15]/80 shadow-2xl backdrop-blur-md print:border-white/20 print:bg-[#0e0d15] print:shadow-none print:w-full",
             isExpanded ? "w-full col-span-12" : "lg:col-span-8 xl:col-span-9"
           )}
         >
@@ -1679,29 +1698,29 @@ export default function SchedulePage() {
             <table className="w-full min-w-[700px] border-collapse text-right text-xs print:min-w-0 print:w-full">
               {/* Row 1: Days Header */}
               <thead>
-                <tr className="border-b border-white/10 bg-white/[0.02] print:border-black print:bg-zinc-100">
+                <tr className="border-b border-white/10 bg-white/[0.02] print:border-white/20 print:bg-white/[0.04]">
                   {/* Hours Label Column */}
-                  <th className="w-16 p-2 text-center text-[0.72rem] font-black text-zinc-400 border-l border-white/10 bg-black/20 print:border-black print:text-black print:w-12">
+                  <th className="w-16 p-2 text-center text-[0.72rem] font-black text-zinc-400 border-l border-white/10 bg-black/20 print:border-white/20 print:text-zinc-300 print:w-14">
                     الوقت
                   </th>
                   {weekDays.map((wd) => (
                     <th
                       key={wd.dateStr}
                       className={cn(
-                        "p-2 text-center border-l border-white/5 transition print:border-black",
+                        "p-2 text-center border-l border-white/5 transition print:border-white/15",
                         wd.isToday && "bg-violet-500/10"
                       )}
                     >
                       <div className="flex flex-col items-center gap-0.5">
                         <span
                           className={cn(
-                            "text-xs font-black print:text-black",
+                            "text-xs font-black print:text-zinc-100",
                             wd.isToday ? "text-amber-300" : "text-zinc-100"
                           )}
                         >
                           {wd.name}
                         </span>
-                        <span className="font-mono text-[0.65rem] text-zinc-400 font-feature-latin print:text-zinc-600">
+                        <span className="font-mono text-[0.65rem] text-zinc-400 font-feature-latin print:text-zinc-400">
                           {wd.dateStr}
                         </span>
                         {wd.isToday && (
@@ -1715,8 +1734,8 @@ export default function SchedulePage() {
                 </tr>
 
                 {/* Row 2: Energy / Effort Level Stepper Row */}
-                <tr className="border-b border-white/10 bg-violet-950/20 print:border-black print:bg-zinc-50">
-                  <th className="p-1 text-center text-[0.62rem] font-bold text-zinc-400 border-l border-white/10 leading-tight print:border-black print:text-black">
+                <tr className="border-b border-white/10 bg-violet-950/20 print:border-white/20 print:bg-violet-950/30">
+                  <th className="p-1 text-center text-[0.62rem] font-bold text-zinc-400 border-l border-white/10 leading-tight print:border-white/20 print:text-zinc-300">
                     الطاقة
                   </th>
                   {weekDays.map((wd) => {
@@ -1731,7 +1750,7 @@ export default function SchedulePage() {
                         : "text-zinc-500 border-white/5 bg-white/[0.02] print:text-zinc-400";
 
                     return (
-                      <td key={`energy-${wd.dateStr}`} className="p-1 text-center border-l border-white/5 print:border-black">
+                      <td key={`energy-${wd.dateStr}`} className="p-1 text-center border-l border-white/5 print:border-white/15">
                         <div className="flex items-center justify-center gap-1.5">
                           <button
                             type="button"
@@ -1764,10 +1783,10 @@ export default function SchedulePage() {
                 </tr>
 
                 {/* Row 3: Banner row: المواعيد / الإلتزامات */}
-                <tr className="border-b border-white/10 bg-[#161324] print:border-black print:bg-zinc-200">
+                <tr className="border-b border-white/10 bg-[#161324] print:border-white/20 print:bg-[#161324]">
                   <th
                     colSpan={8}
-                    className="py-1 text-center text-xs font-bold text-zinc-300 tracking-wide print:text-black"
+                    className="py-1 text-center text-xs font-bold text-zinc-300 tracking-wide print:text-zinc-200"
                   >
                     المواعيد / الإلتزامات
                   </th>
@@ -1779,10 +1798,10 @@ export default function SchedulePage() {
                 {HOURS.map((hour) => (
                   <tr
                     key={`hour-${hour}`}
-                    className="border-b border-white/[0.04] hover:bg-white/[0.01] transition print:border-zinc-300"
+                    className="border-b border-white/[0.04] hover:bg-white/[0.01] transition print:border-white/10"
                   >
                     {/* Hour Column */}
-                    <td className="p-1.5 text-center font-mono text-[0.68rem] text-zinc-400 font-bold border-l border-white/10 bg-black/10 select-none print:border-black print:text-black">
+                    <td className="p-1.5 text-center font-mono text-[0.68rem] text-zinc-400 font-bold border-l border-white/10 bg-black/10 select-none print:border-white/20 print:text-zinc-300">
                       {formatHour(hour)}
                     </td>
 
@@ -1800,7 +1819,7 @@ export default function SchedulePage() {
                           }}
                           onDrop={(e) => handleCellDrop(wd.dateStr, hour, e)}
                           className={cn(
-                            "group relative min-h-12 p-1 border-l border-white/5 align-top cursor-pointer transition print:border-zinc-300 print:min-h-8",
+                            "group relative min-h-12 p-1 border-l border-white/5 align-top cursor-pointer transition print:border-white/10 print:min-h-9",
                             wd.isToday && "bg-violet-500/[0.03]",
                             slots.length === 0 && "hover:bg-white/[0.04]"
                           )}
@@ -1808,47 +1827,61 @@ export default function SchedulePage() {
                           <div className="flex flex-col gap-1 min-h-8">
                             {slots.map((slot) => {
                               const colorStyle = COLOR_CLASSES[slot.color || "violet"] || COLOR_CLASSES.violet;
+                              const isFixed = slot.type === "work" || slot.type === "routine";
                               return (
                                 <div
                                   key={slot.id}
                                   onClick={(e) => openEditSlotDialog(wd.dateStr, hour, slot, e)}
                                   className={cn(
-                                    "flex items-start justify-between gap-1 rounded-md border p-1 text-[0.7rem] transition shadow-sm print:border-black print:bg-white print:p-0.5 print:text-[0.6rem]",
+                                    "flex items-start justify-between gap-1 rounded-md border p-1 text-[0.7rem] transition shadow-sm print:p-0.5 print:text-[0.6rem]",
                                     colorStyle.bg,
                                     colorStyle.border,
-                                    slot.completed && "opacity-50 line-through bg-black/40 print:text-zinc-400"
+                                    !isFixed && slot.completed && "opacity-50 line-through bg-black/40"
                                   )}
                                   title={slot.notes ? `${slot.title} (${slot.notes})` : slot.title}
                                 >
                                   <div className="flex flex-col min-w-0 flex-1 leading-tight">
                                     <span
                                       className={cn(
-                                        "font-bold truncate print:text-black",
-                                        slot.completed ? "text-zinc-400 line-through" : colorStyle.text
+                                        "font-bold truncate",
+                                        !isFixed && slot.completed ? "text-zinc-400 line-through" : colorStyle.text
                                       )}
                                     >
                                       {slot.title}
                                     </span>
                                     {slot.timeLabel && (
-                                      <span className="text-[0.58rem] font-mono text-zinc-300/90 truncate mt-0.5 print:text-zinc-600">
+                                      <span className="text-[0.58rem] font-mono text-zinc-300/90 truncate mt-0.5 print:text-zinc-400">
                                         🕒 {slot.timeLabel}
                                       </span>
                                     )}
                                   </div>
 
-                                  <button
-                                    type="button"
-                                    onClick={(e) => handleToggleSlotCompleted(wd.dateStr, hour, slot.id, e)}
-                                    className={cn(
-                                      "size-3.5 shrink-0 rounded grid place-items-center border transition print:hidden mt-0.5",
-                                      slot.completed
-                                        ? "bg-emerald-500 border-emerald-400 text-white"
-                                        : "border-white/20 text-transparent hover:border-white/50"
-                                    )}
-                                    title={slot.completed ? "إلغاء الإنجاز" : "تعليم كمنجز"}
-                                  >
-                                    <Check className="size-2.5 stroke-[3]" />
-                                  </button>
+                                  {isFixed ? (
+                                    <span
+                                      className="shrink-0 p-0.5 rounded text-zinc-400/80 opacity-70 print:opacity-100"
+                                      title={slot.type === "work" ? "دوام / عمل ثابت" : "روتين ثابت"}
+                                    >
+                                      {slot.type === "work" ? (
+                                        <Briefcase className="size-2.5" />
+                                      ) : (
+                                        <RotateCcw className="size-2.5" />
+                                      )}
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => handleToggleSlotCompleted(wd.dateStr, hour, slot.id, e)}
+                                      className={cn(
+                                        "size-3.5 shrink-0 rounded grid place-items-center border transition print:hidden mt-0.5",
+                                        slot.completed
+                                          ? "bg-emerald-500 border-emerald-400 text-white"
+                                          : "border-white/20 text-transparent hover:border-white/50"
+                                      )}
+                                      title={slot.completed ? "إلغاء الإنجاز" : "تعليم كمنجز"}
+                                    >
+                                      <Check className="size-2.5 stroke-[3]" />
+                                    </button>
+                                  )}
                                 </div>
                               );
                             })}
