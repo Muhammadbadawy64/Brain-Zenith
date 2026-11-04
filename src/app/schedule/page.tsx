@@ -349,8 +349,17 @@ export default function SchedulePage() {
     return `${start.dayNum} ${startMonth} - ${end.dayNum} ${endMonth}`;
   }, [weekDays]);
 
-  // Mobile Day Selection & View Mode
-  const [mobileActiveDayIdx, setMobileActiveDayIdx] = useState<number>(0);
+  // Current hour (for live highlighting of the active hour)
+  const currentHour = new Date().getHours();
+
+  // Mobile Day Selection & View Mode (defaults to Today)
+  const [mobileActiveDayIdx, setMobileActiveDayIdx] = useState<number>(() => {
+    const todayStr = today();
+    const currSat = startOfWeek();
+    const d = new Date(todayStr + "T00:00:00");
+    const diff = Math.round((d.getTime() - new Date(currSat + "T00:00:00").getTime()) / (1000 * 60 * 60 * 24));
+    return diff >= 0 && diff < 7 ? diff : 0;
+  });
   const [mobileViewMode, setMobileViewMode] = useState<"agenda" | "grid">("agenda");
 
   // AI Auto-Scheduler Modal State
@@ -1594,10 +1603,12 @@ export default function SchedulePage() {
                 }}
                 className={cn(
                   "flex flex-col items-center min-w-[70px] flex-1 py-2 px-1.5 rounded-xl border transition shrink-0",
-                  isSelected
+                  isSelected && wd.isToday
+                    ? "border-amber-400 bg-gradient-to-b from-amber-500/30 to-purple-950/50 text-amber-200 shadow-lg shadow-amber-950/40 ring-2 ring-amber-400/60"
+                    : isSelected
                     ? "border-purple-400/60 bg-purple-950/40 text-purple-200 shadow-md shadow-purple-950/40 ring-1 ring-purple-400/40"
                     : wd.isToday
-                    ? "border-amber-400/40 bg-amber-500/10 text-amber-200"
+                    ? "border-amber-400/60 bg-gradient-to-b from-amber-500/20 to-amber-500/5 text-amber-200 ring-1 ring-amber-400/30 shadow-sm"
                     : "border-white/5 bg-white/[0.02] text-zinc-400 hover:border-white/10"
                 )}
               >
@@ -1669,22 +1680,32 @@ export default function SchedulePage() {
               <div className="flex flex-col gap-2">
                 {HOURS.map((hour) => {
                   const slots = getSlotsAt(activeDateStr, hour);
+                  const isCurrentHourCell = activeDay.isToday && hour === currentHour;
 
                   return (
                     <div
                       key={`mob-hour-${hour}`}
                       className={cn(
-                        "flex items-start gap-2.5 p-2 rounded-xl border transition",
+                        "flex items-start gap-2.5 p-2 rounded-xl border transition relative",
                         slots.length > 0
                           ? "border-white/10 bg-[#0e0d16]"
-                          : "border-white/5 bg-white/[0.01]"
+                          : "border-white/5 bg-white/[0.01]",
+                        isCurrentHourCell && "border-amber-400/60 bg-amber-500/[0.08] ring-1 ring-amber-400/40 shadow-[0_0_15px_rgba(245,158,11,0.08)]"
                       )}
                     >
                       {/* Hour badge */}
-                      <div className="w-16 shrink-0 pt-1 text-center">
-                        <span className="font-mono text-xs font-bold text-zinc-400">
+                      <div className="w-16 shrink-0 pt-1 text-center flex flex-col items-center">
+                        <span className={cn(
+                          "font-mono text-xs font-bold",
+                          isCurrentHourCell ? "text-amber-300 font-black" : "text-zinc-400"
+                        )}>
                           {formatHour(hour)}
                         </span>
+                        {isCurrentHourCell && (
+                          <span className="text-[0.52rem] font-black text-amber-300 bg-amber-400/20 px-1 rounded mt-0.5 animate-pulse">
+                            الآن ●
+                          </span>
+                        )}
                       </div>
 
                       {/* Slots content */}
@@ -2210,25 +2231,33 @@ export default function SchedulePage() {
                     <th
                       key={wd.dateStr}
                       className={cn(
-                        "p-2 text-center border-l border-white/5 transition print:border-white/15",
-                        wd.isToday && "bg-violet-500/10"
+                        "p-2 text-center transition print:border-white/15",
+                        wd.isToday
+                          ? "bg-gradient-to-b from-amber-500/30 via-amber-500/15 to-amber-500/[0.05] border-x-2 border-amber-500/50 border-t-2 border-t-amber-400 shadow-md shadow-amber-950/30"
+                          : "border-l border-white/5"
                       )}
                     >
-                      <div className="flex flex-col items-center gap-0.5">
+                      <div className="flex flex-col items-center gap-1">
                         <span
                           className={cn(
-                            "text-xs font-black print:text-zinc-100",
-                            wd.isToday ? "text-amber-300" : "text-zinc-100"
+                            "font-black tracking-wide print:text-zinc-100",
+                            wd.isToday ? "text-amber-300 text-sm drop-shadow-[0_2px_8px_rgba(245,158,11,0.3)]" : "text-xs text-zinc-100"
                           )}
                         >
                           {wd.name}
                         </span>
-                        <span className="font-mono text-[0.65rem] text-zinc-400 font-feature-latin print:text-zinc-400">
+                        <span
+                          className={cn(
+                            "font-mono text-[0.65rem] font-feature-latin print:text-zinc-400",
+                            wd.isToday ? "text-amber-200 font-bold" : "text-zinc-400"
+                          )}
+                        >
                           {wd.dateStr}
                         </span>
                         {wd.isToday && (
-                          <span className="print:hidden rounded-full bg-amber-400/20 px-1.5 py-0.2 text-[0.55rem] font-bold text-amber-300">
-                            اليوم
+                          <span className="print:hidden rounded-full bg-amber-400 text-black px-2 py-0.5 text-[0.58rem] font-black shadow-sm flex items-center gap-1 animate-pulse">
+                            <span>📍</span>
+                            <span>اليوم الحالي</span>
                           </span>
                         )}
                       </div>
@@ -2253,7 +2282,15 @@ export default function SchedulePage() {
                         : "text-zinc-500 border-white/5 bg-white/[0.02] print:text-zinc-400";
 
                     return (
-                      <td key={`energy-${wd.dateStr}`} className="p-1 text-center border-l border-white/5 print:border-white/15">
+                      <td
+                        key={`energy-${wd.dateStr}`}
+                        className={cn(
+                          "p-1 text-center print:border-white/15 transition",
+                          wd.isToday
+                            ? "bg-amber-500/[0.08] border-x-2 border-amber-500/40"
+                            : "border-l border-white/5"
+                        )}
+                      >
                         <div className="flex items-center justify-center gap-1.5">
                           <button
                             type="button"
@@ -2311,6 +2348,7 @@ export default function SchedulePage() {
                     {/* Day Cells (Supporting Drag-and-Drop and Multiple Tasks) */}
                     {weekDays.map((wd) => {
                       const slots = getSlotsAt(wd.dateStr, hour);
+                      const isCurrentHourCell = wd.isToday && hour === currentHour;
 
                       return (
                         <td
@@ -2322,11 +2360,20 @@ export default function SchedulePage() {
                           }}
                           onDrop={(e) => handleCellDrop(wd.dateStr, hour, e)}
                           className={cn(
-                            "group relative min-h-12 p-1 border-l border-white/5 align-top cursor-pointer transition print:border-white/10 print:min-h-9",
-                            wd.isToday && "bg-violet-500/[0.03]",
-                            slots.length === 0 && "hover:bg-white/[0.04]"
+                            "group relative min-h-12 p-1 align-top cursor-pointer transition print:border-white/10 print:min-h-9",
+                            wd.isToday
+                              ? "bg-amber-500/[0.05] border-x-2 border-amber-500/30 hover:bg-amber-500/[0.09]"
+                              : "border-l border-white/5 hover:bg-white/[0.04]",
+                            isCurrentHourCell && "ring-1 ring-inset ring-amber-400/60 bg-amber-500/[0.12] shadow-[inset_0_0_14px_rgba(245,158,11,0.15)]"
                           )}
                         >
+                          {/* Live Current Hour Indicator Badge */}
+                          {isCurrentHourCell && (
+                            <div className="print:hidden absolute top-0.5 left-1 flex items-center gap-1 text-[0.52rem] font-black text-amber-300 pointer-events-none select-none opacity-90 z-10">
+                              <span className="size-1.5 rounded-full bg-amber-400 animate-ping" />
+                              <span>الآن</span>
+                            </div>
+                          )}
                           <div className="flex flex-col gap-1 min-h-8">
                             {slots.map((slot) => {
                               const colorStyle = COLOR_CLASSES[slot.color || "violet"] || COLOR_CLASSES.violet;
