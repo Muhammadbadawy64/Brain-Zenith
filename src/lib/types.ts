@@ -483,6 +483,13 @@ export type ScheduleBlockType =
   | "personal"
   | "custom";
 
+export type OverdueReason =
+  | "time_underestimated"
+  | "low_energy"
+  | "emergency"
+  | "procrastination"
+  | "other";
+
 export interface WeeklyScheduleSlot {
   id: string;
   hour: number; // 8..23
@@ -493,6 +500,9 @@ export interface WeeklyScheduleSlot {
   completed?: boolean;
   linkedId?: string;
   timeLabel?: string; // e.g. "11:37 ص" or "9:00 ص - 2:00 م"
+  dropped?: boolean;
+  missedReason?: OverdueReason;
+  missedNote?: string;
 }
 
 export interface WeeklyRoleGoal {

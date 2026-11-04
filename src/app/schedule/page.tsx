@@ -42,6 +42,9 @@ import {
   TrendingUp,
   Search,
   TrendingDown,
+  AlertCircle,
+  AlertTriangle,
+  Lightbulb,
 } from "lucide-react";
 import { toast } from "sonner";
 import { BrainMark } from "@/components/logo";
@@ -55,6 +58,7 @@ import {
   ScheduleBlockType,
   RoutineRule,
   AutoScheduleOptions,
+  OverdueReason,
 } from "@/lib/types";
 import {
   startOfWeek,
@@ -236,6 +240,62 @@ const COLOR_CLASSES: Record<string, { bg: string; text: string; border: string }
   indigo: { bg: "bg-indigo-500/20", text: "text-indigo-300", border: "border-indigo-500/40" },
 };
 
+export const OVERDUE_REASONS: Record<
+  OverdueReason,
+  { label: string; shortLabel: string; icon: string; tip: string; color: string }
+> = {
+  time_underestimated: {
+    label: "الوقت المقدر لم يكن كافياً",
+    shortLabel: "ضيق وقت",
+    icon: "🕒",
+    tip: "💡 جرب تقسيم المهمة إلى جزأين كل جزء 25 دقيقة (تقنية بومودورو) لحساب وقت أكثر دقة.",
+    color: "amber",
+  },
+  low_energy: {
+    label: "انخفاض الطاقة والإرهاق",
+    shortLabel: "طاقة منخفضة",
+    icon: "⚡",
+    tip: "💡 جدولة المهام التي تتطلب تركيزاً ذهنياً عالياً في ساعات ذروة طاقتك الصباحية يرفع إنجازها بنسبة 60%.",
+    color: "sky",
+  },
+  emergency: {
+    label: "طوارئ ومقاطعات غير متوقعة",
+    shortLabel: "طوارئ",
+    icon: "🚨",
+    tip: "💡 الطوارئ جزء طبيعي من الحياة. تخصيص ساعة فراغ يومياً كـ (Buffer) يمتص الصدمات بدون تعطيل جدولك.",
+    color: "rose",
+  },
+  procrastination: {
+    label: "تسويف أو غموض في المهمة",
+    shortLabel: "تسويف / غموض",
+    icon: "🎯",
+    tip: "💡 حدد أول خطوة مصغرة جداً (مثل: فتح الملف أو كتابة أول سطر) لكسر حاجز البداية فوراً.",
+    color: "violet",
+  },
+  other: {
+    label: "تغير خطط أو أسباب أخرى",
+    shortLabel: "أسباب أخرى",
+    icon: "💭",
+    tip: "💡 المرونة في إعادة التخطيط هي سر الاستمرارية، لا تقسُ على نفسك واستمر في التقدم.",
+    color: "teal",
+  },
+};
+
+export const isSlotOverdue = (dateStr: string, hour: number, slot: WeeklyScheduleSlot): boolean => {
+  if (slot.type === "work" || slot.type === "routine") return false;
+  if (slot.completed || slot.dropped) return false;
+
+  const todayStr = today();
+  if (dateStr < todayStr) return true;
+
+  if (dateStr === todayStr) {
+    const currentHour = new Date().getHours();
+    if (hour < currentHour) return true;
+  }
+
+  return false;
+};
+
 export default function SchedulePage() {
   const { state, actions } = useBrain();
 
@@ -312,8 +372,9 @@ export default function SchedulePage() {
 
   // Modals state
   const [slotModalOpen, setSlotModalOpen] = useState(false);
+  const [overdueReviewModalOpen, setOverdueReviewModalOpen] = useState(false);
   const [analyticsModalOpen, setAnalyticsModalOpen] = useState(false);
-  const [analyticsTab, setAnalyticsTab] = useState<"energy" | "tasks">("energy");
+  const [analyticsTab, setAnalyticsTab] = useState<"energy" | "tasks" | "reflection">("energy");
   const [analyticsWeekOffset, setAnalyticsWeekOffset] = useState<number>(0);
   const [selectedMonthPrefix, setSelectedMonthPrefix] = useState<string>(() => currentMonth());
   const [tasksSearchQuery, setTasksSearchQuery] = useState<string>("");
@@ -324,6 +385,9 @@ export default function SchedulePage() {
     originalHour?: number;
     completed?: boolean;
     linkedId?: string;
+    dropped?: boolean;
+    missedReason?: OverdueReason;
+    missedNote?: string;
     date: string;
     hour: number;
     title: string;
@@ -408,6 +472,9 @@ export default function SchedulePage() {
       originalHour: hour,
       completed: slot.completed,
       linkedId: slot.linkedId,
+      dropped: slot.dropped,
+      missedReason: slot.missedReason,
+      missedNote: slot.missedNote,
       date: dateStr,
       hour,
       title: slot.title,
@@ -485,6 +552,13 @@ export default function SchedulePage() {
           completed: editingSlot.completed ?? false,
           linkedId: editingSlot.linkedId,
         });
+        if (editingSlot.dropped !== undefined || editingSlot.missedReason !== undefined) {
+          actions.updateScheduleSlot(targetWeekKey, editingSlot.date, finalHour, editingSlot.slotId, {
+            dropped: editingSlot.dropped,
+            missedReason: editingSlot.missedReason,
+            missedNote: editingSlot.missedNote,
+          });
+        }
 
         if (targetWeekKey !== currentWeekKey) {
           setCurrentWeekKey(targetWeekKey);
@@ -504,6 +578,9 @@ export default function SchedulePage() {
             color: editingSlot.color,
             notes: editingSlot.notes,
             timeLabel: finalTimeLabel || undefined,
+            dropped: editingSlot.dropped,
+            missedReason: editingSlot.missedReason,
+            missedNote: editingSlot.missedNote,
           }
         );
         toast.success("تم تحديث البلوك الزمني بنجاح");
@@ -542,8 +619,8 @@ export default function SchedulePage() {
   };
 
   // Toggle slot completion
-  const handleToggleSlotCompleted = (dateStr: string, hour: number, slotId: string, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleToggleSlotCompleted = (dateStr: string, hour: number, slotId: string, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
     actions.toggleScheduleSlotCompleted(currentWeekKey, dateStr, hour, slotId);
     const slots = getSlotsAt(dateStr, hour);
     const slot = slots.find((s) => s.id === slotId);
@@ -552,6 +629,92 @@ export default function SchedulePage() {
       toast.success("تم إنجاز المهمة! 🔥");
     }
   };
+
+  // Overdue incomplete tasks across the current week
+  const overdueSlots = useMemo(() => {
+    const list: { dateStr: string; hour: number; slot: WeeklyScheduleSlot; dayName: string }[] = [];
+    const todayStr = today();
+    const currentHour = new Date().getHours();
+
+    weekDays.forEach((wd) => {
+      if (wd.dateStr <= todayStr) {
+        for (let h = 8; h <= 23; h++) {
+          if (wd.dateStr === todayStr && h >= currentHour) continue;
+          const slots = getSlotsAt(wd.dateStr, h);
+          slots.forEach((s) => {
+            if (!s.completed && !s.dropped && s.type !== "work" && s.type !== "routine") {
+              list.push({ dateStr: wd.dateStr, hour: h, slot: s, dayName: wd.name });
+            }
+          });
+        }
+      }
+    });
+
+    return list;
+  }, [weekData.slots, weekDays]);
+
+  // Batch reschedule overdue tasks to today
+  const handleBatchRescheduleOverdue = () => {
+    if (overdueSlots.length === 0) {
+      toast.info("لا توجد مهام فائتة تحتاج للترحيل");
+      return;
+    }
+    const todayStr = today();
+    actions.batchRescheduleOverdueSlots(currentWeekKey, todayStr);
+    celebrate("streak");
+    toast.success(`تم ترحيل ${overdueSlots.length} مهمة فائتة إلى اليوم (${todayStr}) بنجاح! 🚀`);
+    setOverdueReviewModalOpen(false);
+  };
+
+  // Assign reflection reason to slot
+  const handleSetMissedReason = (dateStr: string, hour: number, slotId: string, reason: OverdueReason) => {
+    actions.setSlotMissedReason(currentWeekKey, dateStr, hour, slotId, reason);
+    const rMeta = OVERDUE_REASONS[reason];
+    toast.success(`تم تسجيل السبب: ${rMeta.icon} ${rMeta.label} (+5 XP للوعي الذاتي) 💡`);
+  };
+
+  // Toggle drop status of slot
+  const handleToggleDropSlot = (dateStr: string, hour: number, slotId: string) => {
+    actions.toggleSlotDropped(currentWeekKey, dateStr, hour, slotId);
+    toast.success("تم تعديل حالة الإسقاط الواعي للمهمة 🕊️");
+  };
+
+  // Reflection summary for Analytics
+  const reflectionStats = useMemo(() => {
+    const counts: Record<OverdueReason, number> = {
+      time_underestimated: 0,
+      low_energy: 0,
+      emergency: 0,
+      procrastination: 0,
+      other: 0,
+    };
+    let totalDiagnosed = 0;
+    let totalDropped = 0;
+
+    Object.values(weekData.slots || {}).forEach((daySlots) => {
+      Object.values(daySlots || {}).forEach((slotsVal) => {
+        const arr = Array.isArray(slotsVal) ? slotsVal : (slotsVal ? [slotsVal] : []);
+        arr.forEach((s) => {
+          if (s.dropped) totalDropped++;
+          if (s.missedReason && counts[s.missedReason] !== undefined) {
+            counts[s.missedReason]++;
+            totalDiagnosed++;
+          }
+        });
+      });
+    });
+
+    let topReason: OverdueReason | null = null;
+    let maxCount = 0;
+    (Object.entries(counts) as [OverdueReason, number][]).forEach(([r, cnt]) => {
+      if (cnt > maxCount) {
+        maxCount = cnt;
+        topReason = r;
+      }
+    });
+
+    return { counts, totalDiagnosed, totalDropped, topReason, maxCount };
+  }, [weekData.slots]);
 
   // Clear all times
   const handleConfirmClearWeek = () => {
@@ -1324,6 +1487,50 @@ export default function SchedulePage() {
         </div>
       </div>
 
+      {/* Overdue Tasks Action Center Banner (Shown when uncompleted tasks exist in past dates/hours) */}
+      {overdueSlots.length > 0 && (
+        <div className="print:hidden rounded-2xl border border-amber-500/30 bg-gradient-to-r from-amber-500/15 via-rose-500/10 to-purple-500/10 p-3 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-lg shadow-amber-950/20 animate-in fade-in slide-in-from-top duration-300">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="size-9 rounded-xl bg-amber-500/20 border border-amber-500/40 grid place-items-center text-amber-300 shrink-0">
+              <Clock className="size-4.5 animate-pulse text-amber-400" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs sm:text-sm font-black text-amber-200">
+                  لديك {overdueSlots.length} مهمة فائتة تحتاج قرارك ⏳
+                </span>
+                <span className="text-[0.62rem] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                  محطة التعلم والترحيل
+                </span>
+              </div>
+              <p className="text-[0.68rem] text-zinc-400 mt-0.5 leading-relaxed">
+                لا تجلد ذاتك! يمكنك ترحيلها إلى اليوم بلمسة واحدة، أو تشخيص سبب عدم الإنجاز للتعلم منه وتصحيحه، أو إسقاطها بوعي.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 w-full sm:w-auto shrink-0 justify-end">
+            <Button
+              size="sm"
+              onClick={handleBatchRescheduleOverdue}
+              className="h-8 text-xs font-bold bg-amber-500 hover:bg-amber-400 text-black gap-1.5 shadow-md shadow-amber-950/40"
+            >
+              <Zap className="size-3.5 fill-black" />
+              <span>ترحيل الكل إلى اليوم ({today()})</span>
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setOverdueReviewModalOpen(true)}
+              className="h-8 text-xs font-bold border-amber-500/40 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20 gap-1.5"
+            >
+              <Eye className="size-3.5" />
+              <span>مراجعة وتشخيص ({overdueSlots.length})</span>
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Printable Header Banner (Only visible in Print Mode) */}
       <div className="hidden print:flex items-center justify-between border border-white/15 pb-3 mb-4 text-right bg-[#13111c] p-3 rounded-2xl shadow-sm">
         <div className="flex items-center gap-3">
@@ -1485,22 +1692,42 @@ export default function SchedulePage() {
                         {slots.map((slot) => {
                           const colorStyle = COLOR_CLASSES[slot.color || "violet"] || COLOR_CLASSES.violet;
                           const isFixed = slot.type === "work" || slot.type === "routine";
+                          const isOverdue = !isFixed && isSlotOverdue(activeDateStr, hour, slot);
 
                           return (
                             <div
                               key={slot.id}
                               onClick={(e) => openEditSlotDialog(activeDateStr, hour, slot, e)}
                               className={cn(
-                                "flex items-center justify-between gap-2 rounded-lg border p-2 text-xs transition shadow-sm",
+                                "flex items-center justify-between gap-2 rounded-lg border p-2 text-xs transition shadow-sm cursor-pointer",
                                 colorStyle.bg,
                                 colorStyle.border,
-                                !isFixed && slot.completed && "opacity-50 line-through bg-black/40"
+                                !isFixed && slot.completed && "opacity-50 line-through bg-black/40",
+                                slot.dropped && "opacity-40 line-through bg-zinc-900/60 border-zinc-700/30",
+                                isOverdue && "border-amber-500/50 bg-amber-500/10 ring-1 ring-amber-500/20"
                               )}
                             >
                               <div className="flex flex-col min-w-0 flex-1">
-                                <span className={cn("font-bold truncate", !isFixed && slot.completed ? "text-zinc-400" : colorStyle.text)}>
-                                  {slot.title}
-                                </span>
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className={cn("font-bold truncate", (!isFixed && slot.completed) || slot.dropped ? "text-zinc-400" : colorStyle.text)}>
+                                    {slot.title}
+                                  </span>
+                                  {isOverdue && (
+                                    <span className="text-[0.55rem] font-bold px-1.5 py-0.2 rounded bg-amber-500/25 text-amber-300 border border-amber-500/40">
+                                      ⏳ فائتة
+                                    </span>
+                                  )}
+                                  {slot.missedReason && OVERDUE_REASONS[slot.missedReason] && (
+                                    <span className="text-[0.55rem] font-bold px-1.5 py-0.2 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                                      {OVERDUE_REASONS[slot.missedReason].icon} {OVERDUE_REASONS[slot.missedReason].shortLabel}
+                                    </span>
+                                  )}
+                                  {slot.dropped && (
+                                    <span className="text-[0.55rem] font-bold px-1.5 py-0.2 rounded bg-zinc-700/40 text-zinc-400 border border-white/10">
+                                      🍂 مسقطة بوعي
+                                    </span>
+                                  )}
+                                </div>
                                 {slot.timeLabel && (
                                   <span className="text-[0.6rem] font-mono text-zinc-300 mt-0.5">
                                     🕒 {slot.timeLabel}
@@ -2104,6 +2331,7 @@ export default function SchedulePage() {
                             {slots.map((slot) => {
                               const colorStyle = COLOR_CLASSES[slot.color || "violet"] || COLOR_CLASSES.violet;
                               const isFixed = slot.type === "work" || slot.type === "routine";
+                              const isOverdue = !isFixed && isSlotOverdue(wd.dateStr, hour, slot);
                               return (
                                 <div
                                   key={slot.id}
@@ -2112,19 +2340,33 @@ export default function SchedulePage() {
                                     "flex items-start justify-between gap-1 rounded-md border p-1 text-[0.7rem] transition shadow-sm print:p-0.5 print:text-[0.6rem]",
                                     colorStyle.bg,
                                     colorStyle.border,
-                                    !isFixed && slot.completed && "opacity-50 line-through bg-black/40"
+                                    !isFixed && slot.completed && "opacity-50 line-through bg-black/40",
+                                    slot.dropped && "opacity-40 line-through bg-zinc-900/60 border-zinc-700/30",
+                                    isOverdue && "border-amber-500/50 bg-amber-500/10 ring-1 ring-amber-500/20"
                                   )}
                                   title={slot.notes ? `${slot.title} (${slot.notes})` : slot.title}
                                 >
                                   <div className="flex flex-col min-w-0 flex-1 leading-tight">
-                                    <span
-                                      className={cn(
-                                        "font-bold truncate",
-                                        !isFixed && slot.completed ? "text-zinc-400 line-through" : colorStyle.text
+                                    <div className="flex items-center gap-1 flex-wrap">
+                                      <span
+                                        className={cn(
+                                          "font-bold truncate",
+                                          (!isFixed && slot.completed) || slot.dropped ? "text-zinc-400 line-through" : colorStyle.text
+                                        )}
+                                      >
+                                        {slot.title}
+                                      </span>
+                                      {isOverdue && (
+                                        <span className="text-[0.5rem] font-bold px-1 rounded bg-amber-500/25 text-amber-300 border border-amber-500/30">
+                                          ⏳ فائتة
+                                        </span>
                                       )}
-                                    >
-                                      {slot.title}
-                                    </span>
+                                      {slot.missedReason && OVERDUE_REASONS[slot.missedReason] && (
+                                        <span className="text-[0.5rem] font-bold px-1 rounded bg-purple-500/20 text-purple-300">
+                                          {OVERDUE_REASONS[slot.missedReason].icon}
+                                        </span>
+                                      )}
+                                    </div>
                                     {slot.timeLabel && (
                                       <span className="text-[0.58rem] font-mono text-zinc-300/90 truncate mt-0.5 print:text-zinc-400">
                                         🕒 {slot.timeLabel}
@@ -2521,6 +2763,82 @@ export default function SchedulePage() {
                     تكرار هذا النشاط في كل أيام الأسبوع
                   </span>
                 </label>
+              )}
+
+              {/* Row 5.5: Smart Micro-Reflection & Conscious Drop (For actionable tasks) */}
+              {editingSlot.slotId && editingSlot.type !== "work" && editingSlot.type !== "routine" && !editingSlot.completed && (
+                <div className="rounded-xl border border-amber-500/30 bg-gradient-to-b from-amber-500/10 via-purple-500/5 to-transparent p-2.5 flex flex-col gap-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[0.68rem] font-bold text-amber-300 flex items-center gap-1.5">
+                      <Lightbulb className="size-3.5 text-amber-400" />
+                      <span>محطة التعلم وتشخيص سبب عدم الإنجاز 💡</span>
+                    </span>
+                    {editingSlot.dropped && (
+                      <span className="text-[0.6rem] text-zinc-400 bg-zinc-800/80 px-1.5 py-0.5 rounded border border-white/10">
+                        مسقطة بوعي 🍂
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Reason Buttons */}
+                  <div className="flex flex-wrap gap-1">
+                    {(Object.entries(OVERDUE_REASONS) as [OverdueReason, typeof OVERDUE_REASONS[OverdueReason]][]).map(([key, meta]) => {
+                      const isSelected = editingSlot.missedReason === key;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => {
+                            setEditingSlot({
+                              ...editingSlot,
+                              missedReason: isSelected ? undefined : key,
+                            });
+                          }}
+                          className={cn(
+                            "text-[0.62rem] px-2 py-1 rounded-lg border transition flex items-center gap-1 font-medium",
+                            isSelected
+                              ? "bg-amber-500/25 border-amber-400/60 text-amber-200 shadow-sm"
+                              : "border-white/10 bg-black/40 text-zinc-400 hover:text-zinc-200 hover:border-white/20"
+                          )}
+                        >
+                          <span>{meta.icon}</span>
+                          <span>{meta.shortLabel}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Active Reason Smart Tip */}
+                  {editingSlot.missedReason && OVERDUE_REASONS[editingSlot.missedReason] && (
+                    <div className="p-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[0.65rem] text-amber-200 leading-relaxed animate-in fade-in">
+                      {OVERDUE_REASONS[editingSlot.missedReason].tip}
+                    </div>
+                  )}
+
+                  {/* Conscious Drop Button */}
+                  <div className="flex items-center justify-between pt-1 border-t border-white/5">
+                    <span className="text-[0.6rem] text-zinc-500">
+                      هل قررت عدم فعلها لعدم أهميتها؟
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingSlot({
+                          ...editingSlot,
+                          dropped: !editingSlot.dropped,
+                        });
+                      }}
+                      className={cn(
+                        "text-[0.62rem] px-2 py-0.5 rounded border font-medium transition",
+                        editingSlot.dropped
+                          ? "bg-zinc-800 text-zinc-300 border-zinc-600 hover:bg-zinc-700"
+                          : "border-rose-500/30 text-rose-300 bg-rose-500/10 hover:bg-rose-500/20"
+                      )}
+                    >
+                      {editingSlot.dropped ? "إلغاء الإسقاط الواعي" : "🍂 إسقاط واعٍ بدون ذنب"}
+                    </button>
+                  </div>
+                </div>
               )}
 
               {/* Row 6: Notes (Compact single line) */}
@@ -3124,6 +3442,163 @@ export default function SchedulePage() {
         </DialogContent>
       </Dialog>
 
+      {/* 8.5. Overdue Review & Triage Dialog */}
+      <Dialog open={overdueReviewModalOpen} onOpenChange={setOverdueReviewModalOpen}>
+        <DialogContent className="max-w-2xl bg-[#0f0e17] border-amber-500/30 text-right max-h-[85vh] flex flex-col p-4 sm:p-5" dir="rtl">
+          <DialogHeader className="pb-2 border-b border-white/10">
+            <DialogTitle className="text-base font-black text-white flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Clock className="size-5 text-amber-400" />
+                <span>مركز مراجعة وتشخيص المهام الفائتة ({overdueSlots.length})</span>
+              </div>
+              <span className="text-xs text-amber-300 font-mono font-bold bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-full">
+                محطة الوعي الذاتي 💡
+              </span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-zinc-400">
+              راجع المهام التي لم تُنجز دون أي شعور بالذنب؛ حدد سبب التعثر للتعلم منه، رحّلها لليوم أو الغد، أو أسقطها بوعي.
+            </DialogDescription>
+          </DialogHeader>
+
+          {overdueSlots.length === 0 ? (
+            <div className="py-12 flex flex-col items-center justify-center text-center gap-3">
+              <div className="size-12 rounded-full bg-emerald-500/20 border border-emerald-500/40 grid place-items-center text-emerald-300">
+                <Check className="size-6 stroke-[3]" />
+              </div>
+              <span className="text-sm font-bold text-white">رائع جداً! لا توجد أي مهام فائتة حالياً 🎉</span>
+              <p className="text-xs text-zinc-400 max-w-sm">
+                جدولك منظم بالكامل ومحدث بنسبة 100%. استمر في هذا الأداء الرائع!
+              </p>
+            </div>
+          ) : (
+            <div className="flex-1 overflow-y-auto thin-scrollbar flex flex-col gap-2.5 py-2">
+              <div className="flex items-center justify-between p-2 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-200">
+                <span>⚡ إجراء جماعي سريع لجميع المهام:</span>
+                <Button
+                  size="sm"
+                  onClick={handleBatchRescheduleOverdue}
+                  className="h-7 text-xs bg-amber-500 hover:bg-amber-400 text-black font-bold gap-1"
+                >
+                  <Zap className="size-3 fill-black" />
+                  <span>ترحيل الكل لليوم ({today()})</span>
+                </Button>
+              </div>
+
+              {overdueSlots.map(({ dateStr, hour, slot, dayName }) => {
+                const isSelectedReason = slot.missedReason;
+                return (
+                  <div
+                    key={`${dateStr}-${hour}-${slot.id}`}
+                    className="p-3 rounded-xl border border-white/10 bg-white/[0.02] flex flex-col gap-2 hover:border-amber-500/30 transition"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-[0.68rem] font-bold text-zinc-400 shrink-0 bg-black/40 px-2 py-0.5 rounded border border-white/5 font-mono">
+                          {dayName} ({dateStr}) · {formatHour(hour)}
+                        </span>
+                        <span className="font-bold text-xs text-white truncate">
+                          {slot.title}
+                        </span>
+                        {slot.timeLabel && (
+                          <span className="text-[0.6rem] font-mono text-zinc-400">
+                            🕒 {slot.timeLabel}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const todayStr = today();
+                            const origWeek = startOfWeek(new Date(dateStr + "T00:00:00"));
+                            const targetWeek = startOfWeek(new Date(todayStr + "T00:00:00"));
+                            actions.deleteScheduleSlot(origWeek, dateStr, hour, slot.id);
+                            actions.addScheduleSlot(targetWeek, todayStr, hour, {
+                              id: slot.id,
+                              title: slot.title,
+                              type: slot.type,
+                              color: slot.color,
+                              notes: slot.notes,
+                              timeLabel: slot.timeLabel,
+                              completed: false,
+                              dropped: false,
+                              missedReason: slot.missedReason,
+                              missedNote: `تم ترحيلها من ${dateStr}`,
+                            });
+                            toast.success(`تم ترحيل "${slot.title}" لليوم! 🚀`);
+                          }}
+                          className="text-[0.62rem] px-2 py-1 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 hover:bg-amber-500/30 font-bold flex items-center gap-1"
+                        >
+                          <Zap className="size-2.5" />
+                          <span>نقل لليوم</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleToggleSlotCompleted(dateStr, hour, slot.id)}
+                          className="text-[0.62rem] px-2 py-1 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 font-bold flex items-center gap-1"
+                        >
+                          <Check className="size-2.5 stroke-[3]" />
+                          <span>أُنجزت</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleToggleDropSlot(dateStr, hour, slot.id)}
+                          className="text-[0.62rem] px-2 py-1 rounded bg-white/5 text-zinc-400 border border-white/10 hover:text-rose-300 hover:border-rose-500/30"
+                          title="إسقاط لعدم الأهمية"
+                        >
+                          🍂 إسقاط
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Micro-Reflection Reason Quick Selector */}
+                    <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-white/5">
+                      <span className="text-[0.58rem] text-zinc-500 shrink-0">سبب التعثر:</span>
+                      {(Object.entries(OVERDUE_REASONS) as [OverdueReason, typeof OVERDUE_REASONS[OverdueReason]][]).map(([key, meta]) => {
+                        const isMatch = isSelectedReason === key;
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => handleSetMissedReason(dateStr, hour, slot.id, key)}
+                            className={cn(
+                              "text-[0.58rem] px-1.5 py-0.5 rounded border transition flex items-center gap-1",
+                              isMatch
+                                ? "bg-amber-500/25 border-amber-400 text-amber-200 font-bold"
+                                : "border-white/5 bg-black/30 text-zinc-400 hover:text-zinc-200 hover:border-white/20"
+                            )}
+                          >
+                            <span>{meta.icon}</span>
+                            <span>{meta.shortLabel}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <DialogFooter className="pt-2 border-t border-white/10 flex items-center justify-between">
+            <span className="text-[0.65rem] text-zinc-500 font-mono">
+              💡 الوعي بأسباب التعثر هو أساس التخطيط الواقعي
+            </span>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setOverdueReviewModalOpen(false)}
+              className="text-xs h-8"
+            >
+              إغلاق
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* 8. Energy & Monthly Completion Analytics Dialog */}
       <Dialog open={analyticsModalOpen} onOpenChange={setAnalyticsModalOpen}>
         <DialogContent className="max-w-3xl bg-[#0f0e17] border-white/10 text-right max-h-[90vh] overflow-y-auto thin-scrollbar" dir="rtl">
@@ -3169,6 +3644,19 @@ export default function SchedulePage() {
             >
               <CheckCircle2 className="size-4" />
               <span>سجل المهام المنجزة شهرياً ({completedStats.totalCompletedThisMonth})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setAnalyticsTab("reflection")}
+              className={cn(
+                "flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-bold transition",
+                analyticsTab === "reflection"
+                  ? "bg-amber-600 text-white shadow-md shadow-amber-900/50"
+                  : "text-zinc-400 hover:text-white hover:bg-white/[0.04]"
+              )}
+            >
+              <Lightbulb className="size-4" />
+              <span>أسباب التعثر والتعلم الذاتي ({reflectionStats.totalDiagnosed})</span>
             </button>
           </div>
 
@@ -3479,6 +3967,90 @@ export default function SchedulePage() {
               </div>
             </div>
           )}
+
+          {/* TAB 3: REFLECTION & MISSED TASKS ANALYSIS */}
+          {analyticsTab === "reflection" && (() => {
+            const topReasonMeta = reflectionStats.topReason ? OVERDUE_REASONS[reflectionStats.topReason as OverdueReason] : null;
+            return (
+            <div className="flex flex-col gap-4 py-2">
+              {/* Summary Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="p-3 rounded-xl border border-white/10 bg-white/[0.02] flex flex-col gap-1">
+                  <span className="text-[0.68rem] text-zinc-400 font-bold">مهام تم تشخيص سببها</span>
+                  <span className="text-xl font-black text-amber-300 font-mono">
+                    {reflectionStats.totalDiagnosed}
+                  </span>
+                  <span className="text-[0.6rem] text-zinc-500">منحتك +{reflectionStats.totalDiagnosed * 5} XP للوعي الذاتي</span>
+                </div>
+
+                <div className="p-3 rounded-xl border border-white/10 bg-white/[0.02] flex flex-col gap-1">
+                  <span className="text-[0.68rem] text-zinc-400 font-bold">مهام أُسقطت بوعي 🍂</span>
+                  <span className="text-xl font-black text-zinc-300 font-mono">
+                    {reflectionStats.totalDropped}
+                  </span>
+                  <span className="text-[0.6rem] text-zinc-500">التخلي عن غير المهم فن إنتاجي</span>
+                </div>
+
+                <div className="p-3 rounded-xl border border-white/10 bg-white/[0.02] flex flex-col gap-1">
+                  <span className="text-[0.68rem] text-zinc-400 font-bold">السبب الأبرز للتعثر</span>
+                  <span className="text-sm font-black text-white truncate">
+                    {topReasonMeta ? topReasonMeta.label : "لا يوجد تعثر مسجل 🎉"}
+                  </span>
+                  <span className="text-[0.6rem] text-amber-400">
+                    {topReasonMeta ? `تكرر ${reflectionStats.maxCount} مرات` : "أداء ممتاز"}
+                  </span>
+                </div>
+              </div>
+
+              {/* Reasons Breakdown Bars */}
+              <div className="rounded-xl border border-white/10 bg-white/[0.01] p-3 flex flex-col gap-2.5">
+                <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                  <TrendingUp className="size-3.5 text-amber-400" />
+                  <span>توزيع أسباب عدم إنجاز المهام هذا الأسبوع:</span>
+                </span>
+
+                <div className="flex flex-col gap-2">
+                  {(Object.entries(OVERDUE_REASONS) as [OverdueReason, typeof OVERDUE_REASONS[OverdueReason]][]).map(([key, meta]) => {
+                    const count = reflectionStats.counts[key] || 0;
+                    const pct = reflectionStats.totalDiagnosed > 0 ? Math.round((count / reflectionStats.totalDiagnosed) * 100) : 0;
+                    return (
+                      <div key={key} className="flex flex-col gap-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="flex items-center gap-1.5 text-zinc-300">
+                            <span>{meta.icon}</span>
+                            <span>{meta.label}</span>
+                          </span>
+                          <span className="font-mono text-xs font-bold text-amber-300">
+                            {count} ({pct}%)
+                          </span>
+                        </div>
+                        <div className="w-full h-1.5 rounded-full bg-white/5 overflow-hidden">
+                          <div
+                            className="h-full bg-amber-500 transition-all duration-500 rounded-full"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Actionable Coaching Recommendation */}
+              {topReasonMeta && (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 flex flex-col gap-1.5">
+                  <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                    <Lightbulb className="size-4 text-amber-400" />
+                    <span>توصية موجهة لأسبوعك القادم بناءً على تحليلك:</span>
+                  </span>
+                  <p className="text-xs text-amber-100 leading-relaxed">
+                    {topReasonMeta.tip}
+                  </p>
+                </div>
+              )}
+            </div>
+            );
+          })()}
 
           <DialogFooter className="flex items-center justify-between border-t border-white/10 pt-3">
             <span className="text-[0.65rem] text-zinc-500 font-mono">

@@ -50,6 +50,7 @@ WeeklyReviewDraft,
   RoutineTemplateSlot,
   RoutineRule,
   AutoScheduleOptions,
+  OverdueReason,
 } from "@/lib/types";
 import { clarityScore, intersectionLabel, intersectionSuggestion } from "@/lib/derive";
 
@@ -3342,6 +3343,9 @@ export function addScheduleSlot(
     linkedId?: string;
     completed?: boolean;
     id?: string;
+    dropped?: boolean;
+    missedReason?: OverdueReason;
+    missedNote?: string;
   }
 ): R {
   const state = clone(s);
@@ -3357,6 +3361,9 @@ export function addScheduleSlot(
     notes: input.notes,
     linkedId: input.linkedId,
     completed: input.completed ?? false,
+    dropped: input.dropped ?? false,
+    missedReason: input.missedReason,
+    missedNote: input.missedNote,
   };
   arr.push(slot);
   return { state, id: slot.id };
@@ -3392,6 +3399,90 @@ export function deleteScheduleSlot(
   const arr = getSlotsArray(week, date, hour);
   week.slots[date][hour] = arr.filter((item) => item.id !== slotId);
   return { state, id: slotId };
+}
+
+export function setSlotMissedReason(
+  s: BrainState,
+  weekKey: string,
+  date: string,
+  hour: number,
+  slotId: string,
+  reason: OverdueReason,
+  note?: string
+): R {
+  const state = clone(s);
+  const week = getOrInitWeekSchedule(state, weekKey);
+  const arr = getSlotsArray(week, date, hour);
+  const slot = arr.find((item) => item.id === slotId);
+  if (slot) {
+    slot.missedReason = reason;
+    if (note !== undefined) slot.missedNote = note;
+    // Reward self-reflection XP!
+    state.xp = (state.xp || 0) + 5;
+  }
+  return { state, id: slotId };
+}
+
+export function toggleSlotDropped(
+  s: BrainState,
+  weekKey: string,
+  date: string,
+  hour: number,
+  slotId: string
+): R {
+  const state = clone(s);
+  const week = getOrInitWeekSchedule(state, weekKey);
+  const arr = getSlotsArray(week, date, hour);
+  const slot = arr.find((item) => item.id === slotId);
+  if (slot) {
+    slot.dropped = !slot.dropped;
+  }
+  return { state, id: slotId };
+}
+
+export function batchRescheduleOverdueSlots(
+  s: BrainState,
+  weekKey: string,
+  targetDate: string
+): R {
+  const state = clone(s);
+  const week = getOrInitWeekSchedule(state, weekKey);
+  const targetWeekKey = startOfWeek(new Date(targetDate + "T00:00:00"));
+  const targetWeek = getOrInitWeekSchedule(state, targetWeekKey);
+
+  let movedCount = 0;
+
+  for (const [dateStr, daySlots] of Object.entries(week.slots || {})) {
+    if (dateStr >= targetDate) continue;
+
+    for (const [hourStr, slotsVal] of Object.entries(daySlots || {})) {
+      const hour = parseInt(hourStr, 10);
+      const arr = Array.isArray(slotsVal) ? slotsVal : (slotsVal ? [slotsVal] : []);
+      const remaining: WeeklyScheduleSlot[] = [];
+
+      arr.forEach((slot) => {
+        if (
+          !slot.completed &&
+          !slot.dropped &&
+          slot.type !== "work" &&
+          slot.type !== "routine"
+        ) {
+          const destArr = getSlotsArray(targetWeek, targetDate, hour);
+          destArr.push({
+            ...slot,
+            missedNote: slot.missedNote || `تم ترحيلها من ${dateStr}`,
+          });
+          movedCount++;
+        } else {
+          remaining.push(slot);
+        }
+      });
+
+      week.slots[dateStr][hour] = remaining;
+    }
+  }
+
+  return { state, id: String(movedCount) };
 }
 
 export function toggleScheduleSlotCompleted(
