@@ -2489,17 +2489,17 @@ export default function SchedulePage() {
         
       </div>
 
-      {/* 3. Slot Add / Edit Dialog (Compact, Sleek & Native Time Picker) */}
+      {/* 3. Slot Add / Edit Dialog (Scrollable, Constrained Height & Pinned Header/Footer) */}
       <Dialog open={slotModalOpen} onOpenChange={setSlotModalOpen}>
-        <DialogContent className="max-w-md bg-[#0f0e17] border-white/10 text-right p-4 sm:p-5" dir="rtl">
-          <DialogHeader className="pb-1">
+        <DialogContent className="max-w-md sm:max-w-lg bg-[#0f0e17] border-white/10 text-right p-0 max-h-[82vh] flex flex-col overflow-hidden shadow-2xl" dir="rtl">
+          <DialogHeader className="p-3.5 sm:p-4 pb-2.5 border-b border-white/10 shrink-0">
             <DialogTitle className="text-sm sm:text-base font-black text-white flex items-center justify-between">
               <span className="flex items-center gap-2">
                 <CalendarClock className="size-4 text-violet-400" />
                 <span>{editingSlot?.slotId ? "تعديل البلوك الزمني" : "إضافة مهمة للجدول"}</span>
               </span>
               {editingSlot && (
-                <span className="text-[0.62rem] font-normal text-zinc-500 font-mono">
+                <span className="text-[0.65rem] font-bold text-amber-300 font-mono bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-md">
                   {editingSlot.date}
                 </span>
               )}
@@ -2507,7 +2507,7 @@ export default function SchedulePage() {
           </DialogHeader>
 
           {editingSlot && (
-            <div className="flex flex-col gap-2.5 pt-1">
+            <div className="flex-1 overflow-y-auto thin-scrollbar p-3.5 sm:p-4 flex flex-col gap-2.5">
               {/* Row 1: Title input */}
               <div className="space-y-1">
                 <Label className="text-xs text-zinc-300 font-bold">اسم المهمة / النشاط</Label>
@@ -2898,7 +2898,7 @@ export default function SchedulePage() {
             </div>
           )}
 
-          <DialogFooter className="flex items-center justify-between sm:justify-between gap-2 border-t border-white/10 pt-2.5 mt-1">
+          <DialogFooter className="p-3 sm:p-3.5 border-t border-white/10 bg-[#0c0b14] shrink-0 flex items-center justify-between gap-2">
             {editingSlot?.slotId ? (
               <Button
                 variant="destructive"
@@ -2916,14 +2916,14 @@ export default function SchedulePage() {
                 variant="ghost"
                 size="sm"
                 onClick={() => setSlotModalOpen(false)}
-                className="text-xs h-8"
+                className="text-xs h-8 hover:bg-white/5"
               >
                 إلغاء
               </Button>
               <Button
                 size="sm"
                 onClick={handleSaveSlot}
-                className="bg-brain-gradient text-white text-xs font-bold h-8"
+                className="bg-brain-gradient text-white text-xs font-bold h-8 shadow-md shadow-purple-900/40"
               >
                 {editingSlot?.slotId ? "حفظ التعديل" : "إضافة للجدول"}
               </Button>
@@ -3536,76 +3536,81 @@ export default function SchedulePage() {
                 return (
                   <div
                     key={`${dateStr}-${hour}-${slot.id}`}
-                    className="p-3.5 rounded-xl border border-white/10 bg-[#12111d] flex flex-col gap-2.5 hover:border-amber-500/30 transition shadow-sm"
+                    className="p-3 sm:p-3.5 rounded-xl border border-white/10 bg-[#12111d] flex flex-col gap-2 hover:border-amber-500/30 transition shadow-sm"
                   >
-                    {/* Top Row: Title + Date/Time Badges */}
-                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
-                      <div className="flex flex-col gap-1.5 min-w-0 flex-1">
-                        <span className="font-bold text-sm text-white break-words">
-                          {slot.title}
+                    {/* Tier 1: Task Title & Date/Time Info (Full Width, No Overlap Possible) */}
+                    <div className="flex flex-col gap-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="font-bold text-sm text-white break-words leading-snug">
+                          {slot.title || "مهمة بدون عنوان"}
                         </span>
-                        <div className="flex items-center gap-1.5 flex-wrap text-[0.62rem]">
-                          <span className="font-bold text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-md font-mono">
-                            {dayName} ({dateStr})
+                        {slot.dropped && (
+                          <span className="text-[0.6rem] font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/30 shrink-0">
+                            🍂 مسقطة بوعي
                           </span>
-                          <span className="font-mono text-zinc-300 bg-black/50 px-2 py-0.5 rounded-md border border-white/10">
-                            🕒 {slot.timeLabel || formatHourArabic(hour)}
-                          </span>
-                        </div>
+                        )}
                       </div>
-
-                      {/* Action Buttons: Clean, nicely spaced row that never overlaps */}
-                      <div className="flex items-center gap-1.5 flex-wrap shrink-0 pt-1 sm:pt-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const todayStr = today();
-                            const origWeek = startOfWeek(new Date(dateStr + "T00:00:00"));
-                            const targetWeek = startOfWeek(new Date(todayStr + "T00:00:00"));
-                            actions.deleteScheduleSlot(origWeek, dateStr, hour, slot.id);
-                            actions.addScheduleSlot(targetWeek, todayStr, hour, {
-                              id: slot.id,
-                              title: slot.title,
-                              type: slot.type,
-                              color: slot.color,
-                              notes: slot.notes,
-                              timeLabel: slot.timeLabel,
-                              completed: false,
-                              dropped: false,
-                              missedReason: slot.missedReason,
-                              missedNote: `تم ترحيلها من ${dateStr}`,
-                            });
-                            toast.success(`تم ترحيل "${slot.title}" لليوم! 🚀`);
-                          }}
-                          className="text-[0.68rem] px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 font-bold flex items-center gap-1 active:scale-95 transition"
-                        >
-                          <Zap className="size-3" />
-                          <span>نقل لليوم</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleToggleSlotCompleted(dateStr, hour, slot.id)}
-                          className="text-[0.68rem] px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 font-bold flex items-center gap-1 active:scale-95 transition"
-                        >
-                          <Check className="size-3 stroke-[3]" />
-                          <span>أُنجزت</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleToggleDropSlot(dateStr, hour, slot.id)}
-                          className="text-[0.68rem] px-2.5 py-1 rounded-lg bg-white/5 text-zinc-400 border border-white/10 hover:text-rose-300 hover:border-rose-500/30 active:scale-95 transition"
-                          title="إسقاط لعدم الأهمية"
-                        >
-                          🍂 إسقاط
-                        </button>
+                      <div className="flex items-center gap-1.5 flex-wrap text-[0.65rem]">
+                        <span className="font-bold text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-md font-mono">
+                          📅 {dayName} ({dateStr})
+                        </span>
+                        <span className="font-mono text-zinc-300 bg-black/50 px-2 py-0.5 rounded-md border border-white/10">
+                          🕒 {slot.timeLabel || formatHourArabic(hour)}
+                        </span>
                       </div>
                     </div>
 
-                    {/* Micro-Reflection Reason Quick Selector */}
+                    {/* Tier 2: Dedicated Action Buttons Row (Clear Spacing, Full Width Wrapping) */}
+                    <div className="flex items-center gap-2 flex-wrap pt-2 border-t border-white/5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const todayStr = today();
+                          const origWeek = startOfWeek(new Date(dateStr + "T00:00:00"));
+                          const targetWeek = startOfWeek(new Date(todayStr + "T00:00:00"));
+                          actions.deleteScheduleSlot(origWeek, dateStr, hour, slot.id);
+                          actions.addScheduleSlot(targetWeek, todayStr, hour, {
+                            id: slot.id,
+                            title: slot.title,
+                            type: slot.type,
+                            color: slot.color,
+                            notes: slot.notes,
+                            timeLabel: slot.timeLabel,
+                            completed: false,
+                            dropped: false,
+                            missedReason: slot.missedReason,
+                            missedNote: `تم ترحيلها من ${dateStr}`,
+                          });
+                          toast.success(`تم ترحيل "${slot.title}" لليوم! 🚀`);
+                        }}
+                        className="text-xs px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 font-bold flex items-center gap-1 active:scale-95 transition"
+                      >
+                        <Zap className="size-3.5 text-amber-400 fill-amber-400" />
+                        <span>نقل لليوم</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleSlotCompleted(dateStr, hour, slot.id)}
+                        className="text-xs px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 font-bold flex items-center gap-1 active:scale-95 transition"
+                      >
+                        <Check className="size-3.5 stroke-[3]" />
+                        <span>أُنجزت</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleDropSlot(dateStr, hour, slot.id)}
+                        className="text-xs px-2.5 py-1 rounded-lg bg-white/5 text-zinc-400 border border-white/10 hover:text-rose-300 hover:border-rose-500/30 active:scale-95 transition"
+                        title="إسقاط لعدم الأهمية"
+                      >
+                        🍂 إسقاط
+                      </button>
+                    </div>
+
+                    {/* Tier 3: Micro-Reflection Reason Quick Selector */}
                     <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-white/5">
-                      <span className="text-[0.6rem] font-bold text-zinc-400 shrink-0">سبب التعثر:</span>
+                      <span className="text-[0.62rem] font-bold text-zinc-400 shrink-0">سبب التعثر:</span>
                       {(Object.entries(OVERDUE_REASONS) as [OverdueReason, typeof OVERDUE_REASONS[OverdueReason]][]).map(([key, meta]) => {
                         const isMatch = isSelectedReason === key;
                         return (
