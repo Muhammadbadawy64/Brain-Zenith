@@ -3446,16 +3446,16 @@ export default function SchedulePage() {
       <Dialog open={overdueReviewModalOpen} onOpenChange={setOverdueReviewModalOpen}>
         <DialogContent className="max-w-2xl bg-[#0f0e17] border-amber-500/30 text-right max-h-[85vh] flex flex-col p-4 sm:p-5" dir="rtl">
           <DialogHeader className="pb-2 border-b border-white/10">
-            <DialogTitle className="text-base font-black text-white flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Clock className="size-5 text-amber-400" />
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <DialogTitle className="text-base font-black text-white flex items-center gap-2">
+                <Clock className="size-5 text-amber-400 shrink-0" />
                 <span>مركز مراجعة وتشخيص المهام الفائتة ({overdueSlots.length})</span>
-              </div>
-              <span className="text-xs text-amber-300 font-mono font-bold bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-full">
+              </DialogTitle>
+              <span className="text-xs text-amber-300 font-mono font-bold bg-amber-500/15 border border-amber-500/30 px-2.5 py-0.5 rounded-full w-fit">
                 محطة الوعي الذاتي 💡
               </span>
-            </DialogTitle>
-            <DialogDescription className="text-xs text-zinc-400">
+            </div>
+            <DialogDescription className="text-xs text-zinc-400 mt-1">
               راجع المهام التي لم تُنجز دون أي شعور بالذنب؛ حدد سبب التعثر للتعلم منه، رحّلها لليوم أو الغد، أو أسقطها بوعي.
             </DialogDescription>
           </DialogHeader>
@@ -3471,15 +3471,15 @@ export default function SchedulePage() {
               </p>
             </div>
           ) : (
-            <div className="flex-1 overflow-y-auto thin-scrollbar flex flex-col gap-2.5 py-2">
-              <div className="flex items-center justify-between p-2 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-200">
-                <span>⚡ إجراء جماعي سريع لجميع المهام:</span>
+            <div className="flex-1 overflow-y-auto thin-scrollbar flex flex-col gap-3 py-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-200">
+                <span className="font-bold">⚡ إجراء جماعي سريع لجميع المهام:</span>
                 <Button
                   size="sm"
                   onClick={handleBatchRescheduleOverdue}
-                  className="h-7 text-xs bg-amber-500 hover:bg-amber-400 text-black font-bold gap-1"
+                  className="h-8 text-xs bg-amber-500 hover:bg-amber-400 text-black font-bold gap-1 w-full sm:w-auto"
                 >
-                  <Zap className="size-3 fill-black" />
+                  <Zap className="size-3.5 fill-black" />
                   <span>ترحيل الكل لليوم ({today()})</span>
                 </Button>
               </div>
@@ -3489,24 +3489,26 @@ export default function SchedulePage() {
                 return (
                   <div
                     key={`${dateStr}-${hour}-${slot.id}`}
-                    className="p-3 rounded-xl border border-white/10 bg-white/[0.02] flex flex-col gap-2 hover:border-amber-500/30 transition"
+                    className="p-3.5 rounded-xl border border-white/10 bg-[#12111d] flex flex-col gap-2.5 hover:border-amber-500/30 transition shadow-sm"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-[0.68rem] font-bold text-zinc-400 shrink-0 bg-black/40 px-2 py-0.5 rounded border border-white/5 font-mono">
-                          {dayName} ({dateStr}) · {formatHour(hour)}
-                        </span>
-                        <span className="font-bold text-xs text-white truncate">
+                    {/* Top Row: Title + Date/Time Badges */}
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                      <div className="flex flex-col gap-1.5 min-w-0 flex-1">
+                        <span className="font-bold text-sm text-white break-words">
                           {slot.title}
                         </span>
-                        {slot.timeLabel && (
-                          <span className="text-[0.6rem] font-mono text-zinc-400">
-                            🕒 {slot.timeLabel}
+                        <div className="flex items-center gap-1.5 flex-wrap text-[0.62rem]">
+                          <span className="font-bold text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-md font-mono">
+                            {dayName} ({dateStr})
                           </span>
-                        )}
+                          <span className="font-mono text-zinc-300 bg-black/50 px-2 py-0.5 rounded-md border border-white/10">
+                            🕒 {slot.timeLabel || formatHourArabic(hour)}
+                          </span>
+                        </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      {/* Action Buttons: Clean, nicely spaced row that never overlaps */}
+                      <div className="flex items-center gap-1.5 flex-wrap shrink-0 pt-1 sm:pt-0">
                         <button
                           type="button"
                           onClick={() => {
@@ -3528,25 +3530,25 @@ export default function SchedulePage() {
                             });
                             toast.success(`تم ترحيل "${slot.title}" لليوم! 🚀`);
                           }}
-                          className="text-[0.62rem] px-2 py-1 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 hover:bg-amber-500/30 font-bold flex items-center gap-1"
+                          className="text-[0.68rem] px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 font-bold flex items-center gap-1 active:scale-95 transition"
                         >
-                          <Zap className="size-2.5" />
+                          <Zap className="size-3" />
                           <span>نقل لليوم</span>
                         </button>
 
                         <button
                           type="button"
                           onClick={() => handleToggleSlotCompleted(dateStr, hour, slot.id)}
-                          className="text-[0.62rem] px-2 py-1 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 font-bold flex items-center gap-1"
+                          className="text-[0.68rem] px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 font-bold flex items-center gap-1 active:scale-95 transition"
                         >
-                          <Check className="size-2.5 stroke-[3]" />
+                          <Check className="size-3 stroke-[3]" />
                           <span>أُنجزت</span>
                         </button>
 
                         <button
                           type="button"
                           onClick={() => handleToggleDropSlot(dateStr, hour, slot.id)}
-                          className="text-[0.62rem] px-2 py-1 rounded bg-white/5 text-zinc-400 border border-white/10 hover:text-rose-300 hover:border-rose-500/30"
+                          className="text-[0.68rem] px-2.5 py-1 rounded-lg bg-white/5 text-zinc-400 border border-white/10 hover:text-rose-300 hover:border-rose-500/30 active:scale-95 transition"
                           title="إسقاط لعدم الأهمية"
                         >
                           🍂 إسقاط
@@ -3555,8 +3557,8 @@ export default function SchedulePage() {
                     </div>
 
                     {/* Micro-Reflection Reason Quick Selector */}
-                    <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-white/5">
-                      <span className="text-[0.58rem] text-zinc-500 shrink-0">سبب التعثر:</span>
+                    <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-white/5">
+                      <span className="text-[0.6rem] font-bold text-zinc-400 shrink-0">سبب التعثر:</span>
                       {(Object.entries(OVERDUE_REASONS) as [OverdueReason, typeof OVERDUE_REASONS[OverdueReason]][]).map(([key, meta]) => {
                         const isMatch = isSelectedReason === key;
                         return (
@@ -3565,10 +3567,10 @@ export default function SchedulePage() {
                             type="button"
                             onClick={() => handleSetMissedReason(dateStr, hour, slot.id, key)}
                             className={cn(
-                              "text-[0.58rem] px-1.5 py-0.5 rounded border transition flex items-center gap-1",
+                              "text-[0.62rem] px-2 py-0.5 rounded-lg border transition flex items-center gap-1",
                               isMatch
-                                ? "bg-amber-500/25 border-amber-400 text-amber-200 font-bold"
-                                : "border-white/5 bg-black/30 text-zinc-400 hover:text-zinc-200 hover:border-white/20"
+                                ? "bg-amber-500/25 border-amber-400 text-amber-200 font-bold shadow-sm"
+                                : "border-white/5 bg-black/40 text-zinc-400 hover:text-zinc-200 hover:border-white/20"
                             )}
                           >
                             <span>{meta.icon}</span>
