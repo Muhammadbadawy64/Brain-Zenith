@@ -753,7 +753,7 @@ function BacklogPanel({
   onDelete: (lesson: Lesson) => void;
   onAdd: (courseId: string) => void;
 }) {
-  const { actions } = useBrain();
+  const { actions, state } = useBrain();
   const [selectedCourseId, setSelectedCourseId] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [collapsedCourses, setCollapsedCourses] = useState<Record<string, boolean>>({});
@@ -1148,7 +1148,7 @@ function CourseDialog({
             <Label className="mb-1 block text-xs text-zinc-400">ربط بمهارة (اختياري)</Label>
             <Select
               value={skillId || "none"}
-              onValueChange={(val) => setSkillId(val === "none" ? "" : val)}
+              onValueChange={(val) => setSkillId(val && val !== "none" ? val : "")}
             >
               <SelectTrigger className="h-8 bg-black/40 border-white/10 text-xs">
                 <SelectValue placeholder="اختر مهارة لتطويرها..." />
