@@ -390,7 +390,6 @@ export default function SchedulePage() {
   const [analyticsWeekOffset, setAnalyticsWeekOffset] = useState<number>(0);
   const [selectedMonthPrefix, setSelectedMonthPrefix] = useState<string>(() => currentMonth());
   const [tasksSearchQuery, setTasksSearchQuery] = useState<string>("");
-  const [smartImportOpen, setSmartImportOpen] = useState(false);
   const [editingSlot, setEditingSlot] = useState<{
     slotId?: string; // if editing existing
     originalDate?: string;
@@ -492,7 +491,6 @@ export default function SchedulePage() {
       notes: "",
       repeatAllWeek: false,
     });
-    setSmartImportOpen(false);
     setSlotModalOpen(true);
   };
 
@@ -520,7 +518,6 @@ export default function SchedulePage() {
       notes: slot.notes || "",
       repeatAllWeek: false,
     });
-    setSmartImportOpen(false);
     setSlotModalOpen(true);
   };
 
@@ -1374,16 +1371,6 @@ export default function SchedulePage() {
     };
   }, [state.weeklySchedules, selectedMonthPrefix, tasksSearchQuery]);
 
-  const activePrioritiesGoals = useMemo(() => {
-    return (state.priorities || [])
-      .filter((p) => !p.archived)
-      .flatMap((p) =>
-        p.goals && p.goals.length > 0
-          ? p.goals.map((g) => ({ title: `${p.title}: ${g.title}`, type: "prayer" as const }))
-          : [{ title: p.title, type: "prayer" as const }]
-      );
-  }, [state.priorities]);
-
   // Copy schedule as formatted text
   const handleCopyTextSchedule = () => {
     let text = `📅 جدول أسبوع (${weekRangeLabel})\n\n`;
@@ -1464,9 +1451,9 @@ export default function SchedulePage() {
         }
       ` }} />
       {/* 1. Header & Week Controller (Hidden in Print) */}
-      <div className="print:hidden flex flex-col gap-4 rounded-2xl border border-white/10 bg-[#0d0d12]/90 p-4 sm:flex-row sm:items-center sm:justify-between shadow-2xl backdrop-blur-xl">
+      <div className="print:hidden relative z-30 flex flex-col gap-4 rounded-2xl border border-white/10 bg-[#0d0d12]/90 p-4 sm:flex-row sm:items-center sm:justify-between shadow-2xl backdrop-blur-xl">
         {/* Left: Streamlined Executive Actions */}
-        <div className="flex flex-wrap items-center gap-2 order-2 sm:order-1">
+        <div className="relative z-40 flex flex-wrap items-center gap-2 order-2 sm:order-1">
           {/* Primary 1: Smart AI Auto-Scheduler */}
           <Button
             variant="outline"
@@ -1530,7 +1517,7 @@ export default function SchedulePage() {
           )}
 
           {/* Secondary Actions: Pure React Dropdown Menu (Bulletproof & Fast) */}
-          <div className="relative">
+          <div className="relative z-50">
             <Button
               variant="outline"
               size="sm"
@@ -1545,13 +1532,13 @@ export default function SchedulePage() {
               <>
                 {/* Backdrop to close on click outside */}
                 <div
-                  className="fixed inset-0 z-40"
+                  className="fixed inset-0 z-50"
                   onClick={() => setMoreMenuOpen(false)}
                 />
 
                 {/* Dropdown Card */}
                 <div
-                  className="absolute right-0 top-full mt-2 z-50 w-56 rounded-xl border border-white/15 bg-[#141222] p-1.5 shadow-2xl backdrop-blur-2xl text-right animate-in fade-in zoom-in-95 duration-150"
+                  className="absolute right-0 top-full mt-2 z-[60] min-w-[220px] rounded-xl border border-white/15 bg-[#141222] p-1.5 shadow-2xl backdrop-blur-2xl text-right animate-in fade-in zoom-in-95 duration-150"
                   dir="rtl"
                 >
                   <div className="text-[0.65rem] text-zinc-400 font-bold px-2.5 py-1">
@@ -2802,6 +2789,52 @@ export default function SchedulePage() {
                 </div>
               )}
 
+              {/* Row 1.7: Quick-Pick from Active Problems in Solving Focus */}
+              {focusProblems.length > 0 && (
+                <div className="rounded-xl border border-rose-500/25 bg-gradient-to-r from-rose-950/30 via-[#13111f] to-rose-950/20 p-2.5 flex flex-col gap-1.5 shadow-sm">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[0.68rem] font-bold text-rose-200 flex items-center gap-1.5">
+                      <Puzzle className="size-3.5 text-rose-400 shrink-0" />
+                      <span>مشاكل قيد الحل والتركيز ({focusProblems.length}):</span>
+                    </span>
+                    <span className="text-[0.58rem] text-rose-300/70 font-mono">
+                      (جلسة حل مشكلة 🧩)
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto thin-scrollbar pt-0.5">
+                    {focusProblems.map((p) => {
+                      const isCurrent = editingSlot.title.trim() === p.title;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => {
+                            setEditingSlot({
+                              ...editingSlot,
+                              title: p.title,
+                              type: "problem",
+                              color: "rose",
+                              linkedId: p.id,
+                              notes: p.personalStory?.trim() ? `مشكلة: ${p.personalStory.trim()}` : (p.area ? `المجال: ${p.area}` : editingSlot.notes),
+                            });
+                            toast.success(`تم اختيار المشكلة: "${p.title}"`);
+                          }}
+                          className={cn(
+                            "text-[0.65rem] px-2 py-1 rounded-lg border transition flex items-center gap-1.5 text-right cursor-pointer",
+                            isCurrent
+                              ? "bg-rose-600 border-rose-400 text-white font-bold shadow-md shadow-rose-900/40 ring-1 ring-rose-300"
+                              : "bg-white/[0.04] border-white/10 hover:border-rose-400/50 hover:bg-rose-500/10 text-zinc-200"
+                          )}
+                        >
+                          <span className="text-rose-400">🧩</span>
+                          <span className="truncate max-w-[170px] font-bold">{p.title}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Row 2: Unified Day & Time Panel */}
               <div className="rounded-xl border border-white/10 bg-white/[0.02] p-2.5 flex flex-col gap-2">
                 {/* Day selector */}
@@ -2992,89 +3025,6 @@ export default function SchedulePage() {
                     </SelectContent>
                   </Select>
                 </div>
-              </div>
-
-              {/* Row 4: Collapsible Quick Import from Lessons/Problems/Roles (Keeps modal super compact!) */}
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setSmartImportOpen(!smartImportOpen)}
-                  className="flex items-center justify-between w-full text-[0.68rem] text-zinc-400 hover:text-zinc-200 py-1 px-2 rounded border border-dashed border-white/10 hover:border-white/20 transition bg-white/[0.01]"
-                >
-                  <span className="flex items-center gap-1.5">
-                    <Sparkles className="size-3 text-purple-400" />
-                    <span>سحب سريع من الدروس أو المشاكل أو الأدوار</span>
-                  </span>
-                  <span className="text-[0.6rem] text-purple-400 font-bold">
-                    {smartImportOpen ? "إخفاء ▲" : "عرض الخيارات ▼"}
-                  </span>
-                </button>
-
-                {smartImportOpen && (
-                  <div className="mt-1.5 flex flex-col gap-2 p-2 rounded-xl border border-white/10 bg-black/40 max-h-36 overflow-y-auto thin-scrollbar">
-                    {scheduledLessonsForActiveDate.length > 0 && (
-                      <div className="space-y-1">
-                        <span className="text-[0.6rem] font-bold text-violet-300 block">📚 دروس اليوم:</span>
-                        <div className="flex flex-wrap gap-1">
-                          {scheduledLessonsForActiveDate.map((l) => (
-                            <button
-                              key={l.id}
-                              type="button"
-                              onClick={() => setEditingSlot({ ...editingSlot, title: l.title, type: "study", color: "violet" })}
-                              className="rounded border border-violet-400/30 bg-violet-500/15 px-1.5 py-0.5 text-[0.62rem] text-violet-200 hover:bg-violet-500/25"
-                            >
-                              ➕ {l.title}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {focusProblems.length > 0 && (
-                      <div className="space-y-1">
-                        <span className="text-[0.6rem] font-bold text-rose-300 block">🧩 مشاكل قيد الحل:</span>
-                        <div className="flex flex-wrap gap-1">
-                          {focusProblems.map((p) => (
-                            <button
-                              key={p.id}
-                              type="button"
-                              onClick={() => setEditingSlot({ ...editingSlot, title: p.title, type: "problem", color: "rose" })}
-                              className="rounded border border-rose-400/30 bg-rose-500/15 px-1.5 py-0.5 text-[0.62rem] text-rose-200 hover:bg-rose-500/25"
-                            >
-                              ➕ {p.title}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="space-y-1">
-                      <span className="text-[0.6rem] font-bold text-zinc-400 block">⭐ أدوار وأولويات:</span>
-                      <div className="flex flex-wrap gap-1">
-                        {activePrioritiesGoals.slice(0, 3).map((p, idx) => (
-                          <button
-                            key={`p-${idx}`}
-                            type="button"
-                            onClick={() => setEditingSlot({ ...editingSlot, title: p.title, type: "prayer", color: "emerald" })}
-                            className="rounded border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.5 text-[0.62rem] text-emerald-200 hover:bg-emerald-500/25"
-                          >
-                            ⭐ {p.title}
-                          </button>
-                        ))}
-                        {weekData.passionRoles?.map((r) => (
-                          <button
-                            key={r.id}
-                            type="button"
-                            onClick={() => setEditingSlot({ ...editingSlot, title: r.goal?.trim() ? r.goal.trim() : r.roleName, type: "passion", color: "amber" })}
-                            className="rounded border border-amber-500/30 bg-amber-500/15 px-1.5 py-0.5 text-[0.62rem] text-amber-200 hover:bg-amber-500/25"
-                          >
-                            🔥 {r.goal?.trim() ? r.goal.trim() : r.roleName}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
               </div>
 
               {/* Row 5: Repeat all week (only when adding new) */}
