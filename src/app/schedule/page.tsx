@@ -89,14 +89,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { ConfirmDialog } from "@/components/confirm";
 import { celebrate, ARABIC_MONTHS } from "@/components/ui-extras";
 import { cn } from "@/lib/utils";
@@ -419,6 +411,7 @@ export default function SchedulePage() {
   } | null>(null);
 
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [routineModalOpen, setRoutineModalOpen] = useState(false);
   const [roleModalOpen, setRoleModalOpen] = useState<{
@@ -1442,60 +1435,92 @@ export default function SchedulePage() {
             </Button>
           )}
 
-          {/* Secondary Actions: Clean Dropdown Menu */}
-          <DropdownMenu>
-            <DropdownMenuTrigger className="h-8 gap-1.5 border-white/15 bg-white/[0.04] text-xs font-bold text-zinc-300 hover:text-white hover:bg-white/[0.08] inline-flex items-center justify-center rounded-lg px-3 border transition cursor-pointer">
+          {/* Secondary Actions: Pure React Dropdown Menu (Bulletproof & Fast) */}
+          <div className="relative">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setMoreMenuOpen((prev) => !prev)}
+              className="h-8 gap-1.5 border-white/15 bg-white/[0.04] text-xs font-bold text-zinc-300 hover:text-white hover:bg-white/[0.08]"
+            >
               <MoreHorizontal className="size-3.5" />
               <span>المزيد</span>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="start"
-              className="w-56 bg-[#13111f] border-white/15 text-right p-1.5 shadow-2xl backdrop-blur-xl"
-              dir="rtl"
-            >
-              <DropdownMenuLabel className="text-[0.65rem] text-zinc-400 font-bold px-2 py-1">
-                أدوات وإدارة الجدول
-              </DropdownMenuLabel>
+            </Button>
 
-              <DropdownMenuItem
-                onClick={() => setRoutineModalOpen(true)}
-                className="flex items-center gap-2 text-xs py-2 px-2.5 rounded-lg cursor-pointer text-zinc-200 hover:text-white hover:bg-purple-500/15"
-              >
-                <Sliders className="size-3.5 text-purple-400 shrink-0" />
-                <span>تخصيص قواعد الروتين ({routineRules.length})</span>
-              </DropdownMenuItem>
+            {moreMenuOpen && (
+              <>
+                {/* Backdrop to close on click outside */}
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setMoreMenuOpen(false)}
+                />
 
-              <DropdownMenuItem
-                onClick={() => setExportModalOpen(true)}
-                className="flex items-center gap-2 text-xs py-2 px-2.5 rounded-lg cursor-pointer text-zinc-200 hover:text-white hover:bg-white/10"
-              >
-                <Calendar className="size-3.5 text-sky-400 shrink-0" />
-                <span>تصدير وطباعة الجدول</span>
-              </DropdownMenuItem>
+                {/* Dropdown Card */}
+                <div
+                  className="absolute right-0 top-full mt-2 z-50 w-56 rounded-xl border border-white/15 bg-[#141222] p-1.5 shadow-2xl backdrop-blur-2xl text-right animate-in fade-in zoom-in-95 duration-150"
+                  dir="rtl"
+                >
+                  <div className="text-[0.65rem] text-zinc-400 font-bold px-2.5 py-1">
+                    أدوات وإدارة الجدول
+                  </div>
 
-              <DropdownMenuItem
-                onClick={() => setIsExpanded(!isExpanded)}
-                className="flex items-center gap-2 text-xs py-2 px-2.5 rounded-lg cursor-pointer text-zinc-200 hover:text-white hover:bg-white/10"
-              >
-                {isExpanded ? (
-                  <Minimize2 className="size-3.5 text-amber-400 shrink-0" />
-                ) : (
-                  <Maximize2 className="size-3.5 text-zinc-400 shrink-0" />
-                )}
-                <span>{isExpanded ? "الخروج من ملء الشاشة" : "تكبير الجدول ملء الشاشة"}</span>
-              </DropdownMenuItem>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setRoutineModalOpen(true);
+                    }}
+                    className="flex items-center gap-2 w-full text-right text-xs py-2 px-2.5 rounded-lg text-zinc-200 hover:text-white hover:bg-purple-500/15 transition cursor-pointer"
+                  >
+                    <Sliders className="size-3.5 text-purple-400 shrink-0" />
+                    <span>تخصيص قواعد الروتين ({routineRules.length})</span>
+                  </button>
 
-              <DropdownMenuSeparator className="my-1 border-t border-white/10" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setExportModalOpen(true);
+                    }}
+                    className="flex items-center gap-2 w-full text-right text-xs py-2 px-2.5 rounded-lg text-zinc-200 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                  >
+                    <Calendar className="size-3.5 text-sky-400 shrink-0" />
+                    <span>تصدير وطباعة الجدول</span>
+                  </button>
 
-              <DropdownMenuItem
-                onClick={() => setClearConfirmOpen(true)}
-                className="flex items-center gap-2 text-xs py-2 px-2.5 rounded-lg cursor-pointer text-rose-300 hover:text-rose-200 hover:bg-rose-500/15"
-              >
-                <Trash2 className="size-3.5 text-rose-400 shrink-0" />
-                <span>مسح أوقات هذا الأسبوع</span>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setIsExpanded(!isExpanded);
+                    }}
+                    className="flex items-center gap-2 w-full text-right text-xs py-2 px-2.5 rounded-lg text-zinc-200 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                  >
+                    {isExpanded ? (
+                      <Minimize2 className="size-3.5 text-amber-400 shrink-0" />
+                    ) : (
+                      <Maximize2 className="size-3.5 text-zinc-400 shrink-0" />
+                    )}
+                    <span>{isExpanded ? "الخروج من ملء الشاشة" : "تكبير الجدول ملء الشاشة"}</span>
+                  </button>
+
+                  <div className="my-1 border-t border-white/10" />
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setClearConfirmOpen(true);
+                    }}
+                    className="flex items-center gap-2 w-full text-right text-xs py-2 px-2.5 rounded-lg text-rose-300 hover:text-rose-200 hover:bg-rose-500/15 transition cursor-pointer font-bold"
+                  >
+                    <Trash2 className="size-3.5 text-rose-400 shrink-0" />
+                    <span>مسح أوقات هذا الأسبوع</span>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
         </div>
 
         {/* Right: Date Range Navigator with < > */}
