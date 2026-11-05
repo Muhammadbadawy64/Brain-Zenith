@@ -1378,7 +1378,7 @@ export default function SchedulePage() {
             className="gap-1.5 bg-rose-500/10 text-rose-300 border border-rose-500/30 hover:bg-rose-500/20 text-xs font-bold"
           >
             <Trash2 className="size-3.5" />
-            <span>مسح الأوقات</span>
+            <span>مسح أوقات هذا الأسبوع</span>
           </Button>
 
           <Button
