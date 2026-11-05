@@ -31,6 +31,7 @@ import {
   Settings,
   Calendar,
   Eye,
+  EyeOff,
   Sliders,
   Sun,
   Moon,
@@ -412,6 +413,27 @@ export default function SchedulePage() {
 
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [showRolesSidebar, setShowRolesSidebar] = useState(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("bz_schedule_roles_sidebar");
+      if (saved !== null) return saved === "true";
+    }
+    return true;
+  });
+
+  const toggleRolesSidebar = () => {
+    setShowRolesSidebar((prev) => {
+      const next = !prev;
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem("bz_schedule_roles_sidebar", String(next));
+        } catch {
+          // Ignore storage errors
+        }
+      }
+      return next;
+    });
+  };
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [routineModalOpen, setRoutineModalOpen] = useState(false);
   const [roleModalOpen, setRoleModalOpen] = useState<{
@@ -1492,6 +1514,22 @@ export default function SchedulePage() {
                     type="button"
                     onClick={() => {
                       setMoreMenuOpen(false);
+                      toggleRolesSidebar();
+                    }}
+                    className="flex items-center gap-2 w-full text-right text-xs py-2 px-2.5 rounded-lg text-zinc-200 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                  >
+                    {showRolesSidebar ? (
+                      <EyeOff className="size-3.5 text-zinc-400 shrink-0" />
+                    ) : (
+                      <Eye className="size-3.5 text-purple-400 shrink-0" />
+                    )}
+                    <span>{showRolesSidebar ? "إخفاء شريط الأدوار (توسيع الجدول)" : "إظهار شريط الأدوار والأهداف"}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
                       setIsExpanded(!isExpanded);
                     }}
                     className="flex items-center gap-2 w-full text-right text-xs py-2 px-2.5 rounded-lg text-zinc-200 hover:text-white hover:bg-white/10 transition cursor-pointer"
@@ -1863,27 +1901,36 @@ export default function SchedulePage() {
       <div
         className={cn(
           "grid grid-cols-1 gap-4 items-start",
-          isExpanded ? "grid-cols-1 w-full" : "lg:grid-cols-12"
+          isExpanded || !showRolesSidebar ? "grid-cols-1 w-full" : "lg:grid-cols-12"
         )}
       >
-        {/* Right Area: Roles & Weekly Goals Sidebar (Hidden in print and in expanded mode) */}
-        <div
-          className={cn(
-            "lg:col-span-4 xl:col-span-3 flex flex-col gap-3.5 print:hidden",
-            isExpanded && "hidden"
-          )}
-        >
-          {/* Card: الأدوار والأهداف الأسبوعية */}
-          <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#0d0d14]/90 shadow-2xl backdrop-blur-md">
-            {/* Sidebar Header */}
-            <div className="border-b border-white/10 bg-purple-950/40 p-3 text-center">
-              <span className="text-xs font-black tracking-wide text-purple-200">
-                الأدوار والأهداف الأسبوعية
-              </span>
-              <span className="block text-[0.6rem] text-purple-300/70 mt-0.5">
-                (اسحب أي هدف وأفلته في الجدول مباشرة، أو اضغط جدول)
-              </span>
-            </div>
+        {/* Right Area: Roles & Weekly Goals Sidebar (Hidden in print, expanded mode, or when collapsed) */}
+        {showRolesSidebar && !isExpanded && (
+          <div
+            className="lg:col-span-4 xl:col-span-3 flex flex-col gap-3.5 print:hidden animate-in fade-in slide-in-from-right-4 duration-300"
+          >
+            {/* Card: الأدوار والأهداف الأسبوعية */}
+            <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#0d0d14]/90 shadow-2xl backdrop-blur-md">
+              {/* Sidebar Header with Collapse Button */}
+              <div className="border-b border-white/10 bg-purple-950/40 p-3 flex items-center justify-between gap-2">
+                <div className="flex flex-col text-right min-w-0">
+                  <span className="text-xs font-black tracking-wide text-purple-200">
+                    الأدوار والأهداف الأسبوعية
+                  </span>
+                  <span className="text-[0.6rem] text-purple-300/70 mt-0.5 truncate">
+                    (اسحب أي هدف وأفلته في الجدول مباشرة)
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={toggleRolesSidebar}
+                  className="p-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-purple-200 text-[0.65rem] font-bold flex items-center gap-1 transition shrink-0 cursor-pointer"
+                  title="إخفاء شريط الأدوار لتوسيع الجدول"
+                >
+                  <EyeOff className="size-3 text-purple-300" />
+                  <span>إخفاء</span>
+                </button>
+              </div>
 
             {/* Subheader: مستوى الجهد/الطاقة المستهلكة (1-10) */}
             <div className="border-b border-white/10 bg-violet-950/20 py-1.5 px-3 text-center">
@@ -2266,29 +2313,49 @@ export default function SchedulePage() {
             </div>
           </div>
         </div>
+      )}
 
         {/* Left Area: The Calendar Grid */}
         <div
           className={cn(
             "flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0e0d15]/80 shadow-2xl backdrop-blur-md print:border-white/20 print:bg-[#0e0d15] print:shadow-none print:w-full",
-            isExpanded ? "w-full col-span-12" : "lg:col-span-8 xl:col-span-9", mobileViewMode === "agenda" && "hidden lg:flex"
+            isExpanded || !showRolesSidebar ? "w-full col-span-12" : "lg:col-span-8 xl:col-span-9",
+            mobileViewMode === "agenda" && "hidden lg:flex"
           )}
         >
+          {/* Full-width mode indicator with quick restore button */}
+          {!showRolesSidebar && !isExpanded && (
+            <div className="print:hidden border-b border-white/10 bg-[#12111d] px-3.5 py-2 flex items-center justify-between gap-2 text-xs">
+              <span className="text-zinc-400 text-[0.7rem] flex items-center gap-1.5">
+                <span className="size-2 rounded-full bg-emerald-400 animate-pulse" />
+                <span>الجدول في وضع العرض الكامل المريح (Full Width)</span>
+              </span>
+              <button
+                type="button"
+                onClick={toggleRolesSidebar}
+                className="px-2.5 py-1 rounded-lg border border-purple-500/30 bg-purple-500/10 hover:bg-purple-500/20 text-purple-200 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <Sliders className="size-3.5 text-purple-300" />
+                <span>إظهار شريط الأدوار والأهداف ‹</span>
+              </button>
+            </div>
+          )}
+
           {/* Calendar Horizontal Scroll Container */}
           <div className="overflow-x-auto thin-scrollbar">
-            <table className="w-full min-w-[700px] border-collapse text-right text-xs print:min-w-0 print:w-full">
+            <table className="w-full min-w-[700px] border-separate border-spacing-0 text-right text-xs print:min-w-0 print:w-full">
               {/* Row 1: Days Header */}
               <thead>
                 <tr className="border-b border-white/10 bg-white/[0.02] print:border-white/20 print:bg-white/[0.04]">
-                  {/* Hours Label Column */}
-                  <th className="w-16 p-2 text-center text-[0.72rem] font-black text-zinc-400 border-l border-white/10 bg-black/20 print:border-white/20 print:text-zinc-300 print:w-14">
+                  {/* Hours Label Column - Sticky on Right in RTL */}
+                  <th className="sticky right-0 z-30 w-16 p-2 text-center text-[0.72rem] font-black text-zinc-300 border-l border-b border-white/10 bg-[#12111e] shadow-[-4px_0_12px_rgba(0,0,0,0.5)] select-none print:static print:border-white/20 print:text-zinc-300 print:w-14">
                     الوقت
                   </th>
                   {weekDays.map((wd) => (
                     <th
                       key={wd.dateStr}
                       className={cn(
-                        "p-2 text-center transition print:border-white/15",
+                        "p-2 text-center transition print:border-white/15 border-b border-white/10",
                         wd.isToday
                           ? "bg-gradient-to-b from-amber-500/30 via-amber-500/15 to-amber-500/[0.05] border-x-2 border-amber-500/50 border-t-2 border-t-amber-400 shadow-md shadow-amber-950/30"
                           : "border-l border-white/5"
@@ -2324,7 +2391,7 @@ export default function SchedulePage() {
 
                 {/* Row 2: Energy / Effort Level Stepper Row */}
                 <tr className="border-b border-white/10 bg-violet-950/20 print:border-white/20 print:bg-violet-950/30">
-                  <th className="p-1 text-center text-[0.62rem] font-bold text-zinc-400 border-l border-white/10 leading-tight print:border-white/20 print:text-zinc-300">
+                  <th className="sticky right-0 z-30 p-1 text-center text-[0.62rem] font-bold text-zinc-400 border-l border-b border-white/10 bg-[#151224] shadow-[-4px_0_12px_rgba(0,0,0,0.5)] leading-tight print:static print:border-white/20 print:text-zinc-300">
                     الطاقة
                   </th>
                   {weekDays.map((wd) => {
@@ -2342,7 +2409,7 @@ export default function SchedulePage() {
                       <td
                         key={`energy-${wd.dateStr}`}
                         className={cn(
-                          "p-1 text-center print:border-white/15 transition",
+                          "p-1 text-center print:border-white/15 transition border-b border-white/10",
                           wd.isToday
                             ? "bg-amber-500/[0.08] border-x-2 border-amber-500/40"
                             : "border-l border-white/5"
@@ -2383,7 +2450,7 @@ export default function SchedulePage() {
                 <tr className="border-b border-white/10 bg-[#161324] print:border-white/20 print:bg-[#161324]">
                   <th
                     colSpan={8}
-                    className="py-1 text-center text-xs font-bold text-zinc-300 tracking-wide print:text-zinc-200"
+                    className="py-1 text-center text-xs font-bold text-zinc-300 tracking-wide border-b border-white/10 print:text-zinc-200"
                   >
                     المواعيد / الإلتزامات
                   </th>
@@ -2397,8 +2464,8 @@ export default function SchedulePage() {
                     key={`hour-${hour}`}
                     className="border-b border-white/[0.04] hover:bg-white/[0.01] transition print:border-white/10"
                   >
-                    {/* Hour Column */}
-                    <td className="p-1.5 text-center font-mono text-[0.68rem] text-zinc-400 font-bold border-l border-white/10 bg-black/10 select-none print:border-white/20 print:text-zinc-300">
+                    {/* Hour Column - Sticky on Right in RTL */}
+                    <td className="sticky right-0 z-20 p-1.5 text-center font-mono text-[0.68rem] text-zinc-300 font-bold border-l border-b border-white/10 bg-[#110f1c] shadow-[-4px_0_12px_rgba(0,0,0,0.5)] select-none print:static print:border-white/20 print:text-zinc-300">
                       {formatHour(hour)}
                     </td>
 
@@ -2417,7 +2484,7 @@ export default function SchedulePage() {
                           }}
                           onDrop={(e) => handleCellDrop(wd.dateStr, hour, e)}
                           className={cn(
-                            "group relative min-h-12 p-1 align-top cursor-pointer transition print:border-white/10 print:min-h-9",
+                            "group relative min-h-12 p-1 align-top cursor-pointer transition print:border-white/10 print:min-h-9 border-b border-white/[0.04]",
                             wd.isToday
                               ? "bg-amber-500/[0.05] border-x-2 border-amber-500/30 hover:bg-amber-500/[0.09]"
                               : "border-l border-white/5 hover:bg-white/[0.04]",
