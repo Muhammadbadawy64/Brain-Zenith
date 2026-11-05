@@ -36,6 +36,7 @@ import {
   Moon,
   Maximize2,
   Minimize2,
+  MoreHorizontal,
   GripVertical,
   Activity,
   BarChart3,
@@ -88,6 +89,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { ConfirmDialog } from "@/components/confirm";
 import { celebrate, ARABIC_MONTHS } from "@/components/ui-extras";
 import { cn } from "@/lib/utils";
@@ -1369,55 +1378,9 @@ export default function SchedulePage() {
       ` }} />
       {/* 1. Header & Week Controller (Hidden in Print) */}
       <div className="print:hidden flex flex-col gap-4 rounded-2xl border border-white/10 bg-[#0d0d12]/90 p-4 sm:flex-row sm:items-center sm:justify-between shadow-2xl backdrop-blur-xl">
-        {/* Left: Actions Buttons */}
+        {/* Left: Streamlined Executive Actions */}
         <div className="flex flex-wrap items-center gap-2 order-2 sm:order-1">
-          <Button
-            variant="destructive"
-            size="sm"
-            onClick={() => setClearConfirmOpen(true)}
-            className="gap-1.5 bg-rose-500/10 text-rose-300 border border-rose-500/30 hover:bg-rose-500/20 text-xs font-bold"
-          >
-            <Trash2 className="size-3.5" />
-            <span>مسح أوقات هذا الأسبوع</span>
-          </Button>
-
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={goToday}
-            className="gap-1.5 border-white/10 text-xs text-zinc-300 hover:text-white"
-          >
-            <RotateCcw className="size-3.5" />
-            <span>الأسبوع الحالي</span>
-          </Button>
-
-          {/* Fullscreen / Expand Button */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setIsExpanded(!isExpanded)}
-            title={isExpanded ? "الخروج من وضع ملء الشاشة" : "تكبير الجدول ملء الشاشة"}
-            className={cn(
-              "gap-1.5 text-xs font-bold transition",
-              isExpanded
-                ? "border-sky-500/40 text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 shadow-md shadow-sky-950/40"
-                : "border-sky-500/30 text-sky-300 bg-sky-500/5 hover:bg-sky-500/15"
-            )}
-          >
-            {isExpanded ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
-            <span>{isExpanded ? "خروج" : "تكبير الجدول"}</span>
-          </Button>
-
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleApplyRoutineRules}
-            className="gap-1.5 border-purple-500/40 bg-[#6b21a8] text-white hover:bg-[#7e22ce] text-xs font-bold shadow-lg shadow-purple-900/30"
-          >
-            <Zap className="size-3.5 text-amber-300 fill-amber-300" />
-            <span>تعبئة الروتين</span>
-          </Button>
-
+          {/* Primary 1: Smart AI Auto-Scheduler */}
           <Button
             variant="outline"
             size="sm"
@@ -1428,7 +1391,29 @@ export default function SchedulePage() {
             <span>الجدولة الذكية ⚡</span>
           </Button>
 
-          
+          {/* Primary 2: Fill Routine */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleApplyRoutineRules}
+            className="gap-1.5 border-purple-500/40 bg-[#6b21a8] text-white hover:bg-[#7e22ce] text-xs font-bold shadow-lg shadow-purple-900/30"
+          >
+            <Zap className="size-3.5 text-amber-300 fill-amber-300" />
+            <span>تعبئة الروتين</span>
+          </Button>
+
+          {/* Primary 3: Go to Today / Current Week */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={goToday}
+            className="gap-1.5 border-white/10 text-xs text-zinc-300 hover:text-white"
+          >
+            <RotateCcw className="size-3.5" />
+            <span>الأسبوع الحالي</span>
+          </Button>
+
+          {/* Primary 4: Energy & Completion Balance (Concise & Sleek) */}
           <Button
             variant="outline"
             size="sm"
@@ -1436,7 +1421,7 @@ export default function SchedulePage() {
             className="gap-1.5 border-emerald-500/30 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20 text-xs font-bold"
           >
             <Activity className="size-3.5 text-emerald-300" />
-            <span>ميزان الطاقة وسجل الإنجاز</span>
+            <span>ميزان الطاقة</span>
             {completedStats.totalCompletedThisMonth > 0 && (
               <span className="rounded-full bg-emerald-400/20 px-1.5 py-0.2 text-[0.6rem] font-bold font-mono text-emerald-300">
                 {completedStats.totalCompletedThisMonth}
@@ -1444,26 +1429,73 @@ export default function SchedulePage() {
             )}
           </Button>
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setRoutineModalOpen(true)}
-            title="تخصيص قواعد وتوقيتات الروتين"
-            className="gap-1.5 border-purple-500/30 bg-purple-500/10 text-purple-200 hover:bg-purple-500/20 text-xs font-bold"
-          >
-            <Sliders className="size-3.5" />
-            <span>تعديل الروتين ({routineRules.length})</span>
-          </Button>
+          {/* Exit Fullscreen Pill (Appears only when isExpanded is active) */}
+          {isExpanded && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsExpanded(false)}
+              className="gap-1.5 text-xs font-bold border-sky-500/40 text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 shadow-md shadow-sky-950/40 animate-in fade-in"
+            >
+              <Minimize2 className="size-3.5" />
+              <span>خروج من التكبير</span>
+            </Button>
+          )}
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setExportModalOpen(true)}
-            className="gap-1.5 border-white/15 bg-white/[0.04] text-xs font-bold text-zinc-200 hover:bg-white/[0.08]"
-          >
-            <Calendar className="size-3.5 text-zinc-300" />
-            <span>تصدير الجدول</span>
-          </Button>
+          {/* Secondary Actions: Clean Dropdown Menu */}
+          <DropdownMenu>
+            <DropdownMenuTrigger className="h-8 gap-1.5 border-white/15 bg-white/[0.04] text-xs font-bold text-zinc-300 hover:text-white hover:bg-white/[0.08] inline-flex items-center justify-center rounded-lg px-3 border transition cursor-pointer">
+              <MoreHorizontal className="size-3.5" />
+              <span>المزيد</span>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              className="w-56 bg-[#13111f] border-white/15 text-right p-1.5 shadow-2xl backdrop-blur-xl"
+              dir="rtl"
+            >
+              <DropdownMenuLabel className="text-[0.65rem] text-zinc-400 font-bold px-2 py-1">
+                أدوات وإدارة الجدول
+              </DropdownMenuLabel>
+
+              <DropdownMenuItem
+                onClick={() => setRoutineModalOpen(true)}
+                className="flex items-center gap-2 text-xs py-2 px-2.5 rounded-lg cursor-pointer text-zinc-200 hover:text-white hover:bg-purple-500/15"
+              >
+                <Sliders className="size-3.5 text-purple-400 shrink-0" />
+                <span>تخصيص قواعد الروتين ({routineRules.length})</span>
+              </DropdownMenuItem>
+
+              <DropdownMenuItem
+                onClick={() => setExportModalOpen(true)}
+                className="flex items-center gap-2 text-xs py-2 px-2.5 rounded-lg cursor-pointer text-zinc-200 hover:text-white hover:bg-white/10"
+              >
+                <Calendar className="size-3.5 text-sky-400 shrink-0" />
+                <span>تصدير وطباعة الجدول</span>
+              </DropdownMenuItem>
+
+              <DropdownMenuItem
+                onClick={() => setIsExpanded(!isExpanded)}
+                className="flex items-center gap-2 text-xs py-2 px-2.5 rounded-lg cursor-pointer text-zinc-200 hover:text-white hover:bg-white/10"
+              >
+                {isExpanded ? (
+                  <Minimize2 className="size-3.5 text-amber-400 shrink-0" />
+                ) : (
+                  <Maximize2 className="size-3.5 text-zinc-400 shrink-0" />
+                )}
+                <span>{isExpanded ? "الخروج من ملء الشاشة" : "تكبير الجدول ملء الشاشة"}</span>
+              </DropdownMenuItem>
+
+              <DropdownMenuSeparator className="my-1 border-t border-white/10" />
+
+              <DropdownMenuItem
+                onClick={() => setClearConfirmOpen(true)}
+                className="flex items-center gap-2 text-xs py-2 px-2.5 rounded-lg cursor-pointer text-rose-300 hover:text-rose-200 hover:bg-rose-500/15"
+              >
+                <Trash2 className="size-3.5 text-rose-400 shrink-0" />
+                <span>مسح أوقات هذا الأسبوع</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
 
         {/* Right: Date Range Navigator with < > */}
