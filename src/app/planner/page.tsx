@@ -945,6 +945,11 @@ function BacklogPanel({
                       >
                         <span className={cn("size-2.5 rounded-full shrink-0", c.dot)} />
                         <span className={cn("text-[0.75rem] font-black", c.text)}>{course.title}</span>
+                        {course.skillId && (
+                          <span className="text-[0.58rem] font-bold text-sky-300 bg-sky-500/15 border border-sky-500/30 px-1.5 py-0.2 rounded-md">
+                            🎯 {(state.skills || []).find((s) => s.id === course.skillId)?.name || "مهارة"}
+                          </span>
+                        )}
                         <span className="font-feature-latin text-[0.62rem] tabular-nums text-zinc-500 font-mono">
                           ({list.length})
                         </span>
@@ -1069,10 +1074,11 @@ function CourseDialog({
   course: Course | null;
   onClose: () => void;
 }) {
-  const { actions } = useBrain();
+  const { actions, state } = useBrain();
   const [title, setTitle] = useState(course?.title ?? "");
   const [color, setColor] = useState(course?.color ?? "violet");
   const [description, setDescription] = useState(course?.description ?? "");
+  const [skillId, setSkillId] = useState(course?.skillId ?? "");
   const [bulk, setBulk] = useState("");
   const [showBulk, setShowBulk] = useState(false);
 
@@ -1081,10 +1087,10 @@ function CourseDialog({
   const submit = () => {
     if (!title.trim()) return;
     if (course) {
-      actions.updateCourse(course.id, { title, color, description });
+      actions.updateCourse(course.id, { title, color, description, skillId: skillId || undefined });
       toast.success("تم تحديث الكورس");
     } else {
-      const id = actions.addCourse({ title, color, description });
+      const id = actions.addCourse({ title, color, description, skillId: skillId || undefined });
       if (id && bulkLines.length) actions.addCourseLessons({ courseId: id, titles: bulkLines });
       toast.success(`تمت إضافة الكورس${bulkLines.length ? ` و${bulkLines.length} درس` : ""} ✓`);
       celebrate("message");
@@ -1136,6 +1142,31 @@ function CourseDialog({
           <div>
             <Label className="text-xs text-zinc-500">وصف مختصر (اختياري)</Label>
             <Textarea rows={2} placeholder="هدف الكورس في سطر..." value={description} onChange={(e) => setDescription(e.target.value)} />
+          </div>
+
+          <div>
+            <Label className="mb-1 block text-xs text-zinc-400">ربط بمهارة (اختياري)</Label>
+            <Select
+              value={skillId || "none"}
+              onValueChange={(val) => setSkillId(val === "none" ? "" : val)}
+            >
+              <SelectTrigger className="h-8 bg-black/40 border-white/10 text-xs">
+                <SelectValue placeholder="اختر مهارة لتطويرها..." />
+              </SelectTrigger>
+              <SelectContent className="bg-[#12111d] border-white/10 text-right">
+                <SelectItem value="none" className="text-xs text-zinc-400">
+                  بدون ربط (كورس مستقل)
+                </SelectItem>
+                {(state.skills || []).map((sk) => (
+                  <SelectItem key={sk.id} value={sk.id} className="text-xs text-sky-300">
+                    🎯 {sk.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <span className="text-[0.62rem] text-zinc-500 mt-1 block">
+              ربط الكورس بمهارة يربطه تلقائياً بجدولك الأسبوعي لتطوير هذه المهارة.
+            </span>
           </div>
 
           {!course && (

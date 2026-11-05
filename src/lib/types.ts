@@ -356,6 +356,8 @@ export interface Course {
   color: string;
   description?: string;
   createdAt: string;
+  /** Optional linked skill being developed through this course */
+  skillId?: string;
 }
 
 export interface Lesson {

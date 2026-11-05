@@ -18,6 +18,7 @@ import {
   Target,
   Flame,
   Clock,
+  GraduationCap,
   BookOpen,
   Puzzle,
   Briefcase,
@@ -660,6 +661,11 @@ export default function SchedulePage() {
     if (slot && !slot.completed) {
       celebrate("streak");
       toast.success("تم إنجاز المهمة! 🔥");
+      // If linked to a study lesson, sync completion with Study Planner!
+      if (slot.linkedId && (state.lessons || []).some((l) => l.id === slot.linkedId)) {
+        actions.toggleLessonComplete(slot.linkedId);
+        toast.info("تم تحديث إنجاز الدرس في مخطط الدراسة تلقائياً! 🎓");
+      }
     }
   };
 
@@ -866,6 +872,72 @@ export default function SchedulePage() {
   const focusProblems = useMemo(() => {
     return (state.problems || []).filter((p) => p.status === "solving");
   }, [state.problems]);
+
+  // 3. SMART INTEGRATION: All Defined Weekly Role Goals for quick selection in slot modal
+  const availableWeeklyRoleGoals = useMemo(() => {
+    const list: {
+      id: string;
+      roleName: string;
+      goal: string;
+      type: ScheduleBlockType;
+      color: string;
+      categoryLabel: string;
+      isPlanned?: boolean;
+    }[] = [];
+
+    const selfItems: { key: SelfGoalCategory; label: string; type: ScheduleBlockType; color: string }[] = [
+      { key: "spiritual", label: "روحانياً", type: "prayer", color: "emerald" },
+      { key: "physical", label: "جسدياً", type: "personal", color: "amber" },
+      { key: "mental", label: "ذهنياً", type: "study", color: "violet" },
+      { key: "psychological", label: "نفسياً", type: "personal", color: "rose" },
+      { key: "social", label: "اجتماعياً", type: "personal", color: "sky" },
+    ];
+
+    selfItems.forEach((item) => {
+      const val = weekData.selfGoals?.[item.key];
+      if (val && typeof val === "string" && val.trim()) {
+        list.push({
+          id: `self-${item.key}`,
+          roleName: item.label,
+          goal: val.trim(),
+          type: item.type,
+          color: item.color,
+          categoryLabel: "دورك تجاه نفسك",
+          isPlanned: !!weekData.selfGoals?.planned?.[item.key],
+        });
+      }
+    });
+
+    (weekData.passionRoles || []).forEach((r) => {
+      if (r.goal && r.goal.trim()) {
+        list.push({
+          id: `passion-${r.id}`,
+          roleName: r.roleName,
+          goal: r.goal.trim(),
+          type: "passion",
+          color: r.color || "amber",
+          categoryLabel: "أدوار الشغف",
+          isPlanned: !!r.planned,
+        });
+      }
+    });
+
+    (weekData.otherRoles || []).forEach((r) => {
+      if (r.goal && r.goal.trim()) {
+        list.push({
+          id: `other-${r.id}`,
+          roleName: r.roleName,
+          goal: r.goal.trim(),
+          type: "work",
+          color: r.color || "sky",
+          categoryLabel: "أدوار أخرى",
+          isPlanned: !!r.planned,
+        });
+      }
+    });
+
+    return list;
+  }, [weekData.selfGoals, weekData.passionRoles, weekData.otherRoles]);
 
   // 3. Priorities & Goals
   
@@ -1508,22 +1580,6 @@ export default function SchedulePage() {
                   >
                     <Calendar className="size-3.5 text-sky-400 shrink-0" />
                     <span>تصدير وطباعة الجدول</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMoreMenuOpen(false);
-                      toggleRolesSidebar();
-                    }}
-                    className="flex items-center gap-2 w-full text-right text-xs py-2 px-2.5 rounded-lg text-zinc-200 hover:text-white hover:bg-white/10 transition cursor-pointer"
-                  >
-                    {showRolesSidebar ? (
-                      <EyeOff className="size-3.5 text-zinc-400 shrink-0" />
-                    ) : (
-                      <Eye className="size-3.5 text-purple-400 shrink-0" />
-                    )}
-                    <span>{showRolesSidebar ? "إخفاء شريط الأدوار (توسيع الجدول)" : "إظهار شريط الأدوار والأهداف"}</span>
                   </button>
 
                   <button
@@ -2643,6 +2699,108 @@ export default function SchedulePage() {
                   autoFocus
                 />
               </div>
+
+              {/* Row 1.5: Quick-Pick from Weekly Role Goals (Critical when Roles Sidebar is hidden!) */}
+              {availableWeeklyRoleGoals.length > 0 && (
+                <div className="rounded-xl border border-purple-500/25 bg-gradient-to-r from-purple-950/30 via-[#13111f] to-purple-950/20 p-2.5 flex flex-col gap-1.5 shadow-sm">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[0.68rem] font-bold text-purple-200 flex items-center gap-1.5">
+                      <Target className="size-3.5 text-purple-400 shrink-0" />
+                      <span>أهداف أدوار هذا الأسبوع ({availableWeeklyRoleGoals.length}):</span>
+                    </span>
+                    <span className="text-[0.58rem] text-purple-300/70 font-mono">
+                      (اضغط لاختيار وتعبئة الهدف فوراً)
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto thin-scrollbar pt-0.5">
+                    {availableWeeklyRoleGoals.map((g) => {
+                      const isCurrent = editingSlot.title.trim() === g.goal;
+                      return (
+                        <button
+                          key={g.id}
+                          type="button"
+                          onClick={() => {
+                            setEditingSlot({
+                              ...editingSlot,
+                              title: g.goal,
+                              type: g.type,
+                              color: g.color,
+                            });
+                            toast.success(`تم اختيار: "${g.goal}"`);
+                          }}
+                          className={cn(
+                            "text-[0.65rem] px-2 py-1 rounded-lg border transition flex items-center gap-1.5 text-right cursor-pointer",
+                            isCurrent
+                              ? "bg-purple-600 border-purple-400 text-white font-bold shadow-md shadow-purple-900/40 ring-1 ring-purple-300"
+                              : "bg-white/[0.04] border-white/10 hover:border-purple-400/50 hover:bg-purple-500/10 text-zinc-200"
+                          )}
+                          title={`${g.categoryLabel} - ${g.roleName}: ${g.goal}`}
+                        >
+                          <span className="text-purple-300 text-[0.6rem] font-medium shrink-0">[{g.roleName}]</span>
+                          <span className="truncate max-w-[170px] sm:max-w-[220px] font-bold">{g.goal}</span>
+                          {g.isPlanned && <Check className="size-2.5 text-emerald-400 shrink-0 stroke-[3]" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Row 1.6: Quick-Pick from Scheduled Study Lessons for this date */}
+              {scheduledLessonsForActiveDate.length > 0 && (
+                <div className="rounded-xl border border-violet-500/25 bg-gradient-to-r from-violet-950/30 via-[#13111f] to-violet-950/20 p-2.5 flex flex-col gap-1.5 shadow-sm">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[0.68rem] font-bold text-violet-200 flex items-center gap-1.5">
+                      <GraduationCap className="size-3.5 text-violet-400 shrink-0" />
+                      <span>دروس مستحقة في خطة الدراسة لهذا اليوم ({scheduledLessonsForActiveDate.length}):</span>
+                    </span>
+                    <span className="text-[0.58rem] text-violet-300/70 font-mono">
+                      (مربوطة بالتقويم الدراسي)
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto thin-scrollbar pt-0.5">
+                    {scheduledLessonsForActiveDate.map((l) => {
+                      const course = (state.courses || []).find((c) => c.id === l.courseId);
+                      const linkedSkill = course?.skillId ? (state.skills || []).find((s) => s.id === course.skillId) : null;
+                      const isCurrent = editingSlot.title.trim().includes(l.title);
+
+                      return (
+                        <button
+                          key={l.id}
+                          type="button"
+                          onClick={() => {
+                            const coursePrefix = course ? `[${course.title}] ` : "";
+                            setEditingSlot({
+                              ...editingSlot,
+                              title: `${coursePrefix}${l.title}`,
+                              type: "study",
+                              color: course?.color || "violet",
+                              linkedId: l.id,
+                              notes: linkedSkill ? `تطوير مهارة: ${linkedSkill.name}` : editingSlot.notes,
+                            });
+                            toast.success(`تم اختيار الدرس: "${l.title}"`);
+                          }}
+                          className={cn(
+                            "text-[0.65rem] px-2 py-1 rounded-lg border transition flex items-center gap-1.5 text-right cursor-pointer",
+                            isCurrent
+                              ? "bg-violet-600 border-violet-400 text-white font-bold shadow-md shadow-violet-900/40 ring-1 ring-violet-300"
+                              : "bg-white/[0.04] border-white/10 hover:border-violet-400/50 hover:bg-violet-500/10 text-zinc-200"
+                          )}
+                        >
+                          <span className="text-violet-300">📖</span>
+                          {course && <span className="text-zinc-400 text-[0.6rem]">[{course.title}]</span>}
+                          <span className="truncate max-w-[160px] font-bold">{l.title}</span>
+                          {linkedSkill && (
+                            <span className="text-[0.55rem] text-sky-300 bg-sky-500/15 border border-sky-500/30 px-1 rounded font-bold">
+                              🎯 {linkedSkill.name}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Row 2: Unified Day & Time Panel */}
               <div className="rounded-xl border border-white/10 bg-white/[0.02] p-2.5 flex flex-col gap-2">

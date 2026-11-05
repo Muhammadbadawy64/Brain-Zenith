@@ -2218,7 +2218,7 @@ const PLANNER_DAY_CAPACITY = 4;
 
 export function addCourse(
   s: BrainState,
-  input: { title: string; color: string; description?: string }
+  input: { title: string; color: string; description?: string; skillId?: string }
 ): R {
   const state = clone(s);
   const title = input.title?.trim();
@@ -2230,6 +2230,7 @@ export function addCourse(
     color: input.color || "violet",
     description: input.description?.trim() || undefined,
     createdAt: nowIso(),
+    skillId: input.skillId || undefined,
   };
   state.courses.push(course);
   return { state, id: course.id };
@@ -2238,7 +2239,7 @@ export function addCourse(
 export function updateCourse(
   s: BrainState,
   id: string,
-  patch: Partial<Pick<Course, "title" | "color" | "description">>
+  patch: Partial<Pick<Course, "title" | "color" | "description" | "skillId">>
 ): BrainState {
   const state = clone(s);
   const course = state.courses.find((c) => c.id === id);
@@ -2246,6 +2247,7 @@ export function updateCourse(
   if (patch.title !== undefined && patch.title.trim()) course.title = patch.title.trim();
   if (patch.color !== undefined) course.color = patch.color;
   if (patch.description !== undefined) course.description = patch.description.trim() || undefined;
+  if (patch.skillId !== undefined) course.skillId = patch.skillId || undefined;
   return state;
 }
 
