@@ -18,6 +18,7 @@ import {
   Home,
   FlaskConical,
   BookOpen,
+  Quote,
 } from "lucide-react";
 import { BrainMark } from "@/components/logo";
 import { useBrain } from "@/components/store";
@@ -214,7 +215,7 @@ export default function Dashboard() {
       kicker: "الاتجاه",
       title: "ثبّت خطوة ناحية حلمك",
       desc: "افتح البوصلة أو المراجعة واكتب خطوة الأسبوع — المكتوب بيحصل.",
-      href: "/focus",
+      href: "/compass",
       cta: "خطوة الأسبوع",
     });
     const dayNum = td.split("-").reduce((a, b) => a + Number(b), 0);
@@ -230,6 +231,7 @@ export default function Dashboard() {
       return false;
     }
   });
+  const [msgExpanded, setMsgExpanded] = useState(false);
   const toggleMission = () => {
     const next = !missionDone;
     setMissionDone(next);
@@ -271,44 +273,149 @@ export default function Dashboard() {
         </p>
       </motion.div>
 
-      <GlassCard className="relative overflow-hidden border-fuchsia-400/25">
-        <div aria-hidden className="absolute -end-12 -top-14 size-44 rounded-full bg-fuchsia-500/15 blur-3xl" />
-        <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brain-gradient text-white shadow-lg shadow-fuchsia-500/20">
-              <mission.icon className="size-5" />
-            </span>
-            <div className="min-w-0">
-              <div className="text-xs font-bold tracking-wide text-fuchsia-300">
-                مهمة اليوم · {mission.kicker}
+      {/* 2-Column Responsive Bento: Daily Action (Right) + Focused Message (Left) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+        {/* Right Card: مهمة اليوم (Daily Execution) */}
+        <GlassCard className="relative overflow-hidden border-fuchsia-400/25 flex flex-col justify-between h-full p-4 sm:p-5">
+          <div aria-hidden className="absolute -end-12 -top-14 size-44 rounded-full bg-fuchsia-500/15 blur-3xl pointer-events-none" />
+          
+          <div className="relative flex flex-col gap-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brain-gradient text-white shadow-lg shadow-fuchsia-500/20">
+                  <mission.icon className="size-4.5" />
+                </span>
+                <div>
+                  <div className="text-[0.7rem] font-bold tracking-wide text-fuchsia-300">
+                    مهمة اليوم · {mission.kicker}
+                  </div>
+                  <div className="font-black text-sm sm:text-base text-zinc-100 mt-0.5">
+                    {mission.title}
+                  </div>
+                </div>
               </div>
-              <div className="mt-1 truncate font-black sm:text-lg">{mission.title}</div>
-              <p className="mt-0.5 text-sm leading-relaxed text-zinc-400">{mission.desc}</p>
+
+              {missionDone && (
+                <span className="rounded-full bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 text-[0.62rem] font-bold px-2 py-0.5 shrink-0 flex items-center gap-1">
+                  <Check className="size-3 stroke-[3]" />
+                  <span>تمت اليوم</span>
+                </span>
+              )}
             </div>
+
+            <p className="text-xs sm:text-sm leading-relaxed text-zinc-400 pr-0.5">
+              {mission.desc}
+            </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2 self-end sm:self-center">
+
+          <div className="relative mt-4 flex items-center justify-between gap-2 pt-3 border-t border-white/5">
             <button
+              type="button"
               onClick={toggleMission}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-bold transition",
+                "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition cursor-pointer",
                 missionDone
-                  ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-300"
-                  : "border-white/10 bg-white/5 text-zinc-300 hover:border-emerald-400/30"
+                  ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-300 shadow-sm shadow-emerald-950/40"
+                  : "border-white/10 bg-white/5 text-zinc-300 hover:border-emerald-400/30 hover:text-white"
               )}
             >
-              <Check className={cn("size-4", missionDone && "text-emerald-300")} />
-              {missionDone ? "تمت اليوم ✓" : "سلّمتها"}
+              <Check className={cn("size-3.5", missionDone && "text-emerald-300 stroke-[3]")} />
+              {missionDone ? "تمت بنجاح ✓" : "سلّمتها"}
             </button>
+
             <Link
               href={mission.href}
-              className="inline-flex items-center gap-1 rounded-lg bg-brain-gradient px-3 py-2 text-xs font-bold text-white transition hover:opacity-90"
+              className="inline-flex items-center gap-1 rounded-lg bg-brain-gradient px-3 py-1.5 text-xs font-bold text-white transition hover:opacity-90 shadow-sm shadow-purple-900/30"
             >
-              {mission.cta}
-              <ChevronLeft className="size-4" />
+              <span>{mission.cta}</span>
+              <ChevronLeft className="size-3.5" />
             </Link>
           </div>
-        </div>
-      </GlassCard>
+        </GlassCard>
+
+        {/* Left Card: رسالتك المركزة (Identity & Reflection) */}
+        {hasMsg ? (
+          <GlassCard className="relative overflow-hidden border-violet-400/25 flex flex-col justify-between h-full p-4 sm:p-5">
+            <div
+              aria-hidden
+              className="absolute -start-10 -top-14 size-44 rounded-full bg-brain-gradient/15 blur-3xl pointer-events-none"
+            />
+            
+            <div className="relative flex flex-col gap-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-brain-gradient text-white shadow-md shadow-violet-900/30">
+                    <Wand2 className="size-4.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[0.7rem] font-bold tracking-wide text-fuchsia-300 truncate">
+                      {state.message.title ? `رسالتك: ${state.message.title}` : "رسالتك المركّزة (Message)"}
+                    </div>
+                  </div>
+                </div>
+
+                <Link
+                  href="/message"
+                  className="group flex shrink-0 items-center gap-1 text-xs font-bold text-violet-300 hover:text-violet-200 transition"
+                >
+                  <span>صقل الرسالة</span>
+                  <ChevronLeft className="size-3.5 transition group-hover:-translate-x-0.5" />
+                </Link>
+              </div>
+
+              <div className="relative rounded-xl border border-white/5 bg-white/[0.02] p-3 sm:p-3.5 flex flex-col justify-between mt-0.5">
+                <Quote className="absolute top-2 left-2 size-5 text-white/10 rotate-180 pointer-events-none" />
+                <p className={cn(
+                  "text-xs sm:text-[0.82rem] leading-relaxed text-zinc-200 font-medium transition-all",
+                  !msgExpanded && "line-clamp-3 sm:line-clamp-4"
+                )}>
+                  «{state.message.draft}»
+                </p>
+                {state.message.draft.length > 120 && (
+                  <button
+                    type="button"
+                    onClick={() => setMsgExpanded(!msgExpanded)}
+                    className="text-[0.65rem] font-bold text-violet-300 hover:text-violet-200 mt-1.5 self-start cursor-pointer hover:underline"
+                  >
+                    {msgExpanded ? "طيّ النص ▲" : "قراءة الرسالة كاملة ▼"}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="relative mt-3 flex items-center justify-between text-[0.68rem] text-zinc-400 pt-2.5 border-t border-white/5">
+              <span className="flex items-center gap-1 text-zinc-400">
+                <Sparkles className="size-3 text-fuchsia-400" />
+                <span>بوصلتك التوجيهية في كل نشاط</span>
+              </span>
+              <Link href="/message" className="text-violet-300 hover:underline">
+                تحديث وتعديل ←
+              </Link>
+            </div>
+          </GlassCard>
+        ) : (
+          <GlassCard className="border-dashed flex flex-col justify-between h-full p-4 sm:p-5">
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-2">
+                <Wand2 className="size-4 text-zinc-400" />
+                <span className="text-xs text-zinc-400 font-bold">رسالتك المركزة</span>
+              </div>
+              <div className="font-bold text-sm text-zinc-200">اكتشف رسالتك من تقاطع اهتماماتك</div>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                حدد من تخدم وما الأثر الذي تتركه ليتحول شغفك المتعدد إلى اتجاه واضح.
+              </p>
+            </div>
+            <div className="mt-4 pt-2 border-t border-white/5 flex justify-end">
+              <Link href="/message">
+                <span className="inline-flex items-center gap-1.5 rounded-lg bg-brain-gradient px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:opacity-90 transition">
+                  <Flame className="size-3.5" />
+                  <span>صياغة أول مسودة</span>
+                </span>
+              </Link>
+            </div>
+          </GlassCard>
+        )}
+      </div>
 
       {dataPoints < 3 && (
         <GlassCard className="border-violet-400/25">
@@ -333,52 +440,6 @@ export default function Dashboard() {
                 <span className="mt-1 text-xs font-bold text-fuchsia-300">{s.a} ←</span>
               </Link>
             ))}
-          </div>
-        </GlassCard>
-      )}
-
-      {hasMsg ? (
-        <GlassCard className="relative overflow-hidden border-violet-400/20">
-          <div
-            aria-hidden
-            className="absolute -left-10 -top-16 size-48 rounded-full bg-brain-gradient/20 blur-3xl animate-pulse-glow"
-          />
-          <div className="relative flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex items-start gap-3">
-              <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-brain-gradient text-white">
-                <Wand2 className="size-5" />
-              </div>
-              <div>
-                <div className="text-xs font-bold tracking-wide text-fuchsia-300">
-                  {state.message.title ? `رسالتك: ${state.message.title}` : "رسالتك المركّزة (Message)"}
-                </div>
-                <p className="mt-1 max-w-xl text-lg font-bold leading-relaxed">
-                  «{state.message.draft}»
-                </p>
-              </div>
-            </div>
-            <Link
-              href="/message"
-              className="group flex shrink-0 items-center gap-1 self-end text-sm font-bold text-violet-300 hover:text-violet-200 sm:self-auto"
-            >
-              صقل الرسالة
-              <ChevronLeft className="size-4 transition group-hover:-translate-x-0.5" />
-            </Link>
-          </div>
-        </GlassCard>
-      ) : (
-        <GlassCard className="border-dashed">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <div className="text-sm text-zinc-400">لسه مفيش رسالة مركزة</div>
-              <div className="font-bold">اكتشف رسالتك من تقاطع اهتماماتك</div>
-            </div>
-            <Link href="/passion">
-              <span className="inline-flex items-center gap-2 rounded-lg bg-brain-gradient px-4 py-2 text-sm font-bold text-white">
-                <Flame className="size-4" />
-                ابدأ من محرك الشغف
-              </span>
-            </Link>
           </div>
         </GlassCard>
       )}
