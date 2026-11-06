@@ -266,7 +266,7 @@ export default function Dashboard() {
           <span className="font-feature-latin">{fmtDate(new Date().toISOString())}</span>
         </div>
         <h1 className="mt-1 text-2xl font-black sm:text-3xl">
-          أهلاً، <span className="text-brain-gradient">{state.user.name || "صرصار"}</span> 👋
+          أهلاً، <span className="text-brain-gradient">{state.user.name || "متعدد الشغف"}</span> 👋
         </h1>
         <p className="mt-1 text-sm text-zinc-400">
           أنت مش لقب شغلانة — أنت نقطة التقاء اهتماماتك.
@@ -274,7 +274,7 @@ export default function Dashboard() {
       </motion.div>
 
       {/* 2-Column Responsive Bento: Daily Action (Right) + Focused Message (Left) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
         {/* Right Card: مهمة اليوم (Daily Execution) */}
         <GlassCard className="relative overflow-hidden border-fuchsia-400/25 flex flex-col justify-between h-full p-4 sm:p-5">
           <div aria-hidden className="absolute -end-12 -top-14 size-44 rounded-full bg-fuchsia-500/15 blur-3xl pointer-events-none" />
@@ -303,7 +303,7 @@ export default function Dashboard() {
               )}
             </div>
 
-            <p className="text-xs sm:text-sm leading-relaxed text-zinc-400 pr-0.5">
+            <p className="text-xs sm:text-sm leading-relaxed text-zinc-300/90 pr-0.5">
               {mission.desc}
             </p>
           </div>
@@ -344,8 +344,8 @@ export default function Dashboard() {
             <div className="relative flex flex-col gap-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-brain-gradient text-white shadow-md shadow-violet-900/30">
-                    <Wand2 className="size-4.5" />
+                  <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-violet-500/20 border border-violet-400/25 text-violet-300 shadow-md shadow-violet-900/20">
+                    <Wand2 className="size-4.5 text-violet-300" />
                   </div>
                   <div className="min-w-0">
                     <div className="text-[0.7rem] font-bold tracking-wide text-fuchsia-300 truncate">
@@ -363,8 +363,8 @@ export default function Dashboard() {
                 </Link>
               </div>
 
-              <div className="relative rounded-xl border border-white/5 bg-white/[0.02] p-3 sm:p-3.5 flex flex-col justify-between mt-0.5">
-                <Quote className="absolute top-2 left-2 size-5 text-white/10 rotate-180 pointer-events-none" />
+              <div className="relative rounded-xl border border-white/5 bg-white/[0.02] p-3 sm:p-3.5 flex flex-col justify-between mt-0.5 group">
+                <Quote className="absolute top-2 left-2 size-6 text-white/5 rotate-180 pointer-events-none group-hover:text-white/10 transition" />
                 <p className={cn(
                   "text-xs sm:text-[0.82rem] leading-relaxed text-zinc-200 font-medium transition-all",
                   !msgExpanded && "line-clamp-3 sm:line-clamp-4"
@@ -375,20 +375,20 @@ export default function Dashboard() {
                   <button
                     type="button"
                     onClick={() => setMsgExpanded(!msgExpanded)}
-                    className="text-[0.65rem] font-bold text-violet-300 hover:text-violet-200 mt-1.5 self-start cursor-pointer hover:underline"
+                    className="text-[0.68rem] font-bold text-violet-300 hover:text-violet-200 mt-2 self-start cursor-pointer hover:underline flex items-center gap-1"
                   >
-                    {msgExpanded ? "طيّ النص ▲" : "قراءة الرسالة كاملة ▼"}
+                    <span>{msgExpanded ? "طيّ النص ▲" : "قراءة الرسالة كاملة ▼"}</span>
                   </button>
                 )}
               </div>
             </div>
 
             <div className="relative mt-3 flex items-center justify-between text-[0.68rem] text-zinc-400 pt-2.5 border-t border-white/5">
-              <span className="flex items-center gap-1 text-zinc-400">
-                <Sparkles className="size-3 text-fuchsia-400" />
-                <span>بوصلتك التوجيهية في كل نشاط</span>
+              <span className="flex items-center gap-1.5 text-zinc-400 truncate">
+                <Sparkles className="size-3 text-fuchsia-400 shrink-0" />
+                <span className="truncate">بوصلتك التوجيهية في كل نشاط</span>
               </span>
-              <Link href="/message" className="text-violet-300 hover:underline">
+              <Link href="/message" className="shrink-0 text-violet-300 hover:underline">
                 تحديث وتعديل ←
               </Link>
             </div>

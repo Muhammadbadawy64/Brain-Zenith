@@ -548,6 +548,7 @@ function ClarityMeter({ collapsed = false }: { collapsed?: boolean }) {
 
 function UserMenu({ collapsed = false, variant = "sidebar" }: { collapsed?: boolean; variant?: "sidebar" | "topbar" }) {
   const { user, signOut, pending } = useAuth();
+  const { state } = useBrain();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -569,6 +570,9 @@ function UserMenu({ collapsed = false, variant = "sidebar" }: { collapsed?: bool
     );
   }
 
+  const displayName = state?.user?.name || user.name;
+  const avatar = state?.user?.avatarUrl || user.avatarUrl;
+
   return (
     <>
       <div className="relative" style={{ width: variant === "topbar" ? undefined : collapsed ? "100%" : undefined }}>
@@ -585,23 +589,34 @@ function UserMenu({ collapsed = false, variant = "sidebar" }: { collapsed?: bool
               : "w-full gap-2.5 rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2.5"
           )}
         >
-          <span className={cn(
-            "grid shrink-0 place-items-center rounded-lg bg-brain-gradient font-black text-white",
-            variant === "topbar" ? "size-6 text-[0.62rem]" : "size-8 text-xs"
-          )}>
-            {authInitials(user.name)}
-          </span>
+          {avatar ? (
+            <img
+              src={avatar}
+              alt={displayName}
+              className={cn(
+                "shrink-0 rounded-lg object-cover ring-1 ring-white/10",
+                variant === "topbar" ? "size-6" : "size-8"
+              )}
+            />
+          ) : (
+            <span className={cn(
+              "grid shrink-0 place-items-center rounded-lg bg-brain-gradient font-black text-white",
+              variant === "topbar" ? "size-6 text-[0.62rem]" : "size-8 text-xs"
+            )}>
+              {authInitials(displayName)}
+            </span>
+          )}
           {variant === "topbar" ? (
             <>
               <span className="hidden md:block max-w-20 truncate text-xs font-bold text-zinc-300">
-                {user.name.split(" ")[0]}
+                {displayName.split(" ")[0]}
               </span>
               <ChevronUp className={cn("size-3.5 text-zinc-500 transition", !open && "rotate-180")} />
             </>
           ) : !collapsed && (
             <>
               <span className="min-w-0 flex-1 leading-tight">
-                <span className="block truncate text-xs font-bold text-zinc-200">{user.name}</span>
+                <span className="block truncate text-xs font-bold text-zinc-200">{displayName}</span>
                 <span dir="ltr" className="block truncate font-feature-latin text-end text-[0.6rem] text-zinc-500">
                   {user.email}
                 </span>

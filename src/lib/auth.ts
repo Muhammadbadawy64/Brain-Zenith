@@ -31,6 +31,7 @@ export interface AuthUser {
   onboardingCompleted: boolean;
   gender?: "male" | "female";
   birthdate?: string;
+  avatarUrl?: string;
 }
 
 export interface AuthError {
@@ -246,7 +247,7 @@ const localAuth = {
     return { user: account.user };
   },
 
-  async updateProfile(patch: Partial<Pick<AuthUser, "name" | "onboardingCompleted" | "gender" | "birthdate">>): Promise<AuthResult> {
+  async updateProfile(patch: Partial<Pick<AuthUser, "name" | "onboardingCompleted" | "gender" | "birthdate" | "avatarUrl">>): Promise<AuthResult> {
     const store = localUserStore();
     if (!store.current) return { error: err("UNKNOWN") };
     store.current = { ...store.current, ...patch };
@@ -288,13 +289,14 @@ function supabaseUserFromSession(user: { id: string; email?: string; user_metada
   if (!user) return undefined;
   return {
     id: user.id,
-    name: (user.user_metadata?.name as string) || (user.email ?? "").split("@")[0] || "أنا",
+    name: (user.user_metadata?.name as string) || (user.user_metadata?.full_name as string) || (user.email ?? "").split("@")[0] || "أنا",
     email: user.email ?? "",
     provider: "email",
     createdAt: new Date().toISOString(),
     onboardingCompleted: Boolean((user.user_metadata as { onboarding?: boolean })?.onboarding),
     gender: user.user_metadata?.gender as "male" | "female" | undefined,
     birthdate: user.user_metadata?.birthdate as string | undefined,
+    avatarUrl: (user.user_metadata?.avatar_url as string) || (user.user_metadata?.picture as string) || undefined,
   };
 }
 
@@ -379,14 +381,18 @@ const supabaseAuth = {
     return { user };
   },
 
-  async updateProfile(patch: Partial<Pick<AuthUser, "name" | "onboardingCompleted" | "gender" | "birthdate">>): Promise<AuthResult> {
+  async updateProfile(patch: Partial<Pick<AuthUser, "name" | "onboardingCompleted" | "gender" | "birthdate" | "avatarUrl">>): Promise<AuthResult> {
     const sb = getSupabase();
     if (!sb) return { error: err("UNKNOWN") };
     const meta: Record<string, unknown> = {};
-    if (patch.name !== undefined) meta.name = patch.name;
+    if (patch.name !== undefined) {
+      meta.name = patch.name;
+      meta.full_name = patch.name;
+    }
     if (patch.onboardingCompleted !== undefined) meta.onboarding = patch.onboardingCompleted;
     if (patch.gender !== undefined) meta.gender = patch.gender;
     if (patch.birthdate !== undefined) meta.birthdate = patch.birthdate;
+    if (patch.avatarUrl !== undefined) meta.avatar_url = patch.avatarUrl;
     const { data, error } = await sb.auth.updateUser({ data: meta });
     if (error) return { error: err(mapSupabase(error)) };
     const user = supabaseUserFromSession(data.user);
@@ -417,7 +423,7 @@ export const auth: {
   signOut: () => Promise<void>;
   requestPasswordReset: (i: { email: string }) => Promise<{ ok: boolean; demoToken?: string }>;
   confirmPasswordReset: (i: { email: string; newPassword: string; token?: string }) => Promise<AuthResult>;
-  updateProfile: (p: Partial<Pick<AuthUser, "name" | "onboardingCompleted" | "gender" | "birthdate">>) => Promise<AuthResult>;
+  updateProfile: (p: Partial<Pick<AuthUser, "name" | "onboardingCompleted" | "gender" | "birthdate" | "avatarUrl">>) => Promise<AuthResult>;
 } = {
   mode: AUTH_MODE,
   getSession: AUTH_MODE === "supabase" ? supabaseAuth.getSession : localAuth.getSession,

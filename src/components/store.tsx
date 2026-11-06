@@ -77,7 +77,8 @@ export function BrainProvider({ children }: { children: React.ReactNode }) {
       const local = loadBrain(user?.id);
       if (user && local.user.id !== user.id) {
         local.user.id = user.id;
-        if (user.name) local.user.name = user.name;
+        if (!local.user.name && user.name) local.user.name = user.name;
+        if (!local.user.avatarUrl && user.avatarUrl) local.user.avatarUrl = user.avatarUrl;
       }
       if (active) {
         stateRef.current = local;
@@ -108,7 +109,8 @@ export function BrainProvider({ children }: { children: React.ReactNode }) {
               // Remote state is the authoritative truth!
               const remote = migrate(data.state_json);
               remote.user.id = user.id;
-              if (user.name) remote.user.name = user.name;
+              if (!remote.user.name && user.name) remote.user.name = user.name;
+              if (!remote.user.avatarUrl && user.avatarUrl) remote.user.avatarUrl = user.avatarUrl;
 
               stateRef.current = remote;
               setState(remote);
@@ -213,7 +215,8 @@ export function BrainProvider({ children }: { children: React.ReactNode }) {
           // If remote has a newer timestamp, update seamlessly
           if (remoteTime > currentLocalTime) {
             remote.user.id = user.id;
-            if (user.name) remote.user.name = user.name;
+            if (!remote.user.name && user.name) remote.user.name = user.name;
+            if (!remote.user.avatarUrl && user.avatarUrl) remote.user.avatarUrl = user.avatarUrl;
             stateRef.current = remote;
             setState(remote);
             saveBrain(remote, user.id);
@@ -318,7 +321,8 @@ export function BrainProvider({ children }: { children: React.ReactNode }) {
         const adopted = { ...snapshot.state };
         if (user?.id) {
           adopted.user.id = user.id;
-          if (user.name) adopted.user.name = user.name;
+          if (!adopted.user.name && user.name) adopted.user.name = user.name;
+          if (!adopted.user.avatarUrl && user.avatarUrl) adopted.user.avatarUrl = user.avatarUrl;
         }
         adopted.lastUpdated = Date.now();
         saveBrain(adopted, user?.id);
@@ -339,7 +343,8 @@ export function BrainProvider({ children }: { children: React.ReactNode }) {
         if (!parsed) return false;
         if (user?.id) {
           parsed.user.id = user.id;
-          if (user.name) parsed.user.name = user.name;
+          if (!parsed.user.name && user.name) parsed.user.name = user.name;
+          if (!parsed.user.avatarUrl && user.avatarUrl) parsed.user.avatarUrl = user.avatarUrl;
         }
         parsed.lastUpdated = Date.now();
         saveBrain(parsed, user?.id);

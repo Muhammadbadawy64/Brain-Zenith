@@ -1029,11 +1029,12 @@ export function promoteCluster(
 
 export function updateUser(
   s: BrainState,
-  patch: Partial<Pick<import("@/lib/types").User, "name" | "messageDraft">>
+  patch: Partial<Pick<import("@/lib/types").User, "name" | "messageDraft" | "avatarUrl">>
 ): BrainState {
   const state = clone(s);
   if (patch.name !== undefined) state.user.name = patch.name;
   if (patch.messageDraft !== undefined) state.user.messageDraft = patch.messageDraft;
+  if (patch.avatarUrl !== undefined) state.user.avatarUrl = patch.avatarUrl;
   return state;
 }
 

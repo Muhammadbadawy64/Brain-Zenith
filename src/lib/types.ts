@@ -15,6 +15,7 @@ export interface User {
   currentPersona: PersonaSide;
   targetPersona: PersonaSide;
   messageDraft: string;
+  avatarUrl?: string;
 }
 
 export type PaidLevel = "yes" | "local" | "unsure" | "no";

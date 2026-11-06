@@ -19,7 +19,7 @@ interface AuthContextValue {
   signOut: () => Promise<void>;
   requestPasswordReset: (i: { email: string }) => ReturnType<typeof auth.requestPasswordReset>;
   confirmPasswordReset: (i: { email: string; newPassword: string; token?: string }) => ReturnType<typeof auth.confirmPasswordReset>;
-  updateProfile: (p: { name?: string; onboardingCompleted?: boolean; gender?: "male" | "female"; birthdate?: string }) => ReturnType<typeof auth.updateProfile>;
+  updateProfile: (p: { name?: string; onboardingCompleted?: boolean; gender?: "male" | "female"; birthdate?: string; avatarUrl?: string }) => ReturnType<typeof auth.updateProfile>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -58,7 +58,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     []
   );
   const updateProfile = useCallback(
-    async (p: { name?: string; onboardingCompleted?: boolean; gender?: "male" | "female"; birthdate?: string }) => {
+    async (p: { name?: string; onboardingCompleted?: boolean; gender?: "male" | "female"; birthdate?: string; avatarUrl?: string }) => {
       const res = await auth.updateProfile(p);
       if (res.user) {
         setUser(res.user);

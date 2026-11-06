@@ -43,6 +43,9 @@ import {
   RefreshCw,
   Loader2,
   ListTodo,
+  Camera,
+  Upload,
+  Image as ImageIcon,
 } from "lucide-react";
 import { useBrain } from "@/components/store";
 import { useAuth } from "@/components/auth-provider";
@@ -59,6 +62,60 @@ import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
+
+const PRESET_AVATARS = [
+  { id: "p1", name: "المستكشف", url: "https://api.dicebear.com/7.x/notionists/svg?seed=Explorer&backgroundColor=b6e3f4" },
+  { id: "p2", name: "المبدع", url: "https://api.dicebear.com/7.x/notionists/svg?seed=Creator&backgroundColor=c0aede" },
+  { id: "p3", name: "المبرمج", url: "https://api.dicebear.com/7.x/bottts/svg?seed=Coder&backgroundColor=ffd5dc" },
+  { id: "p4", name: "الفنان", url: "https://api.dicebear.com/7.x/adventurer/svg?seed=Artist&backgroundColor=d1d4f9" },
+  { id: "p5", name: "القائد", url: "https://api.dicebear.com/7.x/lorelei/svg?seed=Leader&backgroundColor=ffdfbf" },
+  { id: "p6", name: "الحكيم", url: "https://api.dicebear.com/7.x/micah/svg?seed=Sage&backgroundColor=c0aede" },
+];
+
+function compressImageToDataUrl(file: File, maxWidth = 256, maxHeight = 256): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = reject;
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > height) {
+          if (width > maxWidth) {
+            height = Math.round((height * maxWidth) / width);
+            width = maxWidth;
+          }
+        } else {
+          if (height > maxHeight) {
+            width = Math.round((width * maxHeight) / height);
+            height = maxHeight;
+          }
+        }
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("Canvas context unavailable"));
+          return;
+        }
+
+        ctx.drawImage(img, 0, 0, width, height);
+        try {
+          const dataUrl = canvas.toDataURL("image/webp", 0.82);
+          resolve(dataUrl);
+        } catch {
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+          resolve(dataUrl);
+        }
+      };
+      img.src = reader.result as string;
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 export default function ProfilePage() {
   const { state, actions, syncStatus, syncNow } = useBrain();
@@ -78,13 +135,83 @@ export default function ProfilePage() {
   const [confirmSignout, setConfirmSignout] = useState(false);
   const [showDangerZone, setShowDangerZone] = useState(false);
 
-  const saveProfile = () => {
-    actions.updateUser({ name: name.trim() });
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [avatarLoading, setAvatarLoading] = useState(false);
+  const currentAvatar = state.user.avatarUrl || authUser?.avatarUrl || "";
+
+  const saveProfile = async () => {
+    const trimmedName = name.trim();
+    actions.updateUser({ name: trimmedName });
     actions.updatePersona("current", { text: currentPersona });
     actions.updatePersona("target", { text: targetPersona });
+
+    if (authUser && trimmedName) {
+      try {
+        await updateProfile({ name: trimmedName });
+      } catch (err) {
+        console.warn("Failed to update auth name:", err);
+      }
+    }
+
+    try {
+      await syncNow();
+    } catch {}
+
     setNameSaved(true);
+    toast.success("تم حفظ البيانات وتحديث اسمك بنجاح! ✨");
     celebrate("message");
     setTimeout(() => setNameSaved(false), 2500);
+  };
+
+  const handleAvatarFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      toast.error("يرجى اختيار ملف صورة صالح (PNG, JPG, WebP)");
+      return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("حجم الصورة كبير جداً، يرجى اختيار صورة أصغر من 10MB");
+      return;
+    }
+
+    try {
+      setAvatarLoading(true);
+      const dataUrl = await compressImageToDataUrl(file, 256, 256);
+      actions.updateUser({ avatarUrl: dataUrl });
+      if (authUser) {
+        await updateProfile({ avatarUrl: dataUrl });
+      }
+      await syncNow();
+      toast.success("تم تحديث صورتك الشخصية بنجاح! 📸✨");
+      celebrate("streak");
+    } catch {
+      toast.error("حدث خطأ أثناء معالجة الصورة، يرجى المحاولة مرة أخرى.");
+    } finally {
+      setAvatarLoading(false);
+      if (e.target) e.target.value = "";
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    actions.updateUser({ avatarUrl: "" });
+    if (authUser) {
+      await updateProfile({ avatarUrl: "" });
+    }
+    await syncNow();
+    toast.info("تمت إزالة الصورة الشخصية والعودة للافتراضي.");
+  };
+
+  const handleSelectPresetAvatar = async (presetUrl: string) => {
+    actions.updateUser({ avatarUrl: presetUrl });
+    if (authUser) {
+      await updateProfile({ avatarUrl: presetUrl });
+    }
+    await syncNow();
+    toast.success("تم اختيار الصورة الرمزية بنجاح! 🎨");
+    celebrate("solve");
   };
 
   const handleManualSync = async () => {
@@ -185,11 +312,34 @@ export default function ProfilePage() {
       <GlassCard className="relative flex flex-col gap-4 overflow-hidden p-5">
         <div className="pointer-events-none absolute -top-14 -end-14 size-44 rounded-full bg-violet-500/20 blur-3xl" />
         <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
-          <div className="relative size-16 shrink-0">
-            <div className="absolute -inset-1 rounded-2xl bg-brain-gradient opacity-80 blur-md" />
-            <span className="relative grid size-16 place-items-center rounded-2xl bg-gradient-to-br from-violet-500 via-fuchsia-500 to-amber-400 text-xl font-black text-white shadow-lg">
-              {state.user.name ? state.user.name.slice(0, 2) : "BZ"}
-            </span>
+          <div className="relative size-20 shrink-0 group">
+            <div className="absolute -inset-1 rounded-2xl bg-brain-gradient opacity-80 blur-md group-hover:opacity-100 transition" />
+            {currentAvatar ? (
+              <img
+                src={currentAvatar}
+                alt={state.user.name || "User"}
+                className="relative size-20 rounded-2xl object-cover ring-2 ring-violet-400/40 shadow-lg"
+              />
+            ) : (
+              <span className="relative grid size-20 place-items-center rounded-2xl bg-gradient-to-br from-violet-500 via-fuchsia-500 to-amber-400 text-2xl font-black text-white shadow-lg">
+                {state.user.name ? state.user.name.slice(0, 2) : "BZ"}
+              </span>
+            )}
+
+            {/* Quick Upload Button Overlay */}
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={avatarLoading}
+              className="absolute -bottom-1.5 -left-1.5 size-7 rounded-full bg-violet-600 hover:bg-violet-500 border border-white/20 text-white grid place-items-center shadow-md transition cursor-pointer"
+              title="رفع أو تغيير الصورة الشخصية"
+            >
+              {avatarLoading ? (
+                <Loader2 className="size-3.5 animate-spin text-white" />
+              ) : (
+                <Camera className="size-3.5 text-white" />
+              )}
+            </button>
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -295,6 +445,112 @@ export default function ProfilePage() {
                 placeholder="اسمك الكامل"
                 className="bg-white/[0.03] border-white/10 focus-visible:border-violet-500/50"
               />
+            </div>
+
+            {/* Avatar / Profile Picture */}
+            <div className="space-y-3 pt-2 border-t border-white/5">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                onChange={handleAvatarFile}
+                className="hidden"
+              />
+
+              <Label className="flex items-center gap-1.5 text-sm font-semibold text-zinc-300">
+                <Camera className="size-3.5 text-violet-400" />
+                <span>الصورة الشخصية (الهوية)</span>
+              </Label>
+
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-3 rounded-xl border border-white/5 bg-white/[0.01]">
+                <div className="flex items-center gap-3">
+                  <div className="relative size-14 shrink-0">
+                    {currentAvatar ? (
+                      <img
+                        src={currentAvatar}
+                        alt="Preview"
+                        className="size-14 rounded-xl object-cover ring-2 ring-violet-500/30"
+                      />
+                    ) : (
+                      <div className="size-14 rounded-xl bg-brain-gradient text-white font-black grid place-items-center text-lg">
+                        {state.user.name ? state.user.name.slice(0, 2) : "BZ"}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex flex-col text-xs">
+                    <span className="font-bold text-zinc-200">
+                      {currentAvatar ? "صورة مخصصة نشطة" : "أحرف الاسم الافتراضية"}
+                    </span>
+                    <span className="text-[0.65rem] text-zinc-500">
+                      تظهر صورتك في شريط التنقل ولوحة التحكم
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 w-full sm:w-auto">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={avatarLoading}
+                    className="flex-1 sm:flex-none text-xs gap-1.5 border-violet-500/30 bg-violet-500/10 text-violet-200 hover:bg-violet-500/20"
+                  >
+                    {avatarLoading ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="size-3.5" />
+                    )}
+                    <span>رفع صورة من جهازك</span>
+                  </Button>
+
+                  {currentAvatar && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={handleRemoveAvatar}
+                      className="text-xs text-rose-300 hover:text-rose-200 hover:bg-rose-500/10"
+                      title="إزالة الصورة والعودة للافتراضي"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {/* Presets */}
+              <div className="space-y-1.5 pt-1">
+                <span className="text-[0.68rem] text-zinc-400 font-medium block">
+                  أو اختر صورة رمزية سريعة (مجانية وفورية):
+                </span>
+                <div className="flex items-center gap-2 overflow-x-auto thin-scrollbar pb-1">
+                  {PRESET_AVATARS.map((p) => {
+                    const isSelected = currentAvatar === p.url;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => handleSelectPresetAvatar(p.url)}
+                        className={cn(
+                          "relative size-10 rounded-xl overflow-hidden border-2 transition-all shrink-0 hover:scale-105 cursor-pointer bg-white/5",
+                          isSelected
+                            ? "border-violet-400 ring-2 ring-violet-400/50 scale-105 shadow-md shadow-violet-950/40"
+                            : "border-white/10 hover:border-violet-400/40 opacity-80 hover:opacity-100"
+                        )}
+                        title={p.name}
+                      >
+                        <img src={p.url} alt={p.name} className="size-full object-cover" />
+                        {isSelected && (
+                          <div className="absolute inset-0 bg-violet-600/20 flex items-center justify-center">
+                            <span className="text-[0.6rem] text-white font-black">✓</span>
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </GlassCard>
 
