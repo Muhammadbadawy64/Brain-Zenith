@@ -580,13 +580,14 @@ function UserMenu({ collapsed = false, variant = "sidebar" }: { collapsed?: bool
           onClick={() => setOpen((v) => !v)}
           aria-haspopup="menu"
           aria-expanded={open}
+          title={displayName || "حسابك الشخصي"}
           className={cn(
-            "flex items-center text-start transition hover:border-violet-400/30",
+            "flex items-center text-start transition",
             variant === "topbar"
-              ? "h-9 gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2 hover:bg-white/[0.05]"
+              ? "size-9 shrink-0 place-items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] p-0.5 hover:border-violet-400/50 hover:bg-white/[0.06] cursor-pointer"
               : collapsed
-              ? "w-full justify-center px-0 gap-2.5 rounded-xl border border-white/8 bg-white/[0.03] py-2.5"
-              : "w-full gap-2.5 rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2.5"
+              ? "w-full justify-center px-0 gap-2.5 rounded-xl border border-white/8 bg-white/[0.03] py-2.5 hover:border-violet-400/30"
+              : "w-full gap-2.5 rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2.5 hover:border-violet-400/30"
           )}
         >
           {avatar ? (
@@ -594,26 +595,22 @@ function UserMenu({ collapsed = false, variant = "sidebar" }: { collapsed?: bool
               src={avatar}
               alt={displayName}
               className={cn(
-                "shrink-0 rounded-lg object-cover ring-1 ring-white/10",
-                variant === "topbar" ? "size-6" : "size-8"
+                "shrink-0 object-cover",
+                variant === "topbar"
+                  ? "size-[30px] rounded-[6px] ring-1 ring-violet-400/30"
+                  : "size-8 rounded-lg ring-1 ring-white/10"
               )}
             />
           ) : (
             <span className={cn(
-              "grid shrink-0 place-items-center rounded-lg bg-brain-gradient font-black text-white",
-              variant === "topbar" ? "size-6 text-[0.62rem]" : "size-8 text-xs"
+              "grid shrink-0 place-items-center bg-brain-gradient font-black text-white",
+              variant === "topbar" ? "size-[30px] rounded-[6px] text-xs" : "size-8 rounded-lg text-xs"
             )}>
               {authInitials(displayName)}
             </span>
           )}
-          {variant === "topbar" ? (
-            <>
-              <span className="hidden md:block max-w-20 truncate text-xs font-bold text-zinc-300">
-                {displayName.split(" ")[0]}
-              </span>
-              <ChevronUp className={cn("size-3.5 text-zinc-500 transition", !open && "rotate-180")} />
-            </>
-          ) : !collapsed && (
+
+          {variant !== "topbar" && !collapsed && (
             <>
               <span className="min-w-0 flex-1 leading-tight">
                 <span className="block truncate text-xs font-bold text-zinc-200">{displayName}</span>
@@ -632,38 +629,56 @@ function UserMenu({ collapsed = false, variant = "sidebar" }: { collapsed?: bool
 
         <AnimatePresence>
           {open && (
-            <motion.div
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 6 }}
-              className={cn(
-                "absolute z-50 overflow-hidden rounded-xl border border-white/10 bg-[#17171f] p-1 shadow-2xl",
-                variant === "topbar"
-                  ? "top-full left-0 mt-2 w-56"
-                  : collapsed
-                  ? "bottom-full right-0 mb-2 w-56"
-                  : "bottom-full right-0 mb-2 w-full"
-              )}
-            >
-              <Link
-                href="/profile"
+            <>
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="fixed inset-0 z-40"
                 onClick={() => setOpen(false)}
-                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-xs font-bold text-zinc-300 transition hover:bg-white/[0.06]"
+              />
+              <motion.div
+                initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 6, scale: 0.98 }}
+                transition={{ duration: 0.15 }}
+                className={cn(
+                  "absolute z-50 overflow-hidden rounded-xl border border-white/10 bg-[#17171f] p-1 shadow-2xl backdrop-blur-xl",
+                  variant === "topbar"
+                    ? "top-full left-0 mt-2 w-56"
+                    : collapsed
+                    ? "bottom-full right-0 mb-2 w-56"
+                    : "bottom-full right-0 mb-2 w-full"
+                )}
               >
-                <span className="grid size-4 place-items-center">⚙️</span>
-                الإعدادات والبروفايل
-              </Link>
-              <button
-                onClick={() => {
-                  setOpen(false);
-                  setConfirm(true);
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-xs font-bold text-rose-300 transition hover:bg-rose-500/10"
-              >
-                <LogOut className="size-4" />
-                تسجيل الخروج
-              </button>
-            </motion.div>
+                {variant === "topbar" && (
+                  <div className="px-3 py-2 border-b border-white/5 mb-1">
+                    <div className="text-xs font-bold text-zinc-200 truncate">{displayName}</div>
+                    <div dir="ltr" className="text-[0.62rem] text-zinc-500 font-feature-latin truncate">
+                      {user.email}
+                    </div>
+                  </div>
+                )}
+                <Link
+                  href="/profile"
+                  onClick={() => setOpen(false)}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-xs font-bold text-zinc-300 transition hover:bg-white/[0.06]"
+                >
+                  <span className="grid size-4 place-items-center">⚙️</span>
+                  الإعدادات والبروفايل
+                </Link>
+                <button
+                  onClick={() => {
+                    setOpen(false);
+                    setConfirm(true);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-xs font-bold text-rose-300 transition hover:bg-rose-500/10 cursor-pointer"
+                >
+                  <LogOut className="size-4" />
+                  تسجيل الخروج
+                </button>
+              </motion.div>
+            </>
           )}
         </AnimatePresence>
       </div>
