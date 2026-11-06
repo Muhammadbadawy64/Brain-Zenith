@@ -1,4 +1,4 @@
-import { uid, nowIso, isoToDay, startOfWeek, emptyBrain, addDays, today, MAX_ACTIVE_EXPERIMENTS, DEFAULT_LIFE_ROLES, createDefaultScheduleWeek, DEFAULT_ROUTINE_TEMPLATE, DEFAULT_ROUTINE_RULES } from "@/lib/db";
+import { uid, nowIso, isoToDay, startOfWeek, emptyBrain, addDays, today, MAX_ACTIVE_EXPERIMENTS, DEFAULT_LIFE_ROLES, createDefaultScheduleWeek, findLatestWeekSchedule, DEFAULT_ROUTINE_TEMPLATE, DEFAULT_ROUTINE_RULES } from "@/lib/db";
 import {
   AiVaultItem,
   BrainState,
@@ -3190,7 +3190,7 @@ export function deleteAccomplishment(s: BrainState, id: string): R {
 function getOrInitWeekSchedule(state: BrainState, weekKey: string): WeeklyScheduleWeek {
   if (!state.weeklySchedules) state.weeklySchedules = {};
   if (!state.weeklySchedules[weekKey]) {
-    state.weeklySchedules[weekKey] = createDefaultScheduleWeek(weekKey);
+    state.weeklySchedules[weekKey] = createDefaultScheduleWeek(weekKey, state);
   }
   const w = state.weeklySchedules[weekKey];
   if (!w.energyLevels) w.energyLevels = {};
@@ -3316,6 +3316,52 @@ export function deleteWeeklyRole(
     week.otherRoles = week.otherRoles.filter((r) => r.id !== roleId);
   }
   return { state, id: roleId };
+}
+
+export function copyRolesAndGoalsFromWeek(
+  s: BrainState,
+  targetWeekKey: string,
+  sourceWeekKey?: string
+): R {
+  const state = clone(s);
+  if (!state.weeklySchedules) state.weeklySchedules = {};
+
+  const source = sourceWeekKey
+    ? state.weeklySchedules[sourceWeekKey]
+    : findLatestWeekSchedule(state.weeklySchedules, targetWeekKey);
+
+  if (!source) return { state };
+
+  const target = getOrInitWeekSchedule(state, targetWeekKey);
+
+  target.selfGoals = {
+    spiritual: source.selfGoals?.spiritual || "",
+    physical: source.selfGoals?.physical || "",
+    mental: source.selfGoals?.mental || "",
+    psychological: source.selfGoals?.psychological || "",
+    social: source.selfGoals?.social || "",
+    planned: {},
+  };
+
+  target.passionRoles = (source.passionRoles || []).map((r) => ({
+    id: uid("wrole"),
+    roleName: r.roleName,
+    goal: r.goal || "",
+    category: "passion" as const,
+    color: r.color || "fuchsia",
+    planned: false,
+  }));
+
+  target.otherRoles = (source.otherRoles || []).map((r) => ({
+    id: uid("wrole"),
+    roleName: r.roleName,
+    goal: r.goal || "",
+    category: "other" as const,
+    color: r.color || "sky",
+    planned: false,
+  }));
+
+  return { state };
 }
 
 function getSlotsArray(week: WeeklyScheduleWeek, date: string, hour: number): WeeklyScheduleSlot[] {

@@ -82,7 +82,79 @@ export const DEFAULT_ROUTINE_TEMPLATE: RoutineTemplateSlot[] = [
   })),
 ];
 
-export function createDefaultScheduleWeek(weekKey: string): WeeklyScheduleWeek {
+export function findLatestWeekSchedule(
+  weeklySchedules?: Record<string, WeeklyScheduleWeek>,
+  beforeWeekKey?: string
+): WeeklyScheduleWeek | null {
+  if (!weeklySchedules) return null;
+  // Look for the latest week chronologically before beforeWeekKey
+  const keys = Object.keys(weeklySchedules)
+    .filter((k) => (!beforeWeekKey || k < beforeWeekKey) && weeklySchedules[k])
+    .sort()
+    .reverse();
+
+  if (keys.length > 0 && weeklySchedules[keys[0]]) {
+    return weeklySchedules[keys[0]];
+  }
+
+  // Fallback: any other existing week that has data
+  const allKeys = Object.keys(weeklySchedules)
+    .filter((k) => weeklySchedules[k])
+    .sort()
+    .reverse();
+
+  if (allKeys.length > 0 && weeklySchedules[allKeys[0]]) {
+    return weeklySchedules[allKeys[0]];
+  }
+
+  return null;
+}
+
+export function createDefaultScheduleWeek(
+  weekKey: string,
+  state?: BrainState
+): WeeklyScheduleWeek {
+  const prev = findLatestWeekSchedule(state?.weeklySchedules, weekKey);
+
+  // If the user has a previously planned week, inherit their actual roles and goals!
+  if (
+    prev &&
+    ((prev.passionRoles && prev.passionRoles.length > 0) ||
+      (prev.otherRoles && prev.otherRoles.length > 0) ||
+      (prev.selfGoals && Object.values(prev.selfGoals).some((v) => typeof v === "string" && v.trim())))
+  ) {
+    return {
+      weekKey,
+      energyLevels: {},
+      slots: {},
+      selfGoals: {
+        spiritual: prev.selfGoals?.spiritual || "",
+        physical: prev.selfGoals?.physical || "",
+        mental: prev.selfGoals?.mental || "",
+        psychological: prev.selfGoals?.psychological || "",
+        social: prev.selfGoals?.social || "",
+        planned: {},
+      },
+      passionRoles: (prev.passionRoles || []).map((r) => ({
+        id: uid("wrole"),
+        roleName: r.roleName,
+        goal: r.goal || "",
+        category: "passion" as const,
+        color: r.color || "fuchsia",
+        planned: false,
+      })),
+      otherRoles: (prev.otherRoles || []).map((r) => ({
+        id: uid("wrole"),
+        roleName: r.roleName,
+        goal: r.goal || "",
+        category: "other" as const,
+        color: r.color || "sky",
+        planned: false,
+      })),
+    };
+  }
+
+  // Fallback for brand-new users: clean neutral initial roles (no hardcoded specific personal data)
   return {
     weekKey,
     energyLevels: {},
@@ -93,15 +165,13 @@ export function createDefaultScheduleWeek(weekKey: string): WeeklyScheduleWeek {
       mental: "",
       psychological: "",
       social: "",
+      planned: {},
     },
     passionRoles: [
-      { id: "pr-1", roleName: "منشئ محتوى | CreatoPreneure", goal: "", category: "passion" },
-      { id: "pr-2", roleName: "مبرمج | Front-end", goal: "", category: "passion" },
-      { id: "pr-3", roleName: "دراسة وتطوير شغف جديد", goal: "", category: "passion" },
+      { id: uid("wrole"), roleName: "مشروع الشغف وتطوير المهارات", goal: "", category: "passion", color: "fuchsia", planned: false },
     ],
     otherRoles: [
-      { id: "or-1", roleName: "كاشير / وظيفتي الأساسية", goal: "", category: "other" },
-      { id: "or-2", roleName: "هتعلم عن الاقتصاد الرقمي - دان كو", goal: "", category: "other" },
+      { id: uid("wrole"), roleName: "العمل والمسؤوليات الأساسية", goal: "", category: "other", color: "sky", planned: false },
     ],
   };
 }

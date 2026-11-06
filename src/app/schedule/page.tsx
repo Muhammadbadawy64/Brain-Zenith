@@ -324,12 +324,31 @@ export default function SchedulePage() {
     });
   }, [currentWeekKey]);
 
-  // Current week data (guaranteed fallback)
+  // Current week data (guaranteed fallback inheriting from previous planned weeks)
   const weekData: WeeklyScheduleWeek = useMemo(() => {
     const existing = state.weeklySchedules?.[currentWeekKey];
     if (existing) return existing;
-    return createDefaultScheduleWeek(currentWeekKey);
+    return createDefaultScheduleWeek(currentWeekKey, state);
+  }, [state.weeklySchedules, currentWeekKey, state]);
+
+  // Find the most recent planned week before currentWeekKey (for inherit/copy actions)
+  const previousPlannedWeekKey = useMemo(() => {
+    const schedules = state.weeklySchedules;
+    if (!schedules) return null;
+    const keys = Object.keys(schedules)
+      .filter((k) => k < currentWeekKey && schedules[k])
+      .sort()
+      .reverse();
+    return keys[0] || null;
   }, [state.weeklySchedules, currentWeekKey]);
+
+  // Check if current week has legacy demo placeholders ("كاشير" / "دان كو")
+  const hasLegacyDummyRoles = useMemo(() => {
+    return (
+      weekData.otherRoles?.some((r) => r.roleName.includes("كاشير") || r.roleName.includes("دان كو")) ||
+      weekData.passionRoles?.some((r) => r.roleName.includes("CreatoPreneure") && !r.goal)
+    );
+  }, [weekData.otherRoles, weekData.passionRoles]);
 
   // Safe helper to extract slots array at (date, hour)
   const getSlotsAt = (dateStr: string, hour: number): WeeklyScheduleSlot[] => {
@@ -1117,14 +1136,14 @@ export default function SchedulePage() {
   const selectedAnalyticsWeekData: WeeklyScheduleWeek = useMemo(() => {
     const existing = state.weeklySchedules?.[selectedAnalyticsWeekKey];
     if (existing) return existing;
-    return createDefaultScheduleWeek(selectedAnalyticsWeekKey);
-  }, [state.weeklySchedules, selectedAnalyticsWeekKey]);
+    return createDefaultScheduleWeek(selectedAnalyticsWeekKey, state);
+  }, [state.weeklySchedules, selectedAnalyticsWeekKey, state]);
 
   const prevAnalyticsWeekData: WeeklyScheduleWeek = useMemo(() => {
     const existing = state.weeklySchedules?.[prevAnalyticsWeekKey];
     if (existing) return existing;
-    return createDefaultScheduleWeek(prevAnalyticsWeekKey);
-  }, [state.weeklySchedules, prevAnalyticsWeekKey]);
+    return createDefaultScheduleWeek(prevAnalyticsWeekKey, state);
+  }, [state.weeklySchedules, prevAnalyticsWeekKey, state]);
 
   // Energy and Health for the selected analytics week
   const selectedWeekEnergyHealth = useMemo(() => {
@@ -1585,6 +1604,21 @@ export default function SchedulePage() {
                     <span>{isExpanded ? "الخروج من ملء الشاشة" : "تكبير الجدول ملء الشاشة"}</span>
                   </button>
 
+                  {previousPlannedWeekKey && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        actions.copyRolesAndGoalsFromWeek(currentWeekKey, previousPlannedWeekKey);
+                        toast.success("تم استيراد الأدوار والأهداف من أسبوعك السابق بنجاح! ✓");
+                      }}
+                      className="flex items-center gap-2 w-full text-right text-xs py-2 px-2.5 rounded-lg text-purple-200 hover:text-white hover:bg-purple-500/15 transition cursor-pointer"
+                    >
+                      <Copy className="size-3.5 text-purple-400 shrink-0" />
+                      <span>نسخ الأدوار والأهداف من الأسبوع السابق</span>
+                    </button>
+                  )}
+
                   <div className="my-1 border-t border-white/10" />
 
                   <button
@@ -1964,16 +1998,56 @@ export default function SchedulePage() {
                     (اسحب أي هدف وأفلته في الجدول مباشرة)
                   </span>
                 </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {previousPlannedWeekKey && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        actions.copyRolesAndGoalsFromWeek(currentWeekKey, previousPlannedWeekKey);
+                        toast.success("تم استيراد الأدوار والأهداف من أسبوعك السابق بنجاح! ✓");
+                      }}
+                      className="p-1.5 rounded-lg border border-purple-400/30 bg-purple-500/15 hover:bg-purple-500/30 text-purple-200 text-[0.65rem] font-bold flex items-center gap-1 transition cursor-pointer"
+                      title="نسخ واستيراد أدوار وأهداف الأسبوع السابق لهذا الأسبوع"
+                    >
+                      <Copy className="size-3 text-purple-300" />
+                      <span className="hidden sm:inline">نسخ من السابق</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={toggleRolesSidebar}
+                    className="p-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-purple-200 text-[0.65rem] font-bold flex items-center gap-1 transition shrink-0 cursor-pointer"
+                    title="إخفاء شريط الأدوار لتوسيع الجدول"
+                  >
+                    <EyeOff className="size-3 text-purple-300" />
+                    <span>إخفاء</span>
+                  </button>
+                </div>
+              </div>
+
+            {/* Quick Fix / Import Banner for Legacy Dummy Roles */}
+            {hasLegacyDummyRoles && previousPlannedWeekKey && (
+              <div className="m-2 p-2.5 rounded-xl bg-gradient-to-r from-amber-500/15 to-purple-500/15 border border-amber-400/30 flex flex-col gap-2">
+                <div className="flex items-center gap-1.5 text-amber-300 font-bold text-xs">
+                  <Sparkles className="size-3.5 shrink-0" />
+                  <span>استيراد أهدافك وأدوارك الحقيقية؟</span>
+                </div>
+                <p className="text-[0.65rem] text-zinc-300 leading-relaxed">
+                  يحتوي هذا الأسبوع على الأدوار التجريبية القديمة. يمكنك بلمسة واحدة استبدالها بالأدوار والأهداف الحقيقية التي خططتها في أسبوعك السابق.
+                </p>
                 <button
                   type="button"
-                  onClick={toggleRolesSidebar}
-                  className="p-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-purple-200 text-[0.65rem] font-bold flex items-center gap-1 transition shrink-0 cursor-pointer"
-                  title="إخفاء شريط الأدوار لتوسيع الجدول"
+                  onClick={() => {
+                    actions.copyRolesAndGoalsFromWeek(currentWeekKey, previousPlannedWeekKey);
+                    toast.success("تم استيراد أدوارك الحقيقية بنجاح! 🚀");
+                  }}
+                  className="self-start text-[0.68rem] font-black bg-amber-400 hover:bg-amber-300 text-black px-3 py-1.5 rounded-lg transition shadow-md shadow-amber-950/40 cursor-pointer flex items-center gap-1.5"
                 >
-                  <EyeOff className="size-3 text-purple-300" />
-                  <span>إخفاء</span>
+                  <Check className="size-3.5 stroke-[3]" />
+                  <span>استيراد أدواري من الأسبوع السابق</span>
                 </button>
               </div>
+            )}
 
             {/* Subheader: مستوى الجهد/الطاقة المستهلكة (1-10) */}
             <div className="border-b border-white/10 bg-violet-950/20 py-1.5 px-3 text-center">
