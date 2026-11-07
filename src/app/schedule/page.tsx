@@ -162,6 +162,66 @@ function parseTimeLabelTo24(timeLabel?: string, defaultHour?: number): { start: 
   };
 }
 
+// Calculate shifted timeLabel and endHour when dragging an existing slot to a new targetHour
+function calculateShiftedTimeData(
+  targetHour: number,
+  timeLabel?: string,
+  durationHours?: number,
+  originalHour?: number
+): {
+  newTimeLabel: string | undefined;
+  newEndHour: number | undefined;
+  newDurationHours: number | undefined;
+} {
+  const parsed = parseTimeLabelTo24(timeLabel, originalHour ?? targetHour);
+  const startM = parsed.start ? parseInt(parsed.start.split(":")[1] || "0", 10) : 0;
+
+  let dur = durationHours;
+  if (!dur || dur <= 0) {
+    if (parsed.end) {
+      const origH = parsed.start ? parseInt(parsed.start.split(":")[0], 10) : (originalHour ?? targetHour);
+      const endH = parseInt(parsed.end.split(":")[0], 10);
+      const endM = parseInt(parsed.end.split(":")[1] || "0", 10);
+      const diffMin = endH * 60 + endM - (origH * 60 + startM);
+      if (diffMin > 30) {
+        dur = Math.max(1, Math.round(diffMin / 60));
+      }
+    }
+  }
+
+  const effectiveDur = dur && dur > 1 ? dur : (parsed.end ? 1 : undefined);
+
+  // New start time in 24h format
+  const safeStartH = Math.min(23, Math.max(0, targetHour));
+  const newStartStr = `${String(safeStartH).padStart(2, "0")}:${String(isNaN(startM) ? 0 : startM).padStart(2, "0")}`;
+  const formattedStart = formatTimeToArabic(newStartStr);
+
+  if (effectiveDur) {
+    const endM = parsed.end ? parseInt(parsed.end.split(":")[1] || "0", 10) : startM;
+    const computedEndHour = Math.min(24, safeStartH + effectiveDur);
+    const newEndStr = `${String(computedEndHour % 24).padStart(2, "0")}:${String(isNaN(endM) ? 0 : endM).padStart(2, "0")}`;
+    const formattedEnd = computedEndHour === 24 ? "12:00 ص" : formatTimeToArabic(newEndStr);
+
+    return {
+      newTimeLabel: `${formattedStart} - ${formattedEnd}`,
+      newEndHour: computedEndHour,
+      newDurationHours: effectiveDur,
+    };
+  } else if (timeLabel) {
+    return {
+      newTimeLabel: formattedStart,
+      newEndHour: undefined,
+      newDurationHours: undefined,
+    };
+  }
+
+  return {
+    newTimeLabel: undefined,
+    newEndHour: undefined,
+    newDurationHours: undefined,
+  };
+}
+
 const BLOCK_TYPES: Record<
   ScheduleBlockType,
   { label: string; icon: any; defaultColor: string; bg: string; text: string; border: string }
@@ -890,11 +950,12 @@ export default function SchedulePage() {
         const origWeekKey = startOfWeek(new Date(data.sourceDate + "T00:00:00"));
         const targetWeekKey = startOfWeek(new Date(dateStr + "T00:00:00"));
 
-        let updatedTimeLabel: string | undefined = undefined;
-        if (data.durationHours && data.durationHours > 1) {
-          const endH = Math.min(24, hour + data.durationHours);
-          updatedTimeLabel = `${formatHourArabic(hour)} - ${formatHourArabic(endH)}`;
-        }
+        const shifted = calculateShiftedTimeData(
+          hour,
+          data.timeLabel,
+          data.durationHours,
+          data.sourceHour
+        );
 
         actions.moveScheduleSlot(
           origWeekKey,
@@ -904,10 +965,15 @@ export default function SchedulePage() {
           targetWeekKey,
           dateStr,
           hour,
-          updatedTimeLabel ? { timeLabel: updatedTimeLabel } : undefined
+          {
+            timeLabel: shifted.newTimeLabel,
+            endHour: shifted.newEndHour,
+            durationHours: shifted.newDurationHours,
+          }
         );
 
-        toast.success(`تم نقل "${data.title}" إلى ${formatHourArabic(hour)} بنجاح! 🚀`);
+        const timeNotice = shifted.newTimeLabel ? ` (${shifted.newTimeLabel})` : ` في تمام ${formatHourArabic(hour)}`;
+        toast.success(`تم نقل "${data.title}" بنجاح${timeNotice}! 🚀`);
         return;
       }
 
@@ -2742,12 +2808,31 @@ export default function SchedulePage() {
                             {/* Multi-hour Spanned Continuations from earlier hours */}
                             {spannedContinuations.map((slot) => {
                               const colorStyle = COLOR_CLASSES[slot.color || "violet"] || COLOR_CLASSES.violet;
+                              const dur = slot.durationHours || (slot.endHour && slot.endHour > slot.hour ? slot.endHour - slot.hour : 1);
                               return (
                                 <div
                                   key={`cont-${slot.id}-${hour}`}
+                                  draggable={true}
+                                  onDragStart={(e) => {
+                                    e.stopPropagation();
+                                    e.dataTransfer.setData(
+                                      "application/json",
+                                      JSON.stringify({
+                                        isExistingSlot: true,
+                                        slotId: slot.id,
+                                        title: slot.title,
+                                        sourceDate: wd.dateStr,
+                                        sourceHour: slot.hour,
+                                        durationHours: dur,
+                                        timeLabel: slot.timeLabel,
+                                        endHour: slot.endHour,
+                                      })
+                                    );
+                                    e.dataTransfer.effectAllowed = "move";
+                                  }}
                                   onClick={(e) => openEditSlotDialog(wd.dateStr, slot.hour, slot, e)}
                                   className={cn(
-                                    "flex items-center justify-between gap-1 rounded border border-dashed px-1.5 py-0.5 text-[0.62rem] transition cursor-pointer opacity-80 hover:opacity-100",
+                                    "flex items-center justify-between gap-1 rounded border border-dashed px-1.5 py-0.5 text-[0.62rem] transition cursor-grab active:cursor-grabbing opacity-80 hover:opacity-100",
                                     colorStyle.bg,
                                     colorStyle.border,
                                     colorStyle.text
@@ -2773,6 +2858,7 @@ export default function SchedulePage() {
                               const isFixed = slot.type === "work" || slot.type === "routine";
                               const isOverdue = !isFixed && isSlotOverdue(wd.dateStr, hour, slot);
                               const hasMultipleHours = (slot.durationHours && slot.durationHours > 1) || (slot.endHour && slot.endHour > hour + 1);
+                              const dur = slot.durationHours || (slot.endHour && slot.endHour > hour ? slot.endHour - hour : 1);
 
                               return (
                                 <div
@@ -2788,7 +2874,9 @@ export default function SchedulePage() {
                                         title: slot.title,
                                         sourceDate: wd.dateStr,
                                         sourceHour: hour,
-                                        durationHours: slot.durationHours || 1,
+                                        durationHours: dur,
+                                        timeLabel: slot.timeLabel,
+                                        endHour: slot.endHour,
                                       })
                                     );
                                     e.dataTransfer.effectAllowed = "move";
