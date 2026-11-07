@@ -887,6 +887,53 @@ export default function SchedulePage() {
     return list;
   }, [weekData.slots, weekDays]);
 
+  // Group overdue slots by date to support whole-day missed diagnosis
+  const overdueGroupedByDate = useMemo(() => {
+    const map = new Map<string, { dateStr: string; hour: number; slot: WeeklyScheduleSlot; dayName: string }[]>();
+    overdueSlots.forEach((item) => {
+      const arr = map.get(item.dateStr) || [];
+      arr.push(item);
+      map.set(item.dateStr, arr);
+    });
+
+    const groups: {
+      dateStr: string;
+      dayName: string;
+      slots: typeof overdueSlots;
+      isFullDayMissed: boolean;
+      allDayCompletedCount: number;
+      allDayTotalActionable: number;
+    }[] = [];
+
+    map.forEach((slotsForDate, dateStr) => {
+      const dayName = slotsForDate[0]?.dayName || dateStr;
+      let totalActionable = 0;
+      let completedCount = 0;
+      for (let h = 8; h <= 23; h++) {
+        const slotsAtH = getSlotsAt(dateStr, h);
+        slotsAtH.forEach((s) => {
+          if (s.type !== "work" && s.type !== "routine") {
+            totalActionable++;
+            if (s.completed) completedCount++;
+          }
+        });
+      }
+
+      const isFullDayMissed = totalActionable > 0 && completedCount === 0;
+
+      groups.push({
+        dateStr,
+        dayName,
+        slots: slotsForDate,
+        isFullDayMissed,
+        allDayCompletedCount: completedCount,
+        allDayTotalActionable: totalActionable,
+      });
+    });
+
+    return groups.sort((a, b) => a.dateStr.localeCompare(b.dateStr));
+  }, [overdueSlots, getSlotsAt]);
+
   // Batch reschedule overdue tasks to today
   const handleBatchRescheduleOverdue = () => {
     if (overdueSlots.length === 0) {
@@ -905,6 +952,16 @@ export default function SchedulePage() {
     actions.setSlotMissedReason(currentWeekKey, dateStr, hour, slotId, reason);
     const rMeta = OVERDUE_REASONS[reason];
     toast.success(`تم تسجيل السبب: ${rMeta.icon} ${rMeta.label} (+5 XP للوعي الذاتي) 💡`);
+  };
+
+  // Batch assign reflection reason to all slots on a day (whole day diagnosis)
+  const handleSetWholeDayMissedReason = (dateStr: string, daySlots: typeof overdueSlots, reason: OverdueReason) => {
+    daySlots.forEach(({ hour, slot }) => {
+      actions.setSlotMissedReason(currentWeekKey, dateStr, hour, slot.id, reason);
+    });
+    const rMeta = OVERDUE_REASONS[reason];
+    celebrate("streak");
+    toast.success(`تم تشخيص يوم ${daySlots[0]?.dayName || dateStr} بالكامل كـ "${rMeta.icon} ${rMeta.label}" بنقرة واحدة! (+${daySlots.length * 5} XP) 💡`);
   };
 
   // Toggle drop status of slot
@@ -4231,7 +4288,7 @@ export default function SchedulePage() {
 
       {/* 8.5. Overdue Review & Triage Dialog */}
       <Dialog open={overdueReviewModalOpen} onOpenChange={setOverdueReviewModalOpen}>
-        <DialogContent className="max-w-2xl bg-[#0f0e17] border-amber-500/30 text-right max-h-[85vh] flex flex-col p-4 sm:p-5" dir="rtl">
+        <DialogContent className="w-full sm:max-w-2xl md:max-w-3xl bg-[#0f0e17] border-amber-500/30 text-right max-h-[85vh] flex flex-col p-4 sm:p-5" dir="rtl">
           <DialogHeader className="pb-2 border-b border-white/10">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <DialogTitle className="text-base font-black text-white flex items-center gap-2">
@@ -4258,7 +4315,7 @@ export default function SchedulePage() {
               </p>
             </div>
           ) : (
-            <div className="flex-1 overflow-y-auto thin-scrollbar flex flex-col gap-3 py-2">
+            <div className="flex-1 overflow-y-auto thin-scrollbar flex flex-col gap-4 py-2">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-200">
                 <span className="font-bold">⚡ إجراء جماعي سريع لجميع المهام:</span>
                 <Button
@@ -4271,109 +4328,169 @@ export default function SchedulePage() {
                 </Button>
               </div>
 
-              {overdueSlots.map(({ dateStr, hour, slot, dayName }) => {
-                const isSelectedReason = slot.missedReason;
-                return (
-                  <div
-                    key={`${dateStr}-${hour}-${slot.id}`}
-                    className="p-3 sm:p-3.5 rounded-xl border border-white/10 bg-[#12111d] flex flex-col gap-2 hover:border-amber-500/30 transition shadow-sm"
-                  >
-                    {/* Tier 1: Task Title & Date/Time Info (Full Width, No Overlap Possible) */}
-                    <div className="flex flex-col gap-1.5">
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="font-bold text-sm text-white break-words leading-snug">
-                          {slot.title || "مهمة بدون عنوان"}
-                        </span>
-                        {slot.dropped && (
-                          <span className="text-[0.6rem] font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/30 shrink-0">
-                            🍂 مسقطة بوعي
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-1.5 flex-wrap text-[0.65rem]">
-                        <span className="font-bold text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-md font-mono">
-                          📅 {dayName} ({dateStr})
-                        </span>
-                        <span className="font-mono text-zinc-300 bg-black/50 px-2 py-0.5 rounded-md border border-white/10">
-                          🕒 {slot.timeLabel || formatHourArabic(hour)}
-                        </span>
-                      </div>
+              {/* Grouped by Date */}
+              {overdueGroupedByDate.map((group) => (
+                <div key={group.dateStr} className="flex flex-col gap-2.5 rounded-2xl border border-white/5 bg-black/30 p-3">
+                  {/* Day Header */}
+                  <div className="flex items-center justify-between flex-wrap gap-2 pb-1 border-b border-white/5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-black text-amber-300 font-mono">
+                        📅 {group.dayName} ({group.dateStr})
+                      </span>
+                      <span className="text-[0.68rem] text-zinc-400 font-medium">
+                        • {group.slots.length} {group.slots.length === 1 ? "مهمة فائتة" : "مهام فائتة"}
+                      </span>
                     </div>
 
-                    {/* Tier 2: Dedicated Action Buttons Row (Clear Spacing, Full Width Wrapping) */}
-                    <div className="flex items-center gap-2 flex-wrap pt-2 border-t border-white/5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const todayStr = today();
-                          const origWeek = startOfWeek(new Date(dateStr + "T00:00:00"));
-                          const targetWeek = startOfWeek(new Date(todayStr + "T00:00:00"));
-                          actions.deleteScheduleSlot(origWeek, dateStr, hour, slot.id);
-                          actions.addScheduleSlot(targetWeek, todayStr, hour, {
-                            id: slot.id,
-                            title: slot.title,
-                            type: slot.type,
-                            color: slot.color,
-                            notes: slot.notes,
-                            timeLabel: slot.timeLabel,
-                            completed: false,
-                            dropped: false,
-                            missedReason: slot.missedReason,
-                            missedNote: `تم ترحيلها من ${dateStr}`,
-                          });
-                          toast.success(`تم ترحيل "${slot.title}" لليوم! 🚀`);
-                        }}
-                        className="text-xs px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 font-bold flex items-center gap-1 active:scale-95 transition"
-                      >
-                        <Zap className="size-3.5 text-amber-400 fill-amber-400" />
-                        <span>نقل لليوم</span>
-                      </button>
+                    {group.isFullDayMissed ? (
+                      <span className="text-[0.62rem] font-bold bg-rose-500/15 border border-rose-500/30 text-rose-300 px-2 py-0.5 rounded-full">
+                        لم يُنجز شيء في هذا اليوم (0 من {group.allDayTotalActionable})
+                      </span>
+                    ) : (
+                      <span className="text-[0.62rem] font-bold bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 px-2 py-0.5 rounded-full">
+                        أُنجز {group.allDayCompletedCount} من {group.allDayTotalActionable} مهام
+                      </span>
+                    )}
+                  </div>
 
-                      <button
-                        type="button"
-                        onClick={() => handleToggleSlotCompleted(dateStr, hour, slot.id)}
-                        className="text-xs px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 font-bold flex items-center gap-1 active:scale-95 transition"
-                      >
-                        <Check className="size-3.5 stroke-[3]" />
-                        <span>أُنجزت</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleToggleDropSlot(dateStr, hour, slot.id)}
-                        className="text-xs px-2.5 py-1 rounded-lg bg-white/5 text-zinc-400 border border-white/10 hover:text-rose-300 hover:border-rose-500/30 active:scale-95 transition"
-                        title="إسقاط لعدم الأهمية"
-                      >
-                        🍂 إسقاط
-                      </button>
-                    </div>
-
-                    {/* Tier 3: Micro-Reflection Reason Quick Selector */}
-                    <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-white/5">
-                      <span className="text-[0.62rem] font-bold text-zinc-400 shrink-0">سبب التعثر:</span>
-                      {(Object.entries(OVERDUE_REASONS) as [OverdueReason, typeof OVERDUE_REASONS[OverdueReason]][]).map(([key, meta]) => {
-                        const isMatch = isSelectedReason === key;
-                        return (
+                  {/* Whole-Day Missed Diagnosis Banner (Only when entire day had 0 completed tasks) */}
+                  {group.isFullDayMissed && (
+                    <div className="rounded-xl border border-amber-500/40 bg-gradient-to-r from-amber-500/15 via-purple-500/10 to-transparent p-3 flex flex-col gap-2">
+                      <div className="flex items-center justify-between flex-wrap gap-1">
+                        <span className="text-xs font-black text-amber-200 flex items-center gap-1.5">
+                          <span>⚡</span>
+                          <span>تشخيص سبب عدم تأدية اليوم ككل (بضغطة واحدة):</span>
+                        </span>
+                        <span className="text-[0.6rem] text-zinc-400">
+                          يطبق السبب فوراً على كل مهام اليوم ({group.slots.length})
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                        {(Object.entries(OVERDUE_REASONS) as [OverdueReason, typeof OVERDUE_REASONS[OverdueReason]][]).map(([key, meta]) => (
                           <button
-                            key={key}
+                            key={`wholeday-${group.dateStr}-${key}`}
                             type="button"
-                            onClick={() => handleSetMissedReason(dateStr, hour, slot.id, key)}
-                            className={cn(
-                              "text-[0.62rem] px-2 py-0.5 rounded-lg border transition flex items-center gap-1",
-                              isMatch
-                                ? "bg-amber-500/25 border-amber-400 text-amber-200 font-bold shadow-sm"
-                                : "border-white/5 bg-black/40 text-zinc-400 hover:text-zinc-200 hover:border-white/20"
-                            )}
+                            onClick={() => handleSetWholeDayMissedReason(group.dateStr, group.slots, key)}
+                            className="text-xs px-2.5 py-1.5 rounded-lg border border-amber-500/30 bg-black/60 text-amber-200 hover:bg-amber-500/25 hover:border-amber-400 font-bold flex items-center gap-1.5 transition active:scale-95 shadow-sm"
                           >
                             <span>{meta.icon}</span>
                             <span>{meta.shortLabel}</span>
                           </button>
-                        );
-                      })}
+                        ))}
+                      </div>
                     </div>
+                  )}
+
+                  {/* Individual Tasks List for this Day */}
+                  <div className="flex flex-col gap-2 pt-1">
+                    {group.slots.map(({ dateStr, hour, slot, dayName }) => {
+                      const isSelectedReason = slot.missedReason;
+                      return (
+                        <div
+                          key={`${dateStr}-${hour}-${slot.id}`}
+                          className="p-3 rounded-xl border border-white/10 bg-[#12111d] flex flex-col gap-2 hover:border-amber-500/30 transition shadow-sm"
+                        >
+                          {/* Tier 1: Task Title & Date/Time Info */}
+                          <div className="flex flex-col gap-1.5">
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="font-bold text-sm text-white break-words leading-snug">
+                                {slot.title || "مهمة بدون عنوان"}
+                              </span>
+                              {slot.dropped && (
+                                <span className="text-[0.6rem] font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/30 shrink-0">
+                                  🍂 مسقطة بوعي
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1.5 flex-wrap text-[0.65rem]">
+                              <span className="font-mono text-zinc-300 bg-black/50 px-2 py-0.5 rounded-md border border-white/10">
+                                🕒 {slot.timeLabel || formatHourArabic(hour)}
+                              </span>
+                              {isSelectedReason && OVERDUE_REASONS[isSelectedReason] && (
+                                <span className="font-bold text-purple-300 bg-purple-500/20 border border-purple-500/30 px-2 py-0.5 rounded-md">
+                                  {OVERDUE_REASONS[isSelectedReason].icon} {OVERDUE_REASONS[isSelectedReason].label}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Tier 2: Action Buttons */}
+                          <div className="flex items-center gap-2 flex-wrap pt-2 border-t border-white/5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const todayStr = today();
+                                const origWeek = startOfWeek(new Date(dateStr + "T00:00:00"));
+                                const targetWeek = startOfWeek(new Date(todayStr + "T00:00:00"));
+                                actions.deleteScheduleSlot(origWeek, dateStr, hour, slot.id);
+                                actions.addScheduleSlot(targetWeek, todayStr, hour, {
+                                  id: slot.id,
+                                  title: slot.title,
+                                  type: slot.type,
+                                  color: slot.color,
+                                  notes: slot.notes,
+                                  timeLabel: slot.timeLabel,
+                                  completed: false,
+                                  dropped: false,
+                                  missedReason: slot.missedReason,
+                                  missedNote: `تم ترحيلها من ${dateStr}`,
+                                });
+                                toast.success(`تم ترحيل "${slot.title}" لليوم! 🚀`);
+                              }}
+                              className="text-xs px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 font-bold flex items-center gap-1 active:scale-95 transition"
+                            >
+                              <Zap className="size-3.5 text-amber-400 fill-amber-400" />
+                              <span>نقل لليوم</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleToggleSlotCompleted(dateStr, hour, slot.id)}
+                              className="text-xs px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 font-bold flex items-center gap-1 active:scale-95 transition"
+                            >
+                              <Check className="size-3.5 stroke-[3]" />
+                              <span>أُنجزت</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleToggleDropSlot(dateStr, hour, slot.id)}
+                              className="text-xs px-2.5 py-1 rounded-lg bg-white/5 text-zinc-400 border border-white/10 hover:text-rose-300 hover:border-rose-500/30 active:scale-95 transition"
+                              title="إسقاط لعدم الأهمية"
+                            >
+                              🍂 إسقاط
+                            </button>
+                          </div>
+
+                          {/* Tier 3: Individual Micro-Reflection Selector */}
+                          <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-white/5">
+                            <span className="text-[0.62rem] font-bold text-zinc-400 shrink-0">سبب المهمة:</span>
+                            {(Object.entries(OVERDUE_REASONS) as [OverdueReason, typeof OVERDUE_REASONS[OverdueReason]][]).map(([key, meta]) => {
+                              const isMatch = isSelectedReason === key;
+                              return (
+                                <button
+                                  key={key}
+                                  type="button"
+                                  onClick={() => handleSetMissedReason(dateStr, hour, slot.id, key)}
+                                  className={cn(
+                                    "text-[0.62rem] px-2 py-0.5 rounded-lg border transition flex items-center gap-1",
+                                    isMatch
+                                      ? "bg-amber-500/25 border-amber-400 text-amber-200 font-bold shadow-sm"
+                                      : "border-white/5 bg-black/40 text-zinc-400 hover:text-zinc-200 hover:border-white/20"
+                                  )}
+                                >
+                                  <span>{meta.icon}</span>
+                                  <span>{meta.shortLabel}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                );
-              })}
+                </div>
+              ))}
             </div>
           )}
 
@@ -4395,7 +4512,7 @@ export default function SchedulePage() {
 
       {/* 8. Energy & Monthly Completion Analytics Dialog */}
       <Dialog open={analyticsModalOpen} onOpenChange={setAnalyticsModalOpen}>
-        <DialogContent className="max-w-3xl bg-[#0f0e17] border-white/10 text-right max-h-[90vh] overflow-y-auto thin-scrollbar" dir="rtl">
+        <DialogContent className="w-full sm:max-w-3xl lg:max-w-4xl bg-[#0f0e17] border-white/10 text-right max-h-[90vh] overflow-y-auto thin-scrollbar" dir="rtl">
           <DialogHeader>
             <DialogTitle className="text-base font-black text-white flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -4417,40 +4534,40 @@ export default function SchedulePage() {
               type="button"
               onClick={() => setAnalyticsTab("energy")}
               className={cn(
-                "flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-bold transition",
+                "flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-bold transition",
                 analyticsTab === "energy"
                   ? "bg-purple-600 text-white shadow-md shadow-purple-900/50"
                   : "text-zinc-400 hover:text-white hover:bg-white/[0.04]"
               )}
             >
-              <Activity className="size-4" />
-              <span>ميزان وتحليل الطاقة الأسبوعية (ومقارنة الأسابيع)</span>
+              <Activity className="size-4 shrink-0" />
+              <span>⚡ ميزان الطاقة</span>
             </button>
             <button
               type="button"
               onClick={() => setAnalyticsTab("tasks")}
               className={cn(
-                "flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-bold transition",
+                "flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-bold transition",
                 analyticsTab === "tasks"
                   ? "bg-emerald-600 text-white shadow-md shadow-emerald-900/50"
                   : "text-zinc-400 hover:text-white hover:bg-white/[0.04]"
               )}
             >
-              <CheckCircle2 className="size-4" />
-              <span>سجل المهام المنجزة شهرياً ({completedStats.totalCompletedThisMonth})</span>
+              <CheckCircle2 className="size-4 shrink-0" />
+              <span>🏆 منجزات الشهر ({completedStats.totalCompletedThisMonth})</span>
             </button>
             <button
               type="button"
               onClick={() => setAnalyticsTab("reflection")}
               className={cn(
-                "flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-bold transition",
+                "flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-bold transition",
                 analyticsTab === "reflection"
                   ? "bg-amber-600 text-white shadow-md shadow-amber-900/50"
                   : "text-zinc-400 hover:text-white hover:bg-white/[0.04]"
               )}
             >
-              <Lightbulb className="size-4" />
-              <span>أسباب التعثر والتعلم الذاتي ({reflectionStats.totalDiagnosed})</span>
+              <Lightbulb className="size-4 shrink-0" />
+              <span>💡 تشخيص التعثر ({reflectionStats.totalDiagnosed})</span>
             </button>
           </div>
 
@@ -4458,43 +4575,46 @@ export default function SchedulePage() {
           {analyticsTab === "energy" && (
             <div className="flex flex-col gap-4 py-2">
               {/* Week Navigation / Selector Bar */}
-              <div className="flex items-center justify-between bg-white/[0.02] border border-white/10 rounded-xl p-2.5">
-                <button
-                  type="button"
-                  onClick={() => setAnalyticsWeekOffset((prev) => prev - 1)}
-                  className="flex items-center gap-1 text-xs text-zinc-300 hover:text-white bg-white/[0.05] hover:bg-white/10 px-2.5 py-1.5 rounded-lg border border-white/10 transition"
-                >
-                  <ChevronRight className="size-3.5" />
-                  <span>الأسبوع السابق</span>
-                </button>
+              <div className="flex items-center justify-between bg-white/[0.02] border border-white/10 rounded-xl px-3 py-2">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setAnalyticsWeekOffset((prev) => prev - 1)}
+                    title="الأسبوع السابق"
+                    className="grid size-8 place-items-center rounded-lg border border-white/10 bg-white/[0.05] text-zinc-300 hover:text-white hover:bg-white/10 transition active:scale-95"
+                  >
+                    <ChevronRight className="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAnalyticsWeekOffset((prev) => prev + 1)}
+                    title="الأسبوع التالي"
+                    className="grid size-8 place-items-center rounded-lg border border-white/10 bg-white/[0.05] text-zinc-300 hover:text-white hover:bg-white/10 transition active:scale-95"
+                  >
+                    <ChevronLeft className="size-4" />
+                  </button>
+                </div>
 
                 <div className="flex items-center gap-2">
+                  <Calendar className="size-3.5 text-purple-400" />
                   <span className="text-xs font-black text-purple-200">
                     أسبوع: {selectedAnalyticsWeekRange}
                   </span>
-                  {analyticsWeekOffset !== 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => setAnalyticsWeekOffset(0)}
-                      className="text-[0.62rem] text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-full hover:bg-amber-500/25 transition font-bold"
-                    >
-                      العودة للأسبوع الحالي
-                    </button>
-                  ) : (
-                    <span className="text-[0.62rem] text-purple-400 bg-purple-500/15 border border-purple-500/30 px-2 py-0.5 rounded-full font-bold">
-                      الأسبوع الحالي
-                    </span>
-                  )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setAnalyticsWeekOffset((prev) => prev + 1)}
-                  className="flex items-center gap-1 text-xs text-zinc-300 hover:text-white bg-white/[0.05] hover:bg-white/10 px-2.5 py-1.5 rounded-lg border border-white/10 transition"
-                >
-                  <span>الأسبوع التالي</span>
-                  <ChevronLeft className="size-3.5" />
-                </button>
+                {analyticsWeekOffset !== 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setAnalyticsWeekOffset(0)}
+                    className="text-[0.68rem] text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2.5 py-1 rounded-lg hover:bg-amber-500/25 transition font-bold"
+                  >
+                    الأسبوع الحالي
+                  </button>
+                ) : (
+                  <span className="text-[0.68rem] text-purple-400 bg-purple-500/15 border border-purple-500/30 px-2.5 py-1 rounded-lg font-bold">
+                    هذا الأسبوع
+                  </span>
+                )}
               </div>
 
               {/* Weekly Performance Health Verdict Card */}
@@ -4647,7 +4767,7 @@ export default function SchedulePage() {
             <div className="flex flex-col gap-3.5 py-2">
               {/* Month Selector Bar */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white/[0.02] border border-white/10 rounded-xl p-2.5">
-                <div className="flex items-center gap-1.5 overflow-x-auto thin-scrollbar">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-xs font-bold text-zinc-400 ms-1 shrink-0">اختر الشهر:</span>
                   {availableMonthsList.map((mPrefix) => {
                     const isSelected = selectedMonthPrefix === mPrefix;
@@ -4732,12 +4852,12 @@ export default function SchedulePage() {
                         key={item.id}
                         className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-white/5 bg-white/[0.02] hover:bg-white/[0.04] transition"
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden">
                           <span className="size-6 rounded-md bg-emerald-500/20 text-emerald-300 grid place-items-center shrink-0">
                             <Check className="size-3.5 stroke-[3]" />
                           </span>
-                          <div className="flex flex-col min-w-0">
-                            <span className="text-xs font-bold text-zinc-100 truncate">{item.title}</span>
+                          <div className="flex flex-col min-w-0 flex-1 overflow-hidden">
+                            <span className="text-xs font-bold text-zinc-100 truncate" title={item.title}>{item.title}</span>
                             <div className="flex items-center gap-1.5 text-[0.62rem] text-zinc-400 font-mono mt-0.5">
                               <span>{item.date}</span>
                               <span>•</span>

@@ -109,7 +109,7 @@ function SectionCard({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3.5">
+    <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3.5 overflow-hidden">
       <div className="mb-2.5 flex items-center gap-2">
         <span className="grid size-7 place-items-center rounded-lg bg-white/5 text-violet-300">{icon}</span>
         <span className="text-[0.8rem] font-black text-zinc-100">{title}</span>
@@ -304,7 +304,7 @@ export function TodayBriefDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[88vh] max-w-lg overflow-y-auto thin-scrollbar bg-[#0d0d12]">
+      <DialogContent className="max-h-[88vh] w-full sm:max-w-xl overflow-y-auto overflow-x-hidden thin-scrollbar bg-[#0d0d12]">
         <DialogHeader>
           <div className="flex items-center gap-3">
             <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brain-gradient text-white shadow-[0_8px_24px_-8px_rgba(217,70,239,0.6)]">
@@ -389,17 +389,18 @@ export function TodayBriefDialog({
                         >
                           <Check className="size-3.5" />
                         </button>
-                        <div className="min-w-0 flex-1">
+                        <div className="min-w-0 flex-1 overflow-hidden">
                           <span
                             className={cn(
                               "block truncate text-[0.78rem] font-bold",
                               item.done ? "text-zinc-500 line-through" : "text-zinc-100"
                             )}
+                            title={item.title}
                           >
                             {item.title}
                           </span>
                           {item.goalId && (
-                            <span className="block truncate text-[0.62rem] text-amber-300/80 font-medium">
+                            <span className="block truncate text-[0.62rem] text-amber-300/80 font-medium" title={item.priorityTitle}>
                               🎯 {item.priorityTitle}
                             </span>
                           )}
@@ -488,10 +489,10 @@ export function TodayBriefDialog({
                       {fixedScheduleSlots.map((fs) => (
                         <span
                           key={fs.slot.id}
-                          className="inline-flex items-center gap-1 text-[0.62rem] font-bold px-2 py-0.5 rounded-lg bg-sky-500/10 text-sky-200 border border-sky-500/20"
+                          className="inline-flex items-center gap-1 text-[0.62rem] font-bold px-2 py-0.5 rounded-lg bg-sky-500/10 text-sky-200 border border-sky-500/20 max-w-full overflow-hidden"
                         >
-                          <span>{fs.slot.title}</span>
-                          <span className="text-[0.55rem] text-sky-300/80 font-mono">
+                          <span className="truncate max-w-[140px] sm:max-w-[200px]" title={fs.slot.title}>{fs.slot.title}</span>
+                          <span className="text-[0.55rem] text-sky-300/80 font-mono shrink-0">
                             ({fs.slot.timeLabel || formatHour12(fs.hour)})
                           </span>
                         </span>
@@ -508,7 +509,7 @@ export function TodayBriefDialog({
                       <div
                         key={item.slot.id}
                         className={cn(
-                          "flex items-center gap-2.5 rounded-xl border px-2.5 py-2 transition",
+                          "flex items-center gap-2.5 rounded-xl border px-2.5 py-2 transition overflow-hidden",
                           item.slot.completed
                             ? "border-emerald-500/20 bg-emerald-950/10 opacity-70"
                             : "border-white/5 bg-white/[0.02]"
@@ -531,24 +532,25 @@ export function TodayBriefDialog({
                           <Check className="size-3.5" />
                         </button>
 
-                        <div className="min-w-0 flex-1">
+                        <div className="min-w-0 flex-1 overflow-hidden">
                           <span
                             className={cn(
                               "block truncate text-[0.78rem] font-bold",
                               item.slot.completed ? "text-zinc-500 line-through" : "text-zinc-100"
                             )}
+                            title={item.slot.title}
                           >
                             {item.slot.title}
                           </span>
                           {item.slot.notes && (
-                            <span className="block truncate text-[0.62rem] text-zinc-500">
+                            <span className="block truncate text-[0.62rem] text-zinc-500" title={item.slot.notes}>
                               {item.slot.notes}
                             </span>
                           )}
                         </div>
 
                         <div className="flex shrink-0 items-center gap-1.5">
-                          <span className={cn("rounded-md border px-1.5 py-0.5 text-[0.62rem] font-mono font-bold", colorStyle.bg, colorStyle.text, colorStyle.border)}>
+                          <span className={cn("rounded-md border px-1.5 py-0.5 text-[0.62rem] font-mono font-bold shrink-0", colorStyle.bg, colorStyle.text, colorStyle.border)}>
                             {item.slot.timeLabel || formatHour12(item.hour)}
                           </span>
                         </div>
@@ -633,9 +635,9 @@ export function TodayBriefDialog({
                     return (
                       <div
                         key={g.id}
-                        className="flex flex-wrap items-center gap-2 rounded-xl border border-white/5 bg-white/[0.02] px-2.5 py-2"
+                        className="flex items-center justify-between gap-2 rounded-xl border border-white/5 bg-white/[0.02] px-2.5 py-2 overflow-hidden"
                       >
-                        <span className="min-w-0 flex-1 truncate text-[0.78rem] font-bold text-zinc-200">
+                        <span className="min-w-0 flex-1 truncate text-[0.78rem] font-bold text-zinc-200" title={g.title}>
                           {g.title}
                         </span>
                         <div className="flex shrink-0 items-center gap-1">
