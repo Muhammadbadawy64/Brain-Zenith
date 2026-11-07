@@ -1683,9 +1683,9 @@ export default function SchedulePage() {
         }
       ` }} />
       {/* 1. Header & Week Controller (Hidden in Print) */}
-      <div className="print:hidden relative z-[70] flex flex-col gap-4 rounded-2xl border border-white/10 bg-[#0d0d12]/90 p-4 sm:flex-row sm:items-center sm:justify-between shadow-2xl backdrop-blur-xl">
+      <div className="print:hidden relative z-20 flex flex-col gap-4 rounded-2xl border border-white/10 bg-[#0d0d12]/90 p-4 sm:flex-row sm:items-center sm:justify-between shadow-2xl backdrop-blur-xl">
         {/* Left: Streamlined Executive Actions */}
-        <div className="relative z-[75] flex flex-wrap items-center gap-2 order-2 sm:order-1">
+        <div className="relative z-20 flex flex-wrap items-center gap-2 order-2 sm:order-1">
           {/* Primary 1: Smart AI Auto-Scheduler */}
           <Button
             variant="outline"
@@ -1749,7 +1749,7 @@ export default function SchedulePage() {
           )}
 
           {/* Secondary Actions: Pure React Dropdown Menu (Bulletproof & Fast) */}
-          <div className="relative z-[80]">
+          <div className="relative z-30">
             <Button
               variant="outline"
               size="sm"
@@ -1764,13 +1764,13 @@ export default function SchedulePage() {
               <>
                 {/* Backdrop to close on click outside */}
                 <div
-                  className="fixed inset-0 z-[85]"
+                  className="fixed inset-0 z-40"
                   onClick={() => setMoreMenuOpen(false)}
                 />
 
                 {/* Dropdown Card */}
                 <div
-                  className="absolute right-0 top-full mt-2 z-[90] min-w-[230px] rounded-xl border border-purple-500/30 bg-[#161426] p-2 shadow-[0_20px_50px_rgba(0,0,0,0.9)] text-right animate-in fade-in zoom-in-95 duration-150"
+                  className="absolute right-0 top-full mt-2 z-50 min-w-[230px] rounded-xl border border-purple-500/30 bg-[#161426] p-2 shadow-[0_20px_50px_rgba(0,0,0,0.9)] text-right animate-in fade-in zoom-in-95 duration-150"
                   dir="rtl"
                 >
                   <div className="text-[0.65rem] text-zinc-400 font-bold px-2.5 py-1">
