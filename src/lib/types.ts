@@ -506,6 +506,8 @@ export interface WeeklyScheduleSlot {
   dropped?: boolean;
   missedReason?: OverdueReason;
   missedNote?: string;
+  endHour?: number;
+  durationHours?: number;
 }
 
 export interface WeeklyRoleGoal {

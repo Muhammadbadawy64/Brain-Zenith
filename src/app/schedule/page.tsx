@@ -358,6 +358,22 @@ export default function SchedulePage() {
     return [raw as any];
   };
 
+  // Helper to find slots that started at an earlier hour and span into the given hour
+  const getSpannedSlotContinuation = (dateStr: string, hour: number): WeeklyScheduleSlot[] => {
+    const continuations: WeeklyScheduleSlot[] = [];
+    for (let h = 0; h < hour; h++) {
+      const earlierSlots = getSlotsAt(dateStr, h);
+      for (const s of earlierSlots) {
+        const dur = s.durationHours || (s.endHour && s.endHour > h ? s.endHour - h : 1);
+        const endH = s.endHour || (dur > 1 ? h + dur : undefined);
+        if (endH && endH > hour) {
+          continuations.push(s);
+        }
+      }
+    }
+    return continuations;
+  };
+
   // Date range label: e.g. "31 أكتوبر - 6 نوفمبر"
   const weekRangeLabel = useMemo(() => {
     if (weekDays.length < 7) return "";
@@ -517,6 +533,10 @@ export default function SchedulePage() {
   const openEditSlotDialog = (dateStr: string, hour: number, slot: WeeklyScheduleSlot, e: React.MouseEvent) => {
     e.stopPropagation();
     const parsed = parseTimeLabelTo24(slot.timeLabel, hour);
+    let endStr = parsed.end;
+    if (!endStr && slot.endHour !== undefined) {
+      endStr = `${String(slot.endHour).padStart(2, "0")}:00`;
+    }
     setEditingSlot({
       slotId: slot.id,
       originalDate: dateStr,
@@ -533,7 +553,7 @@ export default function SchedulePage() {
       color: slot.color || BLOCK_TYPES[slot.type]?.defaultColor || "violet",
       timeLabel: slot.timeLabel || "",
       startTime: parsed.start,
-      endTime: parsed.end,
+      endTime: endStr,
       notes: slot.notes || "",
       repeatAllWeek: false,
     });
@@ -549,12 +569,28 @@ export default function SchedulePage() {
 
     // Determine final hour and formatted timeLabel from time picker
     let finalHour = editingSlot.hour;
+    let finalEndHour: number | undefined = undefined;
+    let finalDurationHours: number | undefined = undefined;
     let finalTimeLabel = "";
 
     if (editingSlot.startTime) {
       const parsedH = parseInt(editingSlot.startTime.split(":")[0], 10);
       if (!isNaN(parsedH)) {
         finalHour = parsedH;
+      }
+      if (editingSlot.endTime && editingSlot.endTime !== editingSlot.startTime) {
+        const startM = parseInt(editingSlot.startTime.split(":")[1] || "0", 10);
+        const endH = parseInt(editingSlot.endTime.split(":")[0], 10);
+        const endM = parseInt(editingSlot.endTime.split(":")[1] || "0", 10);
+        if (!isNaN(endH)) {
+          const startTotalMin = finalHour * 60 + (isNaN(startM) ? 0 : startM);
+          const endTotalMin = endH * 60 + (isNaN(endM) ? 0 : endM);
+          const diffMin = endTotalMin - startTotalMin;
+          if (diffMin > 30) {
+            finalDurationHours = Math.max(1, Math.min(24 - finalHour, Math.round(diffMin / 60)));
+            finalEndHour = Math.min(24, finalHour + finalDurationHours);
+          }
+        }
       }
       const formattedStart = formatTimeToArabic(editingSlot.startTime);
       if (editingSlot.endTime && editingSlot.endTime !== editingSlot.startTime) {
@@ -575,6 +611,8 @@ export default function SchedulePage() {
           color: editingSlot.color,
           notes: editingSlot.notes,
           timeLabel: finalTimeLabel || undefined,
+          endHour: finalEndHour,
+          durationHours: finalDurationHours,
         });
       });
       toast.success(`تم تثبيت "${editingSlot.title}" طوال الأسبوع في تمام ${finalTimeLabel || formatHourArabic(finalHour)}`);
@@ -588,27 +626,30 @@ export default function SchedulePage() {
         const origWeekKey = startOfWeek(new Date(origDate + "T00:00:00"));
         const targetWeekKey = startOfWeek(new Date(editingSlot.date + "T00:00:00"));
 
-        // Delete from original location
-        actions.deleteScheduleSlot(origWeekKey, origDate, origHour, editingSlot.slotId);
-
-        // Add to new destination
-        actions.addScheduleSlot(targetWeekKey, editingSlot.date, finalHour, {
-          id: editingSlot.slotId,
-          title: editingSlot.title.trim(),
-          type: editingSlot.type,
-          color: editingSlot.color,
-          notes: editingSlot.notes,
-          timeLabel: finalTimeLabel || undefined,
-          completed: editingSlot.completed ?? false,
-          linkedId: editingSlot.linkedId,
-        });
-        if (editingSlot.dropped !== undefined || editingSlot.missedReason !== undefined) {
-          actions.updateScheduleSlot(targetWeekKey, editingSlot.date, finalHour, editingSlot.slotId, {
+        // Atomic move operation: moves slot without race conditions or disappearing tasks!
+        actions.moveScheduleSlot(
+          origWeekKey,
+          origDate,
+          origHour,
+          editingSlot.slotId,
+          targetWeekKey,
+          editingSlot.date,
+          finalHour,
+          {
+            title: editingSlot.title.trim(),
+            type: editingSlot.type,
+            color: editingSlot.color,
+            notes: editingSlot.notes,
+            timeLabel: finalTimeLabel || undefined,
+            endHour: finalEndHour,
+            durationHours: finalDurationHours,
+            completed: editingSlot.completed ?? false,
+            linkedId: editingSlot.linkedId,
             dropped: editingSlot.dropped,
             missedReason: editingSlot.missedReason,
             missedNote: editingSlot.missedNote,
-          });
-        }
+          }
+        );
 
         if (targetWeekKey !== currentWeekKey) {
           setCurrentWeekKey(targetWeekKey);
@@ -628,6 +669,8 @@ export default function SchedulePage() {
             color: editingSlot.color,
             notes: editingSlot.notes,
             timeLabel: finalTimeLabel || undefined,
+            endHour: finalEndHour,
+            durationHours: finalDurationHours,
             dropped: editingSlot.dropped,
             missedReason: editingSlot.missedReason,
             missedNote: editingSlot.missedNote,
@@ -642,6 +685,8 @@ export default function SchedulePage() {
         color: editingSlot.color,
         notes: editingSlot.notes,
         timeLabel: finalTimeLabel || undefined,
+        endHour: finalEndHour,
+        durationHours: finalDurationHours,
       });
       toast.success("تمت إضافة المهمة إلى الجدول بنجاح");
     }
@@ -839,6 +884,34 @@ export default function SchedulePage() {
       const dataStr = e.dataTransfer.getData("application/json") || e.dataTransfer.getData("text/plain");
       if (!dataStr) return;
       const data = JSON.parse(dataStr);
+
+      // 1. Moving existing task between hours/days (TickTick & Google Calendar style)
+      if (data && data.isExistingSlot && data.slotId) {
+        const origWeekKey = startOfWeek(new Date(data.sourceDate + "T00:00:00"));
+        const targetWeekKey = startOfWeek(new Date(dateStr + "T00:00:00"));
+
+        let updatedTimeLabel: string | undefined = undefined;
+        if (data.durationHours && data.durationHours > 1) {
+          const endH = Math.min(24, hour + data.durationHours);
+          updatedTimeLabel = `${formatHourArabic(hour)} - ${formatHourArabic(endH)}`;
+        }
+
+        actions.moveScheduleSlot(
+          origWeekKey,
+          data.sourceDate,
+          data.sourceHour,
+          data.slotId,
+          targetWeekKey,
+          dateStr,
+          hour,
+          updatedTimeLabel ? { timeLabel: updatedTimeLabel } : undefined
+        );
+
+        toast.success(`تم نقل "${data.title}" إلى ${formatHourArabic(hour)} بنجاح! 🚀`);
+        return;
+      }
+
+      // 2. Dropping new item from sidebar or quick list
       if (data && data.title) {
         actions.addScheduleSlot(currentWeekKey, dateStr, hour, {
           title: data.title,
@@ -1470,9 +1543,9 @@ export default function SchedulePage() {
         }
       ` }} />
       {/* 1. Header & Week Controller (Hidden in Print) */}
-      <div className="print:hidden relative z-30 flex flex-col gap-4 rounded-2xl border border-white/10 bg-[#0d0d12]/90 p-4 sm:flex-row sm:items-center sm:justify-between shadow-2xl backdrop-blur-xl">
+      <div className="print:hidden relative z-[70] flex flex-col gap-4 rounded-2xl border border-white/10 bg-[#0d0d12]/90 p-4 sm:flex-row sm:items-center sm:justify-between shadow-2xl backdrop-blur-xl">
         {/* Left: Streamlined Executive Actions */}
-        <div className="relative z-40 flex flex-wrap items-center gap-2 order-2 sm:order-1">
+        <div className="relative z-[75] flex flex-wrap items-center gap-2 order-2 sm:order-1">
           {/* Primary 1: Smart AI Auto-Scheduler */}
           <Button
             variant="outline"
@@ -1536,7 +1609,7 @@ export default function SchedulePage() {
           )}
 
           {/* Secondary Actions: Pure React Dropdown Menu (Bulletproof & Fast) */}
-          <div className="relative z-50">
+          <div className="relative z-[80]">
             <Button
               variant="outline"
               size="sm"
@@ -1551,13 +1624,13 @@ export default function SchedulePage() {
               <>
                 {/* Backdrop to close on click outside */}
                 <div
-                  className="fixed inset-0 z-50"
+                  className="fixed inset-0 z-[85]"
                   onClick={() => setMoreMenuOpen(false)}
                 />
 
                 {/* Dropdown Card */}
                 <div
-                  className="absolute right-0 top-full mt-2 z-[60] min-w-[220px] rounded-xl border border-white/15 bg-[#141222] p-1.5 shadow-2xl backdrop-blur-2xl text-right animate-in fade-in zoom-in-95 duration-150"
+                  className="absolute right-0 top-full mt-2 z-[90] min-w-[230px] rounded-xl border border-purple-500/30 bg-[#161426] p-2 shadow-[0_20px_50px_rgba(0,0,0,0.9)] text-right animate-in fade-in zoom-in-95 duration-150"
                   dir="rtl"
                 >
                   <div className="text-[0.65rem] text-zinc-400 font-bold px-2.5 py-1">
@@ -1852,6 +1925,7 @@ export default function SchedulePage() {
               <div className="flex flex-col gap-2">
                 {HOURS.map((hour) => {
                   const slots = getSlotsAt(activeDateStr, hour);
+                  const spannedContinuations = getSpannedSlotContinuation(activeDateStr, hour);
                   const isCurrentHourCell = activeDay.isToday && hour === currentHour;
 
                   return (
@@ -1859,7 +1933,7 @@ export default function SchedulePage() {
                       key={`mob-hour-${hour}`}
                       className={cn(
                         "flex items-start gap-2.5 p-2 rounded-xl border transition relative",
-                        slots.length > 0
+                        slots.length > 0 || spannedContinuations.length > 0
                           ? "border-white/10 bg-[#0e0d16]"
                           : "border-white/5 bg-white/[0.01]",
                         isCurrentHourCell && "border-amber-400/60 bg-amber-500/[0.08] ring-1 ring-amber-400/40 shadow-[0_0_15px_rgba(245,158,11,0.08)]"
@@ -1882,10 +1956,40 @@ export default function SchedulePage() {
 
                       {/* Slots content */}
                       <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+                        {/* Multi-hour Spanned Continuations */}
+                        {spannedContinuations.map((slot) => {
+                          const colorStyle = COLOR_CLASSES[slot.color || "violet"] || COLOR_CLASSES.violet;
+                          return (
+                            <div
+                              key={`mob-cont-${slot.id}-${hour}`}
+                              onClick={(e) => openEditSlotDialog(activeDateStr, slot.hour, slot, e)}
+                              className={cn(
+                                "flex items-center justify-between gap-1.5 rounded-lg border border-dashed p-1.5 text-xs transition shadow-sm cursor-pointer opacity-85 hover:opacity-100",
+                                colorStyle.bg,
+                                colorStyle.border,
+                                colorStyle.text
+                              )}
+                              title={`امتداد لمهمة: ${slot.title}`}
+                            >
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="text-[0.55rem] font-bold text-amber-300 bg-amber-500/20 px-1.5 py-0.2 rounded shrink-0">
+                                  ↳ مستمر
+                                </span>
+                                <span className="truncate font-semibold text-xs">{slot.title}</span>
+                              </div>
+                              <span className="text-[0.55rem] font-mono opacity-70 shrink-0">
+                                حتى {formatHourArabic(slot.endHour || (slot.hour + (slot.durationHours || 1)))}
+                              </span>
+                            </div>
+                          );
+                        })}
+
+                        {/* Starting Slots */}
                         {slots.map((slot) => {
                           const colorStyle = COLOR_CLASSES[slot.color || "violet"] || COLOR_CLASSES.violet;
                           const isFixed = slot.type === "work" || slot.type === "routine";
                           const isOverdue = !isFixed && isSlotOverdue(activeDateStr, hour, slot);
+                          const hasMultipleHours = (slot.durationHours && slot.durationHours > 1) || (slot.endHour && slot.endHour > hour + 1);
 
                           return (
                             <div
@@ -1897,14 +2001,26 @@ export default function SchedulePage() {
                                 colorStyle.border,
                                 !isFixed && slot.completed && "opacity-50 line-through bg-black/40",
                                 slot.dropped && "opacity-40 line-through bg-zinc-900/60 border-zinc-700/30",
-                                isOverdue && "border-amber-500/50 bg-amber-500/10 ring-1 ring-amber-500/20"
+                                isOverdue && "border-amber-500/50 bg-amber-500/10 ring-1 ring-amber-500/20",
+                                hasMultipleHours && "border-r-2"
                               )}
                             >
                               <div className="flex flex-col min-w-0 flex-1">
                                 <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className={cn("font-bold truncate", (!isFixed && slot.completed) || slot.dropped ? "text-zinc-400" : colorStyle.text)}>
+                                  <span className={cn(
+                                    "font-bold text-xs leading-snug line-clamp-2 break-words",
+                                    (!isFixed && slot.completed) || slot.dropped ? "text-zinc-400 line-through" : colorStyle.text
+                                  )}>
                                     {slot.title}
                                   </span>
+                                  {hasMultipleHours && (
+                                    <span
+                                      className="text-[0.55rem] font-bold px-1.5 py-0.2 rounded bg-white/10 text-white/90 border border-white/15 shrink-0"
+                                      title={`تمتد لـ ${slot.durationHours || 2} ساعات`}
+                                    >
+                                      ⏱️ {slot.durationHours || 2}س
+                                    </span>
+                                  )}
                                   {isOverdue && (
                                     <span className="text-[0.55rem] font-bold px-1.5 py-0.2 rounded bg-amber-500/25 text-amber-300 border border-amber-500/40">
                                       ⏳ فائتة
@@ -1956,13 +2072,13 @@ export default function SchedulePage() {
                           onClick={() => openNewSlotDialog(activeDateStr, hour)}
                           className={cn(
                             "flex items-center justify-center gap-1 py-1 rounded border border-dashed text-[0.68rem] transition",
-                            slots.length === 0
+                            slots.length === 0 && spannedContinuations.length === 0
                               ? "border-white/10 text-zinc-500 hover:border-white/20 hover:text-zinc-300"
                               : "border-purple-400/20 text-purple-300 hover:bg-purple-500/10"
                           )}
                         >
                           <Plus className="size-3" />
-                          <span>{slots.length === 0 ? "إضافة نشاط" : "+ مهمة أخرى"}</span>
+                          <span>{slots.length === 0 && spannedContinuations.length === 0 ? "إضافة نشاط" : "+ مهمة أخرى"}</span>
                         </button>
                       </div>
                     </div>
@@ -2460,7 +2576,13 @@ export default function SchedulePage() {
 
           {/* Calendar Horizontal Scroll Container */}
           <div className="overflow-x-auto thin-scrollbar">
-            <table className="w-full min-w-[700px] border-separate border-spacing-0 text-right text-xs print:min-w-0 print:w-full">
+            <table className="w-full table-fixed min-w-[760px] border-separate border-spacing-0 text-right text-xs print:min-w-0 print:w-full">
+              <colgroup>
+                <col className="w-16 min-w-16 max-w-16" />
+                {weekDays.map((wd) => (
+                  <col key={`col-${wd.dateStr}`} className="w-[calc((100%-4rem)/7)] min-w-[105px]" />
+                ))}
+              </colgroup>
               {/* Row 1: Days Header */}
               <thead>
                 <tr className="border-b border-white/10 bg-white/[0.02] print:border-white/20 print:bg-white/[0.04]">
@@ -2589,6 +2711,7 @@ export default function SchedulePage() {
                     {/* Day Cells (Supporting Drag-and-Drop and Multiple Tasks) */}
                     {weekDays.map((wd) => {
                       const slots = getSlotsAt(wd.dateStr, hour);
+                      const spannedContinuations = getSpannedSlotContinuation(wd.dateStr, hour);
                       const isCurrentHourCell = wd.isToday && hour === currentHour;
 
                       return (
@@ -2597,7 +2720,7 @@ export default function SchedulePage() {
                           onClick={() => openNewSlotDialog(wd.dateStr, hour)}
                           onDragOver={(e) => {
                             e.preventDefault();
-                            e.dataTransfer.dropEffect = "copy";
+                            e.dataTransfer.dropEffect = "move";
                           }}
                           onDrop={(e) => handleCellDrop(wd.dateStr, hour, e)}
                           className={cn(
@@ -2616,21 +2739,69 @@ export default function SchedulePage() {
                             </div>
                           )}
                           <div className="flex flex-col gap-1 min-h-8">
+                            {/* Multi-hour Spanned Continuations from earlier hours */}
+                            {spannedContinuations.map((slot) => {
+                              const colorStyle = COLOR_CLASSES[slot.color || "violet"] || COLOR_CLASSES.violet;
+                              return (
+                                <div
+                                  key={`cont-${slot.id}-${hour}`}
+                                  onClick={(e) => openEditSlotDialog(wd.dateStr, slot.hour, slot, e)}
+                                  className={cn(
+                                    "flex items-center justify-between gap-1 rounded border border-dashed px-1.5 py-0.5 text-[0.62rem] transition cursor-pointer opacity-80 hover:opacity-100",
+                                    colorStyle.bg,
+                                    colorStyle.border,
+                                    colorStyle.text
+                                  )}
+                                  title={`امتداد لمهمة: ${slot.title} (بدأت ${formatHourArabic(slot.hour)})`}
+                                >
+                                  <div className="flex items-center gap-1 min-w-0">
+                                    <span className="text-[0.52rem] font-bold text-amber-300 bg-amber-500/20 px-1 rounded shrink-0">
+                                      ↳ مستمر
+                                    </span>
+                                    <span className="truncate font-semibold text-[0.62rem]">{slot.title}</span>
+                                  </div>
+                                  <span className="text-[0.52rem] font-mono opacity-70 shrink-0">
+                                    حتى {formatHourArabic(slot.endHour || (slot.hour + (slot.durationHours || 1)))}
+                                  </span>
+                                </div>
+                              );
+                            })}
+
+                            {/* Starting Slots */}
                             {slots.map((slot) => {
                               const colorStyle = COLOR_CLASSES[slot.color || "violet"] || COLOR_CLASSES.violet;
                               const isFixed = slot.type === "work" || slot.type === "routine";
                               const isOverdue = !isFixed && isSlotOverdue(wd.dateStr, hour, slot);
+                              const hasMultipleHours = (slot.durationHours && slot.durationHours > 1) || (slot.endHour && slot.endHour > hour + 1);
+
                               return (
                                 <div
                                   key={slot.id}
+                                  draggable={true}
+                                  onDragStart={(e) => {
+                                    e.stopPropagation();
+                                    e.dataTransfer.setData(
+                                      "application/json",
+                                      JSON.stringify({
+                                        isExistingSlot: true,
+                                        slotId: slot.id,
+                                        title: slot.title,
+                                        sourceDate: wd.dateStr,
+                                        sourceHour: hour,
+                                        durationHours: slot.durationHours || 1,
+                                      })
+                                    );
+                                    e.dataTransfer.effectAllowed = "move";
+                                  }}
                                   onClick={(e) => openEditSlotDialog(wd.dateStr, hour, slot, e)}
                                   className={cn(
-                                    "flex items-start justify-between gap-1 rounded-md border p-1 text-[0.7rem] transition shadow-sm print:p-0.5 print:text-[0.6rem]",
+                                    "flex items-start justify-between gap-1 rounded-md border p-1 text-[0.7rem] transition shadow-sm print:p-0.5 print:text-[0.6rem] cursor-grab active:cursor-grabbing hover:shadow-md",
                                     colorStyle.bg,
                                     colorStyle.border,
                                     !isFixed && slot.completed && "opacity-50 line-through bg-black/40",
                                     slot.dropped && "opacity-40 line-through bg-zinc-900/60 border-zinc-700/30",
-                                    isOverdue && "border-amber-500/50 bg-amber-500/10 ring-1 ring-amber-500/20"
+                                    isOverdue && "border-amber-500/50 bg-amber-500/10 ring-1 ring-amber-500/20",
+                                    hasMultipleHours && "border-r-2"
                                   )}
                                   title={slot.notes ? `${slot.title} (${slot.notes})` : slot.title}
                                 >
@@ -2638,19 +2809,27 @@ export default function SchedulePage() {
                                     <div className="flex items-center gap-1 flex-wrap">
                                       <span
                                         className={cn(
-                                          "font-bold truncate",
+                                          "font-bold text-[0.68rem] leading-snug line-clamp-2 break-words",
                                           (!isFixed && slot.completed) || slot.dropped ? "text-zinc-400 line-through" : colorStyle.text
                                         )}
                                       >
                                         {slot.title}
                                       </span>
+                                      {hasMultipleHours && (
+                                        <span
+                                          className="text-[0.52rem] font-bold px-1 rounded bg-white/10 text-white/90 border border-white/15 shrink-0"
+                                          title={`تمتد لـ ${slot.durationHours || 2} ساعات`}
+                                        >
+                                          ⏱️ {slot.durationHours || 2}س
+                                        </span>
+                                      )}
                                       {isOverdue && (
-                                        <span className="text-[0.5rem] font-bold px-1 rounded bg-amber-500/25 text-amber-300 border border-amber-500/30">
+                                        <span className="text-[0.5rem] font-bold px-1 rounded bg-amber-500/25 text-amber-300 border border-amber-500/30 shrink-0">
                                           ⏳ فائتة
                                         </span>
                                       )}
                                       {slot.missedReason && OVERDUE_REASONS[slot.missedReason] && (
-                                        <span className="text-[0.5rem] font-bold px-1 rounded bg-purple-500/20 text-purple-300">
+                                        <span className="text-[0.5rem] font-bold px-1 rounded bg-purple-500/20 text-purple-300 shrink-0">
                                           {OVERDUE_REASONS[slot.missedReason].icon}
                                         </span>
                                       )}
@@ -2693,7 +2872,7 @@ export default function SchedulePage() {
                             })}
 
                             {/* '+' button to add another task */}
-                            {slots.length > 0 && (
+                            {(slots.length > 0 || spannedContinuations.length > 0) && (
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -2709,7 +2888,7 @@ export default function SchedulePage() {
                             )}
 
                             {/* When empty */}
-                            {slots.length === 0 && (
+                            {slots.length === 0 && spannedContinuations.length === 0 && (
                               <div className="print:hidden grid h-8 w-full place-items-center opacity-0 group-hover:opacity-100 transition">
                                 <span className="grid size-4 place-items-center rounded-full bg-white/10 text-zinc-300">
                                   <Plus className="size-2.5" />

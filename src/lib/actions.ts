@@ -3395,6 +3395,8 @@ export function addScheduleSlot(
     dropped?: boolean;
     missedReason?: OverdueReason;
     missedNote?: string;
+    endHour?: number;
+    durationHours?: number;
   }
 ): R {
   const state = clone(s);
@@ -3413,6 +3415,8 @@ export function addScheduleSlot(
     dropped: input.dropped ?? false,
     missedReason: input.missedReason,
     missedNote: input.missedNote,
+    endHour: input.endHour,
+    durationHours: input.durationHours,
   };
   arr.push(slot);
   return { state, id: slot.id };
@@ -3433,6 +3437,59 @@ export function updateScheduleSlot(
   if (slot) {
     Object.assign(slot, patch);
   }
+  return { state, id: slotId };
+}
+
+export function moveScheduleSlot(
+  s: BrainState,
+  sourceWeekKey: string,
+  sourceDate: string,
+  sourceHour: number,
+  slotId: string,
+  targetWeekKey: string,
+  targetDate: string,
+  targetHour: number,
+  patch?: Partial<WeeklyScheduleSlot>
+): R {
+  const state = clone(s);
+  const srcWeek = getOrInitWeekSchedule(state, sourceWeekKey);
+  const srcArr = getSlotsArray(srcWeek, sourceDate, sourceHour);
+  const slotIdx = srcArr.findIndex((item) => item.id === slotId);
+
+  let slotToMove: WeeklyScheduleSlot | undefined;
+
+  if (slotIdx !== -1) {
+    slotToMove = srcArr.splice(slotIdx, 1)[0];
+  } else {
+    // Fallback: search all hours of that date in sourceWeek
+    const daySlots = srcWeek.slots?.[sourceDate] || {};
+    for (const hStr of Object.keys(daySlots)) {
+      const h = Number(hStr);
+      const arr = getSlotsArray(srcWeek, sourceDate, h);
+      const idx = arr.findIndex((item) => item.id === slotId);
+      if (idx !== -1) {
+        slotToMove = arr.splice(idx, 1)[0];
+        break;
+      }
+    }
+  }
+
+  if (!slotToMove) return { state, id: slotId };
+
+  // Calculate new duration / endHour if timeLabel was adjusted or shifted
+  if (patch) {
+    Object.assign(slotToMove, patch);
+  }
+  slotToMove.hour = targetHour;
+  if (slotToMove.durationHours && slotToMove.durationHours > 1) {
+    slotToMove.endHour = targetHour + slotToMove.durationHours;
+  }
+
+  // Insert into target week & day
+  const tgtWeek = targetWeekKey === sourceWeekKey ? srcWeek : getOrInitWeekSchedule(state, targetWeekKey);
+  const tgtArr = getSlotsArray(tgtWeek, targetDate, targetHour);
+  tgtArr.push(slotToMove);
+
   return { state, id: slotId };
 }
 
