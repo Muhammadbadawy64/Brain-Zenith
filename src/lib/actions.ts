@@ -1983,6 +1983,9 @@ export function addBook(
     author: string;
     status: import("@/lib/types").BookStatus;
     coverEmoji?: string;
+    coverImageUrl?: string;
+    totalPages?: number;
+    pagesRead?: number;
     problemIds?: string[];
     interestIds?: string[];
     keyTakeaways?: string[];
@@ -1997,6 +2000,9 @@ export function addBook(
     author: input.author.trim(),
     status: input.status,
     coverEmoji: input.coverEmoji || "📚",
+    coverImageUrl: input.coverImageUrl?.trim() || undefined,
+    totalPages: input.totalPages && input.totalPages > 0 ? input.totalPages : undefined,
+    pagesRead: input.pagesRead !== undefined && input.pagesRead >= 0 ? input.pagesRead : undefined,
     problemIds: input.problemIds ?? [],
     interestIds: input.interestIds ?? [],
     keyTakeaways: input.keyTakeaways ?? [],

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useRef, useEffect } from "react";
 import { motion } from "framer-motion";
 import {
   BookOpen,
@@ -14,6 +14,10 @@ import {
   Puzzle,
   Flame,
   Sparkles,
+  ChevronDown,
+  Search,
+  Check,
+  ImageIcon,
 } from "lucide-react";
 import { useBrain } from "@/components/store";
 import { Book, BookStatus } from "@/lib/types";
@@ -63,6 +67,48 @@ const COVER_BG: Record<BookStatus, string> = {
 };
 
 const EMOJI_OPTIONS = ["📚", "📖", "💡", "🧠", "🎯", "💼", "🔑", "⚡", "🌱", "🏆", "🧩", "🌊", "🔥", "✨", "🗺️"];
+
+function BookCoverView({
+  coverImageUrl,
+  coverEmoji,
+  title,
+  status,
+}: {
+  coverImageUrl?: string;
+  coverEmoji?: string;
+  title: string;
+  status: BookStatus;
+}) {
+  const [imgError, setImgError] = useState(false);
+  const hasValidImage = !!coverImageUrl && coverImageUrl.startsWith("http") && !imgError;
+
+  if (hasValidImage) {
+    return (
+      <div className="relative h-24 w-16 sm:h-28 sm:w-20 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-black/60 shadow-lg transition-transform duration-200 group-hover:-rotate-1 group-hover:scale-[1.02]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={coverImageUrl}
+          alt={title}
+          onError={() => setImgError(true)}
+          className="h-full w-full object-cover"
+          loading="lazy"
+        />
+        <div className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/10 rounded-xl" />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={cn(
+        "grid h-24 w-16 sm:h-28 sm:w-20 shrink-0 place-items-center rounded-xl border border-white/10 bg-gradient-to-br text-3xl sm:text-4xl shadow-md transition-transform duration-200 group-hover:-rotate-2 group-hover:scale-[1.03]",
+        COVER_BG[status]
+      )}
+    >
+      <span>{coverEmoji || "📚"}</span>
+    </div>
+  );
+}
 
 function StarRating({ value, onChange }: { value?: number; onChange: (v: number) => void }) {
   return (
@@ -131,15 +177,33 @@ export default function BooksPage() {
   const { state, actions } = useBrain();
   const [filterStatus, setFilterStatus] = useState<BookStatus | "all">("all");
   const [filterProblemId, setFilterProblemId] = useState<string | null>(null);
+  const [problemDropdownOpen, setProblemDropdownOpen] = useState(false);
+  const [problemSearch, setProblemSearch] = useState("");
+  const problemDropdownRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Book | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Book | null>(null);
 
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (problemDropdownRef.current && !problemDropdownRef.current.contains(event.target as Node)) {
+        setProblemDropdownOpen(false);
+      }
+    }
+    if (problemDropdownOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+      return () => document.removeEventListener("mousedown", handleClickOutside);
+    }
+  }, [problemDropdownOpen]);
+
   const emptyForm = () => ({
     title: "",
     author: "",
-    status: "wishlist" as BookStatus,
+    status: "reading" as BookStatus,
     coverEmoji: "📚",
+    coverImageUrl: "",
+    totalPages: undefined as number | undefined,
+    pagesRead: undefined as number | undefined,
     problemIds: [] as string[],
     interestIds: [] as string[],
     keyTakeaways: [] as string[],
@@ -168,6 +232,9 @@ export default function BooksPage() {
       author: book.author,
       status: book.status,
       coverEmoji: book.coverEmoji || "📚",
+      coverImageUrl: book.coverImageUrl || "",
+      totalPages: book.totalPages,
+      pagesRead: book.pagesRead,
       problemIds: [...book.problemIds],
       interestIds: [...book.interestIds],
       keyTakeaways: [...book.keyTakeaways],
@@ -180,11 +247,24 @@ export default function BooksPage() {
 
   const save = () => {
     if (!f.title.trim()) return;
+    const totalP = f.totalPages && f.totalPages > 0 ? f.totalPages : undefined;
+    let readP = f.pagesRead !== undefined && f.pagesRead >= 0 ? f.pagesRead : undefined;
+    if (totalP && readP && readP > totalP) {
+      readP = totalP;
+    }
+    let status = f.status;
+    if (totalP && readP && readP >= totalP && status === "reading") {
+      status = "done";
+    }
+
     const patch = {
       title: f.title.trim(),
       author: f.author.trim(),
-      status: f.status,
+      status,
       coverEmoji: f.coverEmoji,
+      coverImageUrl: f.coverImageUrl.trim() || undefined,
+      totalPages: totalP,
+      pagesRead: readP,
       problemIds: f.problemIds,
       interestIds: f.interestIds,
       keyTakeaways: f.keyTakeaways,
@@ -218,6 +298,12 @@ export default function BooksPage() {
     );
     return map;
   }, [state.books]);
+
+  const filteredProblemsList = useMemo(() => {
+    if (!problemSearch.trim()) return linkedProblems;
+    const q = problemSearch.toLowerCase().trim();
+    return linkedProblems.filter((p) => p.title.toLowerCase().includes(q));
+  }, [linkedProblems, problemSearch]);
 
   const counts: Record<BookStatus, number> = useMemo(() => ({
     reading: (state.books || []).filter((b) => b.status === "reading").length,
@@ -264,31 +350,131 @@ export default function BooksPage() {
         })}
       </div>
 
-      {/* Filter by problem */}
+      {/* Filter by problem (Dropdown with scroll to prevent clutter) */}
       {linkedProblems.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs text-zinc-600">فلتر بالمشكلة:</span>
-          {linkedProblems.map((p) => {
-            const active = filterProblemId === p.id;
-            return (
-              <button
-                key={p.id}
-                onClick={() => setFilterProblemId(active ? null : p.id)}
-                className={cn(
-                  "flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.65rem] font-bold transition",
-                  active
-                    ? "border-transparent bg-emerald-500/10 text-emerald-200"
-                    : "border-white/10 text-zinc-500 hover:text-zinc-300"
-                )}
-              >
-                <Puzzle className="size-3" />
-                {p.title}
-                <span className="rounded-full bg-white/10 px-1 font-feature-latin text-[0.6rem] leading-4">
-                  {problemCounts.get(p.id) ?? 0}
+        <div className="flex items-center gap-2.5">
+          <span className="text-xs font-bold text-zinc-400 shrink-0">فلترة بالمشكلة:</span>
+          <div className="relative" ref={problemDropdownRef}>
+            <button
+              type="button"
+              onClick={() => setProblemDropdownOpen((prev) => !prev)}
+              className={cn(
+                "flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold transition shadow-xs",
+                filterProblemId
+                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25"
+                  : "border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.06] hover:text-white"
+              )}
+            >
+              <Puzzle className="size-3.5 text-emerald-400 shrink-0" />
+              <span className="truncate max-w-[180px] sm:max-w-[260px]">
+                {filterProblemId
+                  ? linkedProblems.find((p) => p.id === filterProblemId)?.title || "مشكلة محددة"
+                  : "جميع المشاكل (بدون فلتر)"}
+              </span>
+              {filterProblemId && (
+                <span className="rounded-full bg-emerald-400/20 px-1.5 py-0.2 font-mono text-[0.65rem] text-emerald-300">
+                  {problemCounts.get(filterProblemId) ?? 0}
                 </span>
+              )}
+              <ChevronDown className={cn("size-3.5 text-zinc-400 transition-transform duration-200", problemDropdownOpen && "rotate-180")} />
+            </button>
+
+            {/* Clear filter button if active */}
+            {filterProblemId && (
+              <button
+                type="button"
+                onClick={() => setFilterProblemId(null)}
+                title="إلغاء الفلتر"
+                className="absolute -top-1.5 -left-1.5 size-5 rounded-full bg-rose-500/80 text-white grid place-items-center text-[0.65rem] hover:bg-rose-500 transition shadow-sm"
+              >
+                ✕
               </button>
-            );
-          })}
+            )}
+
+            {/* Dropdown Menu */}
+            {problemDropdownOpen && (
+              <div className="absolute top-full start-0 z-50 mt-1.5 w-72 sm:w-80 rounded-2xl border border-white/10 bg-[#12111d] p-2 shadow-2xl backdrop-blur-xl animate-in fade-in-0 zoom-in-95">
+                {/* Search input if multiple problems */}
+                {linkedProblems.length > 4 && (
+                  <div className="relative mb-2">
+                    <Search className="absolute right-2.5 top-2.5 size-3.5 text-zinc-500" />
+                    <Input
+                      value={problemSearch}
+                      onChange={(e) => setProblemSearch(e.target.value)}
+                      placeholder="ابحث عن مشكلة..."
+                      className="h-8 pr-8 pl-2 text-xs bg-black/40 border-white/10 text-white"
+                      autoFocus
+                    />
+                  </div>
+                )}
+
+                {/* Scrollable problems list */}
+                <div className="max-h-60 overflow-y-auto thin-scrollbar flex flex-col gap-1">
+                  {/* Option: All problems */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilterProblemId(null);
+                      setProblemDropdownOpen(false);
+                      setProblemSearch("");
+                    }}
+                    className={cn(
+                      "flex items-center justify-between rounded-xl px-2.5 py-2 text-xs font-bold text-right transition",
+                      !filterProblemId
+                        ? "bg-emerald-500/20 text-emerald-200"
+                        : "text-zinc-400 hover:bg-white/5 hover:text-white"
+                    )}
+                  >
+                    <span className="flex items-center gap-2">
+                      <BookOpen className="size-3.5 text-zinc-400" />
+                      <span>جميع المشاكل (عرض كل الكتب)</span>
+                    </span>
+                    {!filterProblemId && <Check className="size-3.5 text-emerald-400" />}
+                  </button>
+
+                  {/* Filtered list of problems */}
+                  {filteredProblemsList.length === 0 ? (
+                    <div className="p-3 text-center text-xs text-zinc-500">
+                      لا توجد مشاكل مطابقة للبحث
+                    </div>
+                  ) : (
+                    filteredProblemsList.map((p) => {
+                      const isSelected = filterProblemId === p.id;
+                      const count = problemCounts.get(p.id) || 0;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => {
+                            setFilterProblemId(isSelected ? null : p.id);
+                            setProblemDropdownOpen(false);
+                            setProblemSearch("");
+                          }}
+                          className={cn(
+                            "flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-right transition",
+                            isSelected
+                              ? "bg-emerald-500/20 text-emerald-200 font-bold"
+                              : "text-zinc-300 hover:bg-white/5 hover:text-white"
+                          )}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Puzzle className="size-3.5 text-emerald-400 shrink-0" />
+                            <span className="truncate text-right">{p.title}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0 font-mono text-[0.65rem]">
+                            <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-zinc-400">
+                              {count} {count === 1 ? "كتاب" : "كتب"}
+                            </span>
+                            {isSelected && <Check className="size-3.5 text-emerald-400" />}
+                          </div>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -313,6 +499,7 @@ export default function BooksPage() {
             const StatusIcon = STATUS_META[book.status].icon;
             const problemHits = state.problems.filter((p) => book.problemIds.includes(p.id));
             const interestHits = state.interests.filter((i) => book.interestIds.includes(i.id));
+
             return (
               <motion.div key={book.id} layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
                 <GlassCard hover className="group relative flex h-full flex-col gap-3.5 overflow-hidden p-5">
@@ -331,18 +518,17 @@ export default function BooksPage() {
                     )}
                   />
 
-                  <div className="relative flex items-start gap-4">
-                    <div
-                      className={cn(
-                        "grid h-20 w-14 shrink-0 place-items-center rounded-xl border border-white/10 bg-gradient-to-br text-3xl shadow-md transition-transform duration-200 group-hover:-rotate-2 group-hover:scale-[1.03]",
-                        COVER_BG[book.status]
-                      )}
-                    >
-                      {book.coverEmoji || "📚"}
-                    </div>
+                  <div className="relative flex items-start gap-3.5 sm:gap-4">
+                    {/* Book Cover Image with Fallback Icon */}
+                    <BookCoverView
+                      coverImageUrl={book.coverImageUrl}
+                      coverEmoji={book.coverEmoji}
+                      title={book.title}
+                      status={book.status}
+                    />
 
                     <div className="min-w-0 flex-1 pt-0.5">
-                      <div className="line-clamp-2 text-base font-black leading-tight text-zinc-100 transition-colors group-hover:text-white">
+                      <div className="line-clamp-2 text-base font-black leading-tight text-zinc-100 transition-colors group-hover:text-white" title={book.title}>
                         {book.title}
                       </div>
                       <div className="mt-1 truncate text-xs font-medium text-zinc-400">
@@ -357,12 +543,14 @@ export default function BooksPage() {
                       <button
                         onClick={() => openEdit(book)}
                         className="grid size-7 place-items-center rounded-md bg-white/5 text-zinc-400 transition-colors hover:bg-violet-500/20 hover:text-violet-300"
+                        title="تعديل الكتاب"
                       >
                         <Pencil className="size-3.5" />
                       </button>
                       <button
                         onClick={() => setDeleteTarget(book)}
                         className="grid size-7 place-items-center rounded-md bg-white/5 text-zinc-400 transition-colors hover:bg-rose-500/20 hover:text-rose-400"
+                        title="حذف الكتاب"
                       >
                         <Trash2 className="size-3.5" />
                       </button>
@@ -390,6 +578,121 @@ export default function BooksPage() {
                       </div>
                     )}
                   </div>
+
+                  {/* Reading Pages Progress */}
+                  {book.totalPages && book.totalPages > 0 ? (
+                    (() => {
+                      const read = book.pagesRead || 0;
+                      const total = book.totalPages;
+                      const progress = Math.min(100, Math.round((read / total) * 100));
+                      const isComplete = progress >= 100;
+                      return (
+                        <div className="relative flex flex-col gap-1.5 rounded-xl border border-white/5 bg-black/40 p-2.5">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="flex items-center gap-1.5 font-bold text-zinc-300">
+                              <span>📖</span>
+                              <span>
+                                صفحة {read} من {total}
+                              </span>
+                            </span>
+                            <span className={cn(
+                              "font-mono text-xs font-black",
+                              isComplete ? "text-emerald-400" : "text-amber-300"
+                            )}>
+                              {progress}%
+                            </span>
+                          </div>
+
+                          {/* Progress Bar */}
+                          <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                            <div
+                              className={cn(
+                                "h-full rounded-full transition-all duration-500",
+                                isComplete
+                                  ? "bg-emerald-400 shadow-sm shadow-emerald-500/50"
+                                  : book.status === "reading"
+                                  ? "bg-gradient-to-r from-amber-500 to-amber-300"
+                                  : "bg-sky-400"
+                              )}
+                              style={{ width: `${progress}%` }}
+                            />
+                          </div>
+
+                          {/* Quick Reading Actions if Reading */}
+                          {book.status === "reading" && !isComplete && (
+                            <div className="flex items-center justify-between pt-1 border-t border-white/5 text-[0.68rem]">
+                              <span className="text-[0.62rem] text-zinc-500 font-medium">سجّل قراءتك:</span>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  title="قراءة 5 صفحات إضافية"
+                                  onClick={() => {
+                                    const nextRead = Math.min(total, read + 5);
+                                    const completedNow = nextRead >= total;
+                                    actions.updateBook(book.id, {
+                                      pagesRead: nextRead,
+                                      status: completedNow ? "done" : "reading",
+                                      finishedAt: completedNow ? new Date().toISOString() : undefined,
+                                    });
+                                    if (completedNow) celebrate("streak");
+                                  }}
+                                  className="rounded-md bg-white/5 border border-white/10 px-1.5 py-0.5 text-[0.62rem] font-bold text-zinc-300 hover:text-amber-300 hover:bg-amber-500/10 hover:border-amber-500/30 transition active:scale-95"
+                                >
+                                  +5 ص
+                                </button>
+                                <button
+                                  type="button"
+                                  title="قراءة 10 صفحات إضافية"
+                                  onClick={() => {
+                                    const nextRead = Math.min(total, read + 10);
+                                    const completedNow = nextRead >= total;
+                                    actions.updateBook(book.id, {
+                                      pagesRead: nextRead,
+                                      status: completedNow ? "done" : "reading",
+                                      finishedAt: completedNow ? new Date().toISOString() : undefined,
+                                    });
+                                    if (completedNow) celebrate("streak");
+                                  }}
+                                  className="rounded-md bg-white/5 border border-white/10 px-1.5 py-0.5 text-[0.62rem] font-bold text-zinc-300 hover:text-amber-300 hover:bg-amber-500/10 hover:border-amber-500/30 transition active:scale-95"
+                                >
+                                  +10 ص
+                                </button>
+                                <button
+                                  type="button"
+                                  title="قراءة 25 صفحة (جلسة بومودورو)"
+                                  onClick={() => {
+                                    const nextRead = Math.min(total, read + 25);
+                                    const completedNow = nextRead >= total;
+                                    actions.updateBook(book.id, {
+                                      pagesRead: nextRead,
+                                      status: completedNow ? "done" : "reading",
+                                      finishedAt: completedNow ? new Date().toISOString() : undefined,
+                                    });
+                                    if (completedNow) celebrate("streak");
+                                  }}
+                                  className="rounded-md bg-white/5 border border-white/10 px-1.5 py-0.5 text-[0.62rem] font-bold text-amber-300 bg-amber-500/10 border-amber-500/20 hover:bg-amber-500/20 transition active:scale-95"
+                                >
+                                  +25 ص ⚡
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()
+                  ) : (
+                    /* Prompt to add pages if book is in reading status */
+                    book.status === "reading" && (
+                      <button
+                        type="button"
+                        onClick={() => openEdit(book)}
+                        className="text-[0.68rem] text-zinc-400 hover:text-amber-300 transition flex items-center gap-1.5 p-2 rounded-xl border border-dashed border-white/10 hover:border-amber-400/30 bg-white/[0.01]"
+                      >
+                        <span>📖</span>
+                        <span>أضف عدد الصفحات لتتبع تقدم القراءة بالأرقام والنسبة</span>
+                      </button>
+                    )
+                  )}
 
                   {book.keyTakeaways.length > 0 && (
                     <div className="relative mt-0.5 flex flex-col gap-2 rounded-lg border-s-2 border-fuchsia-400/40 bg-black/30 p-3">
@@ -439,61 +742,152 @@ export default function BooksPage() {
 
       {/* Add/Edit Dialog */}
       <Dialog open={open} onOpenChange={(o) => !o && setOpen(false)}>
-        <DialogContent className="max-w-md max-h-[calc(100dvh-3rem)] overflow-hidden">
+        <DialogContent className="w-full sm:max-w-lg max-h-[calc(100dvh-2.5rem)] overflow-hidden">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold">
               {editTarget ? "تعديل الكتاب" : "كتاب جديد"}
             </DialogTitle>
             <DialogDescription>
-              اربط الكتاب بمشكلة أو اهتمام — عشان لما ترجعله تعرف ليه قرأته.
+              اربط الكتاب بمشكلة أو اهتمام، وحدد صفحاته وغلافه لمتابعة إنجازك.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="flex min-h-0 max-h-[45vh] flex-col gap-3 overflow-y-auto thin-scrollbar pe-1.5">
-            {/* Emoji picker */}
-            <div>
-              <Label className="text-xs text-zinc-500">غلاف (إيموجي)</Label>
-              <div className="mt-1.5 grid grid-cols-6 gap-1.5">
-                {EMOJI_OPTIONS.map((e) => (
-                  <button
-                    key={e}
-                    type="button"
-                    onClick={() => setF({ ...f, coverEmoji: e })}
-                    className={cn(
-                      "grid size-7 place-items-center rounded-lg border text-lg transition sm:size-8",
-                      f.coverEmoji === e ? "border-violet-400/50 bg-violet-500/10" : "border-white/10 hover:border-white/20"
-                    )}
-                  >
-                    {e}
-                  </button>
-                ))}
-              </div>
-            </div>
-
+          <div className="flex min-h-0 max-h-[60vh] flex-col gap-3.5 overflow-y-auto thin-scrollbar pe-1.5">
+            {/* Book Title & Author */}
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <Label className="text-xs text-zinc-500">اسم الكتاب</Label>
+                <Label className="text-xs text-zinc-300">اسم الكتاب *</Label>
                 <Input
                   autoFocus
                   value={f.title}
                   onChange={(e) => setF({ ...f, title: e.target.value })}
                   placeholder="مثلاً: Atomic Habits"
+                  className="mt-1 text-xs"
                 />
               </div>
 
               <div>
-                <Label className="text-xs text-zinc-500">المؤلف</Label>
+                <Label className="text-xs text-zinc-300">المؤلف</Label>
                 <Input
                   value={f.author}
                   onChange={(e) => setF({ ...f, author: e.target.value })}
                   placeholder="مثلاً: James Clear"
+                  className="mt-1 text-xs"
                 />
               </div>
             </div>
 
+            {/* Book Cover URL with Live Preview & Emoji Fallback */}
+            <div className="flex flex-col gap-2.5 rounded-xl border border-white/10 bg-white/[0.02] p-3">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-bold text-zinc-300 flex items-center gap-1.5">
+                  <ImageIcon className="size-3.5 text-purple-400" />
+                  <span>غلاف الكتاب (رابط صورة أو إيموجي)</span>
+                </Label>
+                <span className="text-[0.62rem] text-zinc-500">رابط مباشر من جوجل أو جودريدز</span>
+              </div>
+
+              <div className="flex items-center gap-3">
+                {/* Preview box */}
+                <div className="h-16 w-12 shrink-0 rounded-lg border border-white/15 overflow-hidden bg-black/50 grid place-items-center shadow-md">
+                  {f.coverImageUrl && f.coverImageUrl.startsWith("http") ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={f.coverImageUrl}
+                      alt="معاينة الغلاف"
+                      className="h-full w-full object-cover"
+                      onError={(e) => {
+                        (e.target as HTMLElement).style.display = "none";
+                      }}
+                    />
+                  ) : (
+                    <span className="text-2xl">{f.coverEmoji || "📚"}</span>
+                  )}
+                </div>
+
+                <div className="flex-1 space-y-1">
+                  <Input
+                    value={f.coverImageUrl}
+                    onChange={(e) => setF({ ...f, coverImageUrl: e.target.value })}
+                    placeholder="https://... رابط صورة الغلاف من جوجل أو موقع"
+                    className="text-xs h-8.5 bg-black/40 border-white/10 text-white"
+                  />
+                  <span className="block text-[0.6rem] text-zinc-500 leading-tight">
+                    إذا تركت الرابط فارغاً أو كان غير متاح، يظهر الإيموجي المختار كغلاف افتراضي.
+                  </span>
+                </div>
+              </div>
+
+              {/* Emoji Fallback Picker */}
+              <div>
+                <span className="block text-[0.62rem] text-zinc-400 mb-1">الإيموجي البديل في حال عدم وجود صورة:</span>
+                <div className="flex items-center gap-1 overflow-x-auto thin-scrollbar pb-1">
+                  {EMOJI_OPTIONS.map((e) => (
+                    <button
+                      key={e}
+                      type="button"
+                      onClick={() => setF({ ...f, coverEmoji: e })}
+                      className={cn(
+                        "grid size-7 shrink-0 place-items-center rounded-lg border text-base transition",
+                        f.coverEmoji === e ? "border-violet-400/50 bg-violet-500/20 shadow-sm" : "border-white/10 hover:border-white/20"
+                      )}
+                    >
+                      {e}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Pages & Reading Progress Tracking */}
+            <div className="grid grid-cols-2 gap-3 rounded-xl border border-white/10 bg-white/[0.02] p-3">
+              <div>
+                <Label className="text-xs text-zinc-300">إجمالي صفحات الكتاب</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  value={f.totalPages !== undefined ? f.totalPages : ""}
+                  onChange={(e) => {
+                    const v = e.target.value ? parseInt(e.target.value, 10) : undefined;
+                    setF({ ...f, totalPages: v });
+                  }}
+                  placeholder="مثلاً: 320"
+                  className="mt-1 h-8.5 text-xs bg-black/40 border-white/10 text-white font-mono"
+                />
+              </div>
+
+              <div>
+                <Label className="text-xs text-zinc-300">الصفحات المقروءة</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={f.totalPages || undefined}
+                  value={f.pagesRead !== undefined ? f.pagesRead : ""}
+                  onChange={(e) => {
+                    const v = e.target.value ? parseInt(e.target.value, 10) : undefined;
+                    setF({ ...f, pagesRead: v });
+                  }}
+                  placeholder="مثلاً: 120"
+                  className="mt-1 h-8.5 text-xs bg-black/40 border-white/10 text-white font-mono"
+                />
+              </div>
+
+              {f.totalPages && f.totalPages > 0 && (
+                <div className="col-span-2 flex items-center justify-between bg-black/40 px-2.5 py-1.5 rounded-lg border border-white/5 text-xs">
+                  <span className="text-[0.68rem] text-zinc-400">
+                    نسبة إنجاز الكتاب الحالية:
+                  </span>
+                  <span className="font-mono text-xs font-bold text-amber-300">
+                    {Math.min(100, Math.round(((f.pagesRead || 0) / f.totalPages) * 100))}%
+                    {f.pagesRead !== undefined && ` (${f.pagesRead} من ${f.totalPages} صفحة)`}
+                  </span>
+                </div>
+              )}
+            </div>
+
             {/* Status */}
             <div>
-              <Label className="text-xs text-zinc-500">الحالة</Label>
+              <Label className="text-xs text-zinc-300">الحالة</Label>
               <div className="mt-1 flex gap-1.5">
                 {(Object.entries(STATUS_META) as [BookStatus, (typeof STATUS_META)[BookStatus]][]).map(([key, meta]) => (
                   <button
@@ -514,7 +908,7 @@ export default function BooksPage() {
 
             {/* Rating */}
             <div>
-              <Label className="text-xs text-zinc-500">التقييم</Label>
+              <Label className="text-xs text-zinc-300">التقييم</Label>
               <div className="mt-1">
                 <StarRating value={f.rating} onChange={(v) => setF({ ...f, rating: v })} />
               </div>
@@ -522,7 +916,7 @@ export default function BooksPage() {
 
             {/* Key takeaways */}
             <div>
-              <Label className="text-xs text-zinc-500">أهم ما استفدته (درس لكل سطر)</Label>
+              <Label className="text-xs text-zinc-300">أهم ما استفدته (درس لكل سطر)</Label>
               <TagInput
                 value={f.keyTakeaways}
                 onChange={(keyTakeaways) => setF({ ...f, keyTakeaways })}
@@ -533,12 +927,13 @@ export default function BooksPage() {
 
             {/* Notes */}
             <div>
-              <Label className="text-xs text-zinc-500">ملاحظاتك</Label>
+              <Label className="text-xs text-zinc-300">ملاحظاتك</Label>
               <Textarea
                 rows={2}
                 value={f.notes}
                 onChange={(e) => setF({ ...f, notes: e.target.value })}
                 placeholder="أي تفاصيل إضافية..."
+                className="mt-1 text-xs"
               />
             </div>
 
@@ -561,7 +956,7 @@ export default function BooksPage() {
             />
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="pt-2 border-t border-white/10">
             <GradientButton onClick={save} disabled={!f.title.trim()} className="gap-1.5">
               <Plus className="size-4" />
               حفظ

@@ -340,6 +340,9 @@ export interface Book {
   author: string;
   status: BookStatus;
   coverEmoji?: string;        // إيموجي يمثل الكتاب
+  coverImageUrl?: string;     // رابط صورة غلاف الكتاب (جوجل أو ويب)
+  totalPages?: number;        // إجمالي عدد صفحات الكتاب
+  pagesRead?: number;         // عدد الصفحات المقروءة حتى الآن
   problemIds: string[];       // المشاكل اللي الكتاب بيحلها
   interestIds: string[];      // الاهتمامات المرتبطة
   keyTakeaways: string[];     // أهم ما استفدته
