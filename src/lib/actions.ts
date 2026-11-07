@@ -3493,6 +3493,41 @@ export function moveScheduleSlot(
   return { state, id: slotId };
 }
 
+export function renameScheduleSlotsMatchingTitle(
+  s: BrainState,
+  weekKey: string,
+  oldTitle: string,
+  newTitle: string,
+  extraPatch?: Partial<WeeklyScheduleSlot>
+): R {
+  const state = clone(s);
+  const week = getOrInitWeekSchedule(state, weekKey);
+  const normalizedOld = oldTitle.trim().toLowerCase();
+
+  if (week.slots) {
+    Object.keys(week.slots).forEach((dateStr) => {
+      const daySlots = week.slots![dateStr];
+      if (daySlots) {
+        Object.keys(daySlots).forEach((hourStr) => {
+          const arr = getSlotsArray(week, dateStr, Number(hourStr));
+          arr.forEach((slot) => {
+            if (slot.title.trim().toLowerCase() === normalizedOld) {
+              slot.title = newTitle.trim();
+              if (extraPatch) {
+                if (extraPatch.color) slot.color = extraPatch.color;
+                if (extraPatch.type) slot.type = extraPatch.type;
+                if (extraPatch.notes !== undefined) slot.notes = extraPatch.notes;
+              }
+            }
+          });
+        });
+      }
+    });
+  }
+
+  return { state, id: newTitle };
+}
+
 export function deleteScheduleSlot(
   s: BrainState,
   weekKey: string,

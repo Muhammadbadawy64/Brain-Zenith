@@ -48,6 +48,7 @@ import {
   AlertCircle,
   AlertTriangle,
   Lightbulb,
+  Repeat,
 } from "lucide-react";
 import { toast } from "sonner";
 import { BrainMark } from "@/components/logo";
@@ -489,6 +490,7 @@ export default function SchedulePage() {
     slotId?: string; // if editing existing
     originalDate?: string;
     originalHour?: number;
+    originalTitle?: string;
     completed?: boolean;
     linkedId?: string;
     dropped?: boolean;
@@ -503,7 +505,23 @@ export default function SchedulePage() {
     startTime?: string;
     endTime?: string;
     notes: string;
-    repeatAllWeek: boolean;
+    repeatEnabled: boolean;
+    repeatDays: number[];
+  } | null>(null);
+
+  const [batchRenameConfirm, setBatchRenameConfirm] = useState<{
+    open: boolean;
+    oldTitle: string;
+    newTitle: string;
+    matchCount: number;
+    pendingSlot: {
+      origDate: string;
+      origHour: number;
+      targetDate: string;
+      finalHour: number;
+      isMoved: boolean;
+      patch: Partial<WeeklyScheduleSlot>;
+    };
   } | null>(null);
 
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
@@ -584,7 +602,8 @@ export default function SchedulePage() {
       startTime: parsed.start,
       endTime: parsed.end,
       notes: "",
-      repeatAllWeek: false,
+      repeatEnabled: false,
+      repeatDays: [0, 1, 2, 3, 4, 5, 6],
     });
     setSlotModalOpen(true);
   };
@@ -601,6 +620,7 @@ export default function SchedulePage() {
       slotId: slot.id,
       originalDate: dateStr,
       originalHour: hour,
+      originalTitle: slot.title.trim(),
       completed: slot.completed,
       linkedId: slot.linkedId,
       dropped: slot.dropped,
@@ -615,9 +635,53 @@ export default function SchedulePage() {
       startTime: parsed.start,
       endTime: endStr,
       notes: slot.notes || "",
-      repeatAllWeek: false,
+      repeatEnabled: false,
+      repeatDays: [0, 1, 2, 3, 4, 5, 6],
     });
     setSlotModalOpen(true);
+  };
+
+  // Helper to execute slot save/move
+  const executeSaveSlot = (
+    origDate: string,
+    origHour: number,
+    targetDate: string,
+    finalHour: number,
+    slotId: string,
+    isMoved: boolean,
+    patch: Partial<WeeklyScheduleSlot>
+  ) => {
+    if (isMoved) {
+      const origWeekKey = startOfWeek(new Date(origDate + "T00:00:00"));
+      const targetWeekKey = startOfWeek(new Date(targetDate + "T00:00:00"));
+
+      actions.moveScheduleSlot(
+        origWeekKey,
+        origDate,
+        origHour,
+        slotId,
+        targetWeekKey,
+        targetDate,
+        finalHour,
+        patch
+      );
+
+      if (targetWeekKey !== currentWeekKey) {
+        setCurrentWeekKey(targetWeekKey);
+      }
+
+      const dateName = weekDays.find((d) => d.dateStr === targetDate)?.name || targetDate;
+      toast.success(`تم نقل المهمة بنجاح إلى يوم ${dateName}! 🚀`);
+    } else {
+      actions.updateScheduleSlot(
+        currentWeekKey,
+        origDate,
+        origHour,
+        slotId,
+        patch
+      );
+      toast.success("تم تحديث البلوك الزمني بنجاح");
+    }
   };
 
   // Save slot (add or update)
@@ -663,9 +727,15 @@ export default function SchedulePage() {
       finalTimeLabel = editingSlot.timeLabel.trim();
     }
 
-    if (editingSlot.repeatAllWeek) {
-      weekDays.forEach((wd) => {
-        actions.addScheduleSlot(currentWeekKey, wd.dateStr, finalHour, {
+    // 1. Repeating on selected days of the week
+    if (editingSlot.repeatEnabled) {
+      if (editingSlot.repeatDays.length === 0) {
+        toast.error("يرجى اختيار يوم واحد على الأقل للتكرار");
+        return;
+      }
+      const selectedDates = editingSlot.repeatDays.map((idx) => weekDays[idx]?.dateStr).filter(Boolean);
+      selectedDates.forEach((dateStr) => {
+        actions.addScheduleSlot(currentWeekKey, dateStr, finalHour, {
           title: editingSlot.title.trim(),
           type: editingSlot.type,
           color: editingSlot.color,
@@ -675,69 +745,74 @@ export default function SchedulePage() {
           durationHours: finalDurationHours,
         });
       });
-      toast.success(`تم تثبيت "${editingSlot.title}" طوال الأسبوع في تمام ${finalTimeLabel || formatHourArabic(finalHour)}`);
-    } else if (editingSlot.slotId) {
+      const daysCountStr = selectedDates.length === 7 ? "كل أيام الأسبوع" : `${selectedDates.length} أيام من الأسبوع`;
+      toast.success(`تم تثبيت "${editingSlot.title}" في ${daysCountStr} في تمام ${finalTimeLabel || formatHourArabic(finalHour)} 🚀`);
+      setSlotModalOpen(false);
+      setEditingSlot(null);
+      return;
+    }
+
+    // 2. Editing an existing slot
+    if (editingSlot.slotId) {
       const origDate = editingSlot.originalDate || editingSlot.date;
       const origHour = editingSlot.originalHour !== undefined ? editingSlot.originalHour : editingSlot.hour;
       const isMoved = origDate !== editingSlot.date || origHour !== finalHour;
+      const origTitle = editingSlot.originalTitle?.trim() || "";
+      const newTitle = editingSlot.title.trim();
+      const titleChanged = Boolean(origTitle && origTitle !== newTitle);
 
-      if (isMoved) {
-        // Calculate week keys for origin and destination
-        const origWeekKey = startOfWeek(new Date(origDate + "T00:00:00"));
-        const targetWeekKey = startOfWeek(new Date(editingSlot.date + "T00:00:00"));
+      const pendingPatch: Partial<WeeklyScheduleSlot> = {
+        title: newTitle,
+        type: editingSlot.type,
+        color: editingSlot.color,
+        notes: editingSlot.notes,
+        timeLabel: finalTimeLabel || undefined,
+        endHour: finalEndHour,
+        durationHours: finalDurationHours,
+        completed: editingSlot.completed ?? false,
+        linkedId: editingSlot.linkedId,
+        dropped: editingSlot.dropped,
+        missedReason: editingSlot.missedReason,
+        missedNote: editingSlot.missedNote,
+      };
 
-        // Atomic move operation: moves slot without race conditions or disappearing tasks!
-        actions.moveScheduleSlot(
-          origWeekKey,
-          origDate,
-          origHour,
-          editingSlot.slotId,
-          targetWeekKey,
-          editingSlot.date,
-          finalHour,
-          {
-            title: editingSlot.title.trim(),
-            type: editingSlot.type,
-            color: editingSlot.color,
-            notes: editingSlot.notes,
-            timeLabel: finalTimeLabel || undefined,
-            endHour: finalEndHour,
-            durationHours: finalDurationHours,
-            completed: editingSlot.completed ?? false,
-            linkedId: editingSlot.linkedId,
-            dropped: editingSlot.dropped,
-            missedReason: editingSlot.missedReason,
-            missedNote: editingSlot.missedNote,
-          }
-        );
+      // Check if there are other slots in this week with the old title
+      if (titleChanged) {
+        const normOld = origTitle.toLowerCase();
+        let matchCount = 0;
+        Object.values(weekData.slots || {}).forEach((daySlots) => {
+          Object.values(daySlots || {}).forEach((slotsVal) => {
+            const arr = Array.isArray(slotsVal) ? slotsVal : (slotsVal ? [slotsVal] : []);
+            arr.forEach((s) => {
+              if (s.title.trim().toLowerCase() === normOld) {
+                matchCount++;
+              }
+            });
+          });
+        });
 
-        if (targetWeekKey !== currentWeekKey) {
-          setCurrentWeekKey(targetWeekKey);
+        if (matchCount > 1) {
+          setBatchRenameConfirm({
+            open: true,
+            oldTitle: origTitle,
+            newTitle,
+            matchCount,
+            pendingSlot: {
+              origDate,
+              origHour,
+              targetDate: editingSlot.date,
+              finalHour,
+              isMoved,
+              patch: pendingPatch,
+            },
+          });
+          return;
         }
-
-        const dateName = weekDays.find((d) => d.dateStr === editingSlot.date)?.name || editingSlot.date;
-        toast.success(`تم نقل المهمة بنجاح إلى يوم ${dateName}! 🚀`);
-      } else {
-        actions.updateScheduleSlot(
-          currentWeekKey,
-          origDate,
-          origHour,
-          editingSlot.slotId,
-          {
-            title: editingSlot.title.trim(),
-            type: editingSlot.type,
-            color: editingSlot.color,
-            notes: editingSlot.notes,
-            timeLabel: finalTimeLabel || undefined,
-            endHour: finalEndHour,
-            durationHours: finalDurationHours,
-            dropped: editingSlot.dropped,
-            missedReason: editingSlot.missedReason,
-            missedNote: editingSlot.missedNote,
-          }
-        );
-        toast.success("تم تحديث البلوك الزمني بنجاح");
       }
+
+      executeSaveSlot(origDate, origHour, editingSlot.date, finalHour, editingSlot.slotId, isMoved, pendingPatch);
+      setSlotModalOpen(false);
+      setEditingSlot(null);
     } else {
       actions.addScheduleSlot(currentWeekKey, editingSlot.date, finalHour, {
         title: editingSlot.title.trim(),
@@ -749,10 +824,9 @@ export default function SchedulePage() {
         durationHours: finalDurationHours,
       });
       toast.success("تمت إضافة المهمة إلى الجدول بنجاح");
+      setSlotModalOpen(false);
+      setEditingSlot(null);
     }
-
-    setSlotModalOpen(false);
-    setEditingSlot(null);
   };
 
   // Delete slot
@@ -3368,96 +3442,96 @@ export default function SchedulePage() {
                 </div>
               </div>
 
-              {/* Row 5: Repeat all week (only when adding new) */}
+              {/* Row 5: Repeat days selector (only when adding new task) */}
               {!editingSlot.slotId && (
-                <label className="flex items-center gap-2 rounded-lg border border-white/5 bg-white/[0.02] px-2.5 py-1.5 cursor-pointer hover:bg-white/[0.04] transition">
-                  <input
-                    type="checkbox"
-                    checked={editingSlot.repeatAllWeek}
-                    onChange={(e) =>
-                      setEditingSlot({ ...editingSlot, repeatAllWeek: e.target.checked })
-                    }
-                    className="rounded border-white/20 bg-black/40 size-3.5 text-violet-500"
-                  />
-                  <span className="text-[0.68rem] text-zinc-300 select-none">
-                    تكرار هذا النشاط في كل أيام الأسبوع
-                  </span>
-                </label>
-              )}
-
-              {/* Row 5.5: Smart Micro-Reflection & Conscious Drop (For actionable tasks) */}
-              {editingSlot.slotId && editingSlot.type !== "work" && editingSlot.type !== "routine" && !editingSlot.completed && (
-                <div className="rounded-xl border border-amber-500/30 bg-gradient-to-b from-amber-500/10 via-purple-500/5 to-transparent p-2.5 flex flex-col gap-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[0.68rem] font-bold text-amber-300 flex items-center gap-1.5">
-                      <Lightbulb className="size-3.5 text-amber-400" />
-                      <span>محطة التعلم وتشخيص سبب عدم الإنجاز 💡</span>
+                <div className="rounded-xl border border-white/10 bg-white/[0.02] p-2.5 flex flex-col gap-2">
+                  <label className="flex items-center justify-between cursor-pointer select-none">
+                    <span className="flex items-center gap-2 text-xs font-bold text-zinc-200">
+                      <Repeat className="size-3.5 text-violet-400" />
+                      <span>تكرار هذا النشاط في أيام الأسبوع</span>
                     </span>
-                    {editingSlot.dropped && (
-                      <span className="text-[0.6rem] text-zinc-400 bg-zinc-800/80 px-1.5 py-0.5 rounded border border-white/10">
-                        مسقطة بوعي 🍂
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Reason Buttons */}
-                  <div className="flex flex-wrap gap-1">
-                    {(Object.entries(OVERDUE_REASONS) as [OverdueReason, typeof OVERDUE_REASONS[OverdueReason]][]).map(([key, meta]) => {
-                      const isSelected = editingSlot.missedReason === key;
-                      return (
-                        <button
-                          key={key}
-                          type="button"
-                          onClick={() => {
-                            setEditingSlot({
-                              ...editingSlot,
-                              missedReason: isSelected ? undefined : key,
-                            });
-                          }}
-                          className={cn(
-                            "text-[0.62rem] px-2 py-1 rounded-lg border transition flex items-center gap-1 font-medium",
-                            isSelected
-                              ? "bg-amber-500/25 border-amber-400/60 text-amber-200 shadow-sm"
-                              : "border-white/10 bg-black/40 text-zinc-400 hover:text-zinc-200 hover:border-white/20"
-                          )}
-                        >
-                          <span>{meta.icon}</span>
-                          <span>{meta.shortLabel}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Active Reason Smart Tip */}
-                  {editingSlot.missedReason && OVERDUE_REASONS[editingSlot.missedReason] && (
-                    <div className="p-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[0.65rem] text-amber-200 leading-relaxed animate-in fade-in">
-                      {OVERDUE_REASONS[editingSlot.missedReason].tip}
-                    </div>
-                  )}
-
-                  {/* Conscious Drop Button */}
-                  <div className="flex items-center justify-between pt-1 border-t border-white/5">
-                    <span className="text-[0.6rem] text-zinc-500">
-                      هل قررت عدم فعلها لعدم أهميتها؟
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
+                    <input
+                      type="checkbox"
+                      checked={editingSlot.repeatEnabled}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
                         setEditingSlot({
                           ...editingSlot,
-                          dropped: !editingSlot.dropped,
+                          repeatEnabled: checked,
+                          repeatDays: checked ? [0, 1, 2, 3, 4, 5, 6] : [],
                         });
                       }}
-                      className={cn(
-                        "text-[0.62rem] px-2 py-0.5 rounded border font-medium transition",
-                        editingSlot.dropped
-                          ? "bg-zinc-800 text-zinc-300 border-zinc-600 hover:bg-zinc-700"
-                          : "border-rose-500/30 text-rose-300 bg-rose-500/10 hover:bg-rose-500/20"
+                      className="rounded border-white/20 bg-black/40 size-4 text-violet-500 cursor-pointer accent-violet-600"
+                    />
+                  </label>
+
+                  {editingSlot.repeatEnabled && (
+                    <div className="flex flex-col gap-2 pt-2 border-t border-white/5 animate-in fade-in slide-in-from-top-1 duration-150">
+                      <div className="flex items-center justify-between gap-1 text-[0.62rem]">
+                        <span className="text-zinc-400 font-medium">حدد أيام التكرار:</span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setEditingSlot({ ...editingSlot, repeatDays: [0, 1, 2, 3, 4, 5, 6] })}
+                            className={cn(
+                              "px-2 py-0.5 rounded border transition font-bold cursor-pointer",
+                              editingSlot.repeatDays.length === 7
+                                ? "bg-violet-600 text-white border-violet-400 shadow-sm"
+                                : "bg-white/5 text-zinc-400 border-white/10 hover:text-white"
+                            )}
+                          >
+                            كل الأيام (7)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingSlot({ ...editingSlot, repeatDays: [1, 2, 3, 4, 5] })}
+                            className={cn(
+                              "px-2 py-0.5 rounded border transition font-bold cursor-pointer",
+                              editingSlot.repeatDays.length === 5 && !editingSlot.repeatDays.includes(0) && !editingSlot.repeatDays.includes(6)
+                                ? "bg-violet-600 text-white border-violet-400 shadow-sm"
+                                : "bg-white/5 text-zinc-400 border-white/10 hover:text-white"
+                            )}
+                          >
+                            أيام العمل (أحد - خميس)
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-7 gap-1">
+                        {weekDays.map((wd, idx) => {
+                          const isSelected = editingSlot.repeatDays.includes(idx);
+                          return (
+                            <button
+                              key={wd.dateStr}
+                              type="button"
+                              onClick={() => {
+                                const newDays = isSelected
+                                  ? editingSlot.repeatDays.filter((d) => d !== idx)
+                                  : [...editingSlot.repeatDays, idx].sort((a, b) => a - b);
+                                setEditingSlot({
+                                  ...editingSlot,
+                                  repeatDays: newDays,
+                                });
+                              }}
+                              className={cn(
+                                "flex flex-col items-center justify-center py-1.5 rounded-lg border text-center transition cursor-pointer",
+                                isSelected
+                                  ? "bg-violet-600/30 border-violet-400 text-violet-200 font-bold shadow-sm ring-1 ring-violet-500/40"
+                                  : "bg-black/30 border-white/10 text-zinc-500 hover:text-zinc-300 hover:border-white/20"
+                              )}
+                            >
+                              <span className="text-[0.65rem]">{wd.name}</span>
+                              <span className="text-[0.55rem] font-mono opacity-70">{wd.dayNum}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {editingSlot.repeatDays.length === 0 && (
+                        <p className="text-[0.62rem] text-rose-300 font-medium">يرجى تحديد يوم واحد على الأقل للتكرار.</p>
                       )}
-                    >
-                      {editingSlot.dropped ? "إلغاء الإسقاط الواعي" : "🍂 إسقاط واعٍ بدون ذنب"}
-                    </button>
-                  </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -3499,6 +3573,99 @@ export default function SchedulePage() {
                 className="bg-brain-gradient text-white text-xs font-bold h-8 shadow-md shadow-purple-900/40"
               >
                 {editingSlot?.slotId ? "حفظ التعديل" : "إضافة للجدول"}
+              </Button>
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Batch Rename Confirmation Dialog for identical recurring tasks */}
+      <Dialog
+        open={Boolean(batchRenameConfirm)}
+        onOpenChange={(open) => {
+          if (!open) setBatchRenameConfirm(null);
+        }}
+      >
+        <DialogContent className="max-w-md bg-[#12101e] border-purple-500/30 text-right p-4 shadow-2xl" dir="rtl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-black text-white flex items-center gap-2">
+              <RotateCcw className="size-4 text-purple-400" />
+              <span>تعديل اسم المهمة المكررة</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-zinc-300 leading-relaxed mt-2">
+              وجدنا <strong>{batchRenameConfirm?.matchCount}</strong> مهام في جدول هذا الأسبوع تحمل نفس الاسم القديم:
+              <span className="text-amber-300 font-bold block mt-1">"{batchRenameConfirm?.oldTitle}"</span>
+              هل تريد تغيير الاسم لهذه المهمة فقط، أم تحديث جميع المهام المماثلة في الأسبوع إلى:
+              <span className="text-emerald-300 font-bold block mt-1">"{batchRenameConfirm?.newTitle}"</span>
+            </DialogDescription>
+          </DialogHeader>
+
+          <DialogFooter className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-2 border-t border-white/10 pt-3">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                if (!batchRenameConfirm || !editingSlot?.slotId) return;
+                const { pendingSlot } = batchRenameConfirm;
+                executeSaveSlot(
+                  pendingSlot.origDate,
+                  pendingSlot.origHour,
+                  pendingSlot.targetDate,
+                  pendingSlot.finalHour,
+                  editingSlot.slotId,
+                  pendingSlot.isMoved,
+                  pendingSlot.patch
+                );
+                setBatchRenameConfirm(null);
+                setSlotModalOpen(false);
+                setEditingSlot(null);
+              }}
+              className="text-xs border-white/10 text-zinc-300 hover:text-white w-full sm:w-auto"
+            >
+              هذه المهمة فقط
+            </Button>
+
+            <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setBatchRenameConfirm(null)}
+                className="text-xs text-zinc-400 hover:text-white"
+              >
+                إلغاء
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  if (!batchRenameConfirm || !editingSlot?.slotId) return;
+                  const { pendingSlot, oldTitle, newTitle, matchCount } = batchRenameConfirm;
+                  actions.renameScheduleSlotsMatchingTitle(
+                    currentWeekKey,
+                    oldTitle,
+                    newTitle,
+                    {
+                      color: editingSlot.color,
+                      type: editingSlot.type,
+                      notes: editingSlot.notes,
+                    }
+                  );
+                  executeSaveSlot(
+                    pendingSlot.origDate,
+                    pendingSlot.origHour,
+                    pendingSlot.targetDate,
+                    pendingSlot.finalHour,
+                    editingSlot.slotId,
+                    pendingSlot.isMoved,
+                    pendingSlot.patch
+                  );
+                  toast.success(`تم تحديث اسم جميع المهام (${matchCount}) إلى "${newTitle}" بنجاح! 🎯`);
+                  setBatchRenameConfirm(null);
+                  setSlotModalOpen(false);
+                  setEditingSlot(null);
+                }}
+                className="bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow-md shadow-purple-950/40 w-full sm:w-auto"
+              >
+                تحديث كل المهام المماثلة ({batchRenameConfirm?.matchCount}) ⚡
               </Button>
             </div>
           </DialogFooter>
