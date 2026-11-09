@@ -57,6 +57,10 @@ import {
   WeeklyScheduleWeek,
   WeeklyScheduleSlot,
   WeeklyRoleGoal,
+  WeeklySubRole,
+  RoleGoalSourceType,
+  Lesson,
+  Course,
   SelfRolesGoals,
   SelfGoalCategory,
   ScheduleBlockType,
@@ -71,6 +75,7 @@ import {
   toLocalDay,
   createDefaultScheduleWeek,
   DEFAULT_ROUTINE_RULES,
+  uid,
 } from "@/lib/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -555,7 +560,29 @@ export default function SchedulePage() {
     roleName: string;
     goal: string;
     color?: string;
+    hasSubRoles?: boolean;
+    subRoles?: WeeklySubRole[];
+    linkedType?: RoleGoalSourceType;
+    linkedId?: string;
+    linkedTitle?: string;
   } | null>(null);
+
+  // New sub-role temporary form fields inside roleModal
+  const [newSubRoleTitle, setNewSubRoleTitle] = useState("");
+  const [newSubRoleGoal, setNewSubRoleGoal] = useState("");
+  const [newSubRoleType, setNewSubRoleType] = useState<RoleGoalSourceType>("custom");
+  const [newSubRoleId, setNewSubRoleId] = useState("");
+
+  // Course lessons explorer modal
+  const [courseLessonsModal, setCourseLessonsModal] = useState<{
+    courseId: string;
+    courseTitle: string;
+    color?: string;
+  } | null>(null);
+
+  // Unslotted Study Lessons Modal & Drawer
+  const [studySchedulerDay, setStudySchedulerDay] = useState<string | null>(null);
+  const [weeklyStudyDrawerOpen, setWeeklyStudyDrawerOpen] = useState(false);
 
   // New Routine Rule Form State (inside Routine Modal)
   const [newRuleTitle, setNewRuleTitle] = useState("");
@@ -1039,6 +1066,11 @@ export default function SchedulePage() {
           roleName: roleModalOpen.roleName.trim(),
           goal: roleModalOpen.goal.trim(),
           color: roleModalOpen.color,
+          hasSubRoles: roleModalOpen.hasSubRoles,
+          subRoles: roleModalOpen.subRoles,
+          linkedType: roleModalOpen.linkedType,
+          linkedId: roleModalOpen.linkedId,
+          linkedTitle: roleModalOpen.linkedTitle,
         }
       );
       toast.success("تم تحديث الدور بنجاح");
@@ -1048,11 +1080,51 @@ export default function SchedulePage() {
         roleModalOpen.category,
         roleModalOpen.roleName.trim(),
         roleModalOpen.goal.trim(),
-        roleModalOpen.color
+        roleModalOpen.color,
+        {
+          hasSubRoles: roleModalOpen.hasSubRoles,
+          subRoles: roleModalOpen.subRoles,
+          linkedType: roleModalOpen.linkedType,
+          linkedId: roleModalOpen.linkedId,
+          linkedTitle: roleModalOpen.linkedTitle,
+        }
       );
       toast.success("تمت إضافة الدور بنجاح");
     }
     setRoleModalOpen(null);
+  };
+
+  // Two-way atomic slot scheduler for study lessons
+  const handleScheduleLessonIntoWeek = (
+    lessonId: string,
+    lessonTitle: string,
+    targetDate: string,
+    targetHour: number,
+    courseColor?: string
+  ) => {
+    actions.addScheduleSlot(currentWeekKey, targetDate, targetHour, {
+      title: `درس: ${lessonTitle}`,
+      type: "study",
+      linkedId: lessonId,
+      color: courseColor || "sky",
+    });
+
+    // Synchronize with Study Planner monthly date!
+    actions.scheduleLesson(lessonId, targetDate);
+    toast.success(`تمت جدولة درس «${lessonTitle}» في يوم ${targetDate} بنجاح! 🚀`);
+  };
+
+  const handleAutoSlotLesson = (lesson: Lesson, dateStr: string, courseColor?: string) => {
+    const daySlots = weekData.slots?.[dateStr] || {};
+    let bestHour = 10;
+    for (let h = 9; h <= 22; h++) {
+      const slotsAtH = daySlots[h] || [];
+      if (slotsAtH.length === 0) {
+        bestHour = h;
+        break;
+      }
+    }
+    handleScheduleLessonIntoWeek(lesson.id, lesson.title, dateStr, bestHour, courseColor);
   };
 
   // Schedule a role or goal directly from sidebar: Opens modal with Day and Hour pickers!
@@ -1193,7 +1265,21 @@ export default function SchedulePage() {
     });
 
     (weekData.passionRoles || []).forEach((r) => {
-      if (r.goal && r.goal.trim()) {
+      if (r.hasSubRoles && r.subRoles?.length) {
+        r.subRoles.forEach((sr) => {
+          if (sr.title || sr.goal) {
+            list.push({
+              id: `passion-sub-${sr.id}`,
+              roleName: `${r.roleName} (${sr.title})`,
+              goal: sr.goal?.trim() || sr.title,
+              type: "passion",
+              color: r.color || "amber",
+              categoryLabel: "أدوار الشغف",
+              isPlanned: !!sr.planned,
+            });
+          }
+        });
+      } else if (r.goal && r.goal.trim()) {
         list.push({
           id: `passion-${r.id}`,
           roleName: r.roleName,
@@ -1207,7 +1293,21 @@ export default function SchedulePage() {
     });
 
     (weekData.otherRoles || []).forEach((r) => {
-      if (r.goal && r.goal.trim()) {
+      if (r.hasSubRoles && r.subRoles?.length) {
+        r.subRoles.forEach((sr) => {
+          if (sr.title || sr.goal) {
+            list.push({
+              id: `other-sub-${sr.id}`,
+              roleName: `${r.roleName} (${sr.title})`,
+              goal: sr.goal?.trim() || sr.title,
+              type: "work",
+              color: r.color || "sky",
+              categoryLabel: "أدوار أخرى",
+              isPlanned: !!sr.planned,
+            });
+          }
+        });
+      } else if (r.goal && r.goal.trim()) {
         list.push({
           id: `other-${r.id}`,
           roleName: r.roleName,
@@ -1222,6 +1322,53 @@ export default function SchedulePage() {
 
     return list;
   }, [weekData.selfGoals, weekData.passionRoles, weekData.otherRoles]);
+
+  // Courses lookup map
+  const coursesById = useMemo(() => {
+    const map = new Map<string, Course>();
+    (state.courses || []).forEach((c) => map.set(c.id, c));
+    return map;
+  }, [state.courses]);
+
+  // Unslotted Study Lessons across week dates
+  const unslottedLessonsByDate = useMemo(() => {
+    const map = new Map<string, Lesson[]>();
+    const thisWeekDateSet = new Set(weekDays.map((d) => d.dateStr));
+    const allLessons = state.lessons || [];
+
+    for (const l of allLessons) {
+      if (!l.scheduledDate || !thisWeekDateSet.has(l.scheduledDate)) continue;
+      if (l.completed) continue;
+
+      const daySlots = weekData.slots?.[l.scheduledDate] || {};
+      const allSlotsForDay = Object.values(daySlots).flat();
+      const normLessonTitle = l.title.trim().toLowerCase();
+
+      const alreadySlotted = allSlotsForDay.some(
+        (s) =>
+          s.linkedId === l.id ||
+          s.title.trim().toLowerCase().includes(normLessonTitle) ||
+          normLessonTitle.includes(
+            s.title.replace(/^\[.*?\]\s*/, "").replace(/^درس:\s*/, "").trim().toLowerCase()
+          )
+      );
+
+      if (!alreadySlotted) {
+        const list = map.get(l.scheduledDate) || [];
+        list.push(l);
+        map.set(l.scheduledDate, list);
+      }
+    }
+    return map;
+  }, [state.lessons, weekDays, weekData.slots]);
+
+  const totalUnslottedThisWeek = useMemo(() => {
+    let count = 0;
+    for (const list of unslottedLessonsByDate.values()) {
+      count += list.length;
+    }
+    return count;
+  }, [unslottedLessonsByDate]);
 
   // 3. Priorities & Goals
   
@@ -1851,6 +1998,20 @@ export default function SchedulePage() {
             )}
           </Button>
 
+          {/* Primary 5: Study Planner Lessons for this Week */}
+          {totalUnslottedThisWeek > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setWeeklyStudyDrawerOpen(true)}
+              className="gap-1.5 border-sky-500/40 bg-sky-500/10 text-sky-200 hover:bg-sky-500/20 text-xs font-bold animate-pulse shadow-md shadow-sky-950/40"
+              title="دروس مجدولة في مخطط الدراسة لهذا الأسبوع ولم تحدد ساعتها بعد"
+            >
+              <BookOpen className="size-3.5 text-sky-300" />
+              <span>دروس المخطط ({totalUnslottedThisWeek})</span>
+            </Button>
+          )}
+
           {/* Exit Fullscreen Pill (Appears only when isExpanded is active) */}
           {isExpanded && (
             <Button
@@ -2142,7 +2303,7 @@ export default function SchedulePage() {
             <div className="flex flex-col gap-2.5">
               {/* Active Day Header Bar */}
               <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#0d0d14] p-3 shadow-sm">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-sm font-black text-white">{activeDay.name}</span>
                   <span className="font-mono text-xs text-zinc-400 font-feature-latin">
                     {activeDay.dayNum} {ARABIC_MONTHS[activeDay.monthNum - 1]}
@@ -2152,6 +2313,17 @@ export default function SchedulePage() {
                       اليوم
                     </span>
                   )}
+                  {unslottedLessonsByDate.get(activeDateStr)?.length ? (
+                    <button
+                      type="button"
+                      onClick={() => setStudySchedulerDay(activeDateStr)}
+                      className="flex items-center gap-1 rounded-full bg-sky-500/20 border border-sky-400/50 px-2 py-0.5 text-[0.6rem] font-bold text-sky-200"
+                    >
+                      <span>📚</span>
+                      <span>{unslottedLessonsByDate.get(activeDateStr)!.length} بالمخطط</span>
+                      <span className="underline">جدول ⚡</span>
+                    </button>
+                  ) : null}
                 </div>
 
                 {/* Energy Stepper on Mobile */}
@@ -2540,10 +2712,187 @@ export default function SchedulePage() {
 
                 <div className="flex flex-col gap-2 p-2.5">
                   {weekData.passionRoles?.map((r) => {
-                    const titleForDrag = r.goal?.trim() ? r.goal.trim() : r.roleName;
-                    const isPlanned = !!r.planned;
                     const rColor = r.color || "fuchsia";
                     const colorMeta = ROLE_COLOR_PALETTE.find((c) => c.key === rColor) || ROLE_COLOR_PALETTE[0];
+                    const isCompound = !!(r.hasSubRoles && r.subRoles && r.subRoles.length > 0);
+                    const plannedSubCount = r.subRoles?.filter((sr) => sr.planned).length || 0;
+                    const totalSubCount = r.subRoles?.length || 0;
+                    const isAllPlanned = isCompound ? (totalSubCount > 0 && plannedSubCount === totalSubCount) : !!r.planned;
+
+                    if (isCompound) {
+                      return (
+                        <div
+                          key={r.id}
+                          className={cn(
+                            "relative flex flex-col gap-1.5 rounded-xl p-2.5 transition border",
+                            isAllPlanned
+                              ? "border-emerald-500/40 bg-emerald-950/20 shadow-sm shadow-emerald-950/20"
+                              : "border-fuchsia-500/20 bg-fuchsia-950/10 hover:border-fuchsia-500/30"
+                          )}
+                        >
+                          {/* Header of compound role */}
+                          <div className="flex items-center justify-between text-[0.68rem]">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className={cn("size-2.5 rounded-full shrink-0 shadow-sm", colorMeta.bg)} />
+                              <span className={cn("font-black truncate", colorMeta.text)}>
+                                {r.roleName}
+                              </span>
+                              <span className="text-[0.58rem] font-bold text-zinc-400 bg-white/5 px-1.5 py-0.5 rounded-full font-mono">
+                                {plannedSubCount}/{totalSubCount} مخطط
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-1 print:hidden shrink-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setRoleModalOpen({
+                                    roleId: r.id,
+                                    category: "passion",
+                                    roleName: r.roleName,
+                                    goal: r.goal,
+                                    color: rColor,
+                                    hasSubRoles: true,
+                                    subRoles: r.subRoles ? [...r.subRoles] : [],
+                                    linkedType: r.linkedType,
+                                    linkedId: r.linkedId,
+                                    linkedTitle: r.linkedTitle,
+                                  })
+                                }
+                                className="text-zinc-500 hover:text-purple-300 p-0.5 rounded transition"
+                                title="تعديل الدور وأدواره الفرعية"
+                              >
+                                <Edit3 className="size-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => actions.deleteWeeklyRole(currentWeekKey, "passion", r.id)}
+                                className="text-zinc-500 hover:text-rose-400 p-0.5 rounded transition"
+                                title="حذف هذا الدور"
+                              >
+                                <X className="size-3" />
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Overall big goal badge */}
+                          {r.goal && (
+                            <div className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-black/40 border border-white/5 text-[0.65rem] text-zinc-300">
+                              <span className="truncate">🎯 {r.goal}</span>
+                              {r.linkedType === "course" && r.linkedId && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setCourseLessonsModal({
+                                      courseId: r.linkedId!,
+                                      courseTitle: r.linkedTitle || r.goal,
+                                      color: rColor,
+                                    })
+                                  }
+                                  className="shrink-0 text-[0.6rem] font-bold text-sky-300 hover:text-sky-100 flex items-center gap-0.5 bg-sky-500/20 px-1.5 py-0.5 rounded border border-sky-400/30"
+                                >
+                                  <BookOpen className="size-2.5" />
+                                  <span>دروس الكورس</span>
+                                </button>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Sub-roles list */}
+                          <div className="flex flex-col gap-1.5 pt-1">
+                            {r.subRoles?.map((sr) => {
+                              const srTitleForDrag = sr.goal?.trim() ? `${sr.title}: ${sr.goal.trim()}` : sr.title;
+                              const srPlanned = !!sr.planned;
+                              return (
+                                <div
+                                  key={sr.id}
+                                  draggable
+                                  onDragStart={(e) => {
+                                    e.dataTransfer.setData(
+                                      "application/json",
+                                      JSON.stringify({
+                                        title: srTitleForDrag,
+                                        type: "passion",
+                                        color: rColor,
+                                        linkedId: sr.linkedId,
+                                      })
+                                    );
+                                  }}
+                                  className={cn(
+                                    "group/sub relative flex items-center justify-between gap-1.5 rounded-lg px-2 py-1.5 transition cursor-grab active:cursor-grabbing border text-xs",
+                                    srPlanned
+                                      ? "border-emerald-500/30 bg-emerald-950/30 text-emerald-100"
+                                      : "border-white/5 bg-black/30 hover:border-white/15 text-zinc-200"
+                                  )}
+                                >
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        actions.toggleWeeklySubRolePlanned(currentWeekKey, "passion", r.id, sr.id);
+                                      }}
+                                      className={cn(
+                                        "size-3.5 shrink-0 rounded flex items-center justify-center transition border",
+                                        srPlanned
+                                          ? "bg-emerald-500 border-emerald-400 text-black shadow-[0_0_6px_rgba(16,185,129,0.5)]"
+                                          : "border-white/20 bg-black/40 hover:border-fuchsia-400"
+                                      )}
+                                      title={srPlanned ? "تم تخطيط هذا الهدف الفرعي" : "تحديد كمخطط"}
+                                    >
+                                      {srPlanned && <Check className="size-2.5 stroke-[3]" />}
+                                    </button>
+                                    <GripVertical className="size-2.5 text-zinc-600 print:hidden shrink-0" />
+                                    <div className="flex flex-col min-w-0">
+                                      <span className={cn("font-bold text-[0.68rem] truncate", srPlanned && "line-through text-emerald-300/80")}>
+                                        {sr.title}
+                                      </span>
+                                      {sr.goal && sr.goal !== sr.title && (
+                                        <span className="text-[0.6rem] text-zinc-400 truncate">
+                                          {sr.goal}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <div className="flex items-center gap-1 shrink-0 print:hidden">
+                                    {sr.linkedType === "course" && sr.linkedId && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setCourseLessonsModal({
+                                            courseId: sr.linkedId!,
+                                            courseTitle: sr.linkedTitle || sr.title,
+                                            color: rColor,
+                                          })
+                                        }
+                                        className="text-[0.58rem] font-bold text-sky-300 hover:text-white bg-sky-500/15 border border-sky-400/30 px-1 py-0.5 rounded flex items-center gap-0.5"
+                                        title="عرض وجدولة دروس هذا الكورس"
+                                      >
+                                        <BookOpen className="size-2.5" />
+                                        <span>دروس</span>
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => handleScheduleRoleDirectly(r.roleName + ": " + sr.title, sr.goal || sr.title, "passion", rColor)}
+                                      className="text-[0.6rem] text-fuchsia-400 hover:text-fuchsia-200 flex items-center gap-0.5"
+                                      title="جدولة وقت لهذا الهدف الفرعي"
+                                    >
+                                      <CalendarClock className="size-2.5" />
+                                      <span>جدول</span>
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    const titleForDrag = r.goal?.trim() ? r.goal.trim() : r.roleName;
+                    const isPlanned = !!r.planned;
 
                     return (
                       <div
@@ -2552,7 +2901,12 @@ export default function SchedulePage() {
                         onDragStart={(e) => {
                           e.dataTransfer.setData(
                             "application/json",
-                            JSON.stringify({ title: titleForDrag, type: "passion", color: rColor })
+                            JSON.stringify({
+                              title: titleForDrag,
+                              type: "passion",
+                              color: rColor,
+                              linkedId: r.linkedId,
+                            })
                           );
                         }}
                         className={cn(
@@ -2596,6 +2950,23 @@ export default function SchedulePage() {
                                 مخطّط ✔️
                               </span>
                             )}
+                            {r.linkedType === "course" && r.linkedId && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setCourseLessonsModal({
+                                    courseId: r.linkedId!,
+                                    courseTitle: r.linkedTitle || r.goal,
+                                    color: rColor,
+                                  })
+                                }
+                                className="text-[0.58rem] font-bold text-sky-300 hover:text-white bg-sky-500/20 border border-sky-400/40 px-1.5 py-0.5 rounded flex items-center gap-0.5"
+                                title="عرض وجدولة دروس هذا الكورس"
+                              >
+                                <BookOpen className="size-2.5" />
+                                <span>دروس الكورس</span>
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => handleScheduleRoleDirectly(r.roleName, r.goal, "passion", rColor)}
@@ -2614,6 +2985,11 @@ export default function SchedulePage() {
                                   roleName: r.roleName,
                                   goal: r.goal,
                                   color: rColor,
+                                  hasSubRoles: r.hasSubRoles,
+                                  subRoles: r.subRoles ? [...r.subRoles] : [],
+                                  linkedType: r.linkedType,
+                                  linkedId: r.linkedId,
+                                  linkedTitle: r.linkedTitle,
                                 })
                               }
                               className="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-purple-300 p-0.5 rounded transition"
@@ -2665,6 +3041,9 @@ export default function SchedulePage() {
                         roleName: "",
                         goal: "",
                         color: "sky",
+                        hasSubRoles: false,
+                        subRoles: [],
+                        linkedType: "custom",
                       })
                     }
                     className="print:hidden text-[0.65rem] font-bold text-sky-300 hover:text-white"
@@ -2675,10 +3054,187 @@ export default function SchedulePage() {
 
                 <div className="flex flex-col gap-2 p-2.5">
                   {weekData.otherRoles?.map((r) => {
-                    const titleForDrag = r.goal?.trim() ? r.goal.trim() : r.roleName;
-                    const isPlanned = !!r.planned;
                     const rColor = r.color || (r.roleName.includes("دان كو") || r.roleName.includes("اقتصاد") ? "teal" : "sky");
                     const colorMeta = ROLE_COLOR_PALETTE.find((c) => c.key === rColor) || ROLE_COLOR_PALETTE[1];
+                    const isCompound = !!(r.hasSubRoles && r.subRoles && r.subRoles.length > 0);
+                    const plannedSubCount = r.subRoles?.filter((sr) => sr.planned).length || 0;
+                    const totalSubCount = r.subRoles?.length || 0;
+                    const isAllPlanned = isCompound ? (totalSubCount > 0 && plannedSubCount === totalSubCount) : !!r.planned;
+
+                    if (isCompound) {
+                      return (
+                        <div
+                          key={r.id}
+                          className={cn(
+                            "relative flex flex-col gap-1.5 rounded-xl p-2.5 transition border",
+                            isAllPlanned
+                              ? "border-emerald-500/40 bg-emerald-950/20 shadow-sm shadow-emerald-950/20"
+                              : "border-sky-500/20 bg-sky-950/10 hover:border-sky-500/30"
+                          )}
+                        >
+                          {/* Header of compound role */}
+                          <div className="flex items-center justify-between text-[0.68rem]">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className={cn("size-2.5 rounded-full shrink-0 shadow-sm", colorMeta.bg)} />
+                              <span className={cn("font-black truncate", colorMeta.text)}>
+                                {r.roleName}
+                              </span>
+                              <span className="text-[0.58rem] font-bold text-zinc-400 bg-white/5 px-1.5 py-0.5 rounded-full font-mono">
+                                {plannedSubCount}/{totalSubCount} مخطط
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-1 print:hidden shrink-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setRoleModalOpen({
+                                    roleId: r.id,
+                                    category: "other",
+                                    roleName: r.roleName,
+                                    goal: r.goal,
+                                    color: rColor,
+                                    hasSubRoles: true,
+                                    subRoles: r.subRoles ? [...r.subRoles] : [],
+                                    linkedType: r.linkedType,
+                                    linkedId: r.linkedId,
+                                    linkedTitle: r.linkedTitle,
+                                  })
+                                }
+                                className="text-zinc-500 hover:text-sky-300 p-0.5 rounded transition"
+                                title="تعديل الدور وأدواره الفرعية"
+                              >
+                                <Edit3 className="size-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => actions.deleteWeeklyRole(currentWeekKey, "other", r.id)}
+                                className="text-zinc-500 hover:text-rose-400 p-0.5 rounded transition"
+                                title="حذف هذا الدور"
+                              >
+                                <X className="size-3" />
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Overall big goal badge */}
+                          {r.goal && (
+                            <div className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-black/40 border border-white/5 text-[0.65rem] text-zinc-300">
+                              <span className="truncate">🎯 {r.goal}</span>
+                              {r.linkedType === "course" && r.linkedId && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setCourseLessonsModal({
+                                      courseId: r.linkedId!,
+                                      courseTitle: r.linkedTitle || r.goal,
+                                      color: rColor,
+                                    })
+                                  }
+                                  className="shrink-0 text-[0.6rem] font-bold text-sky-300 hover:text-sky-100 flex items-center gap-0.5 bg-sky-500/20 px-1.5 py-0.5 rounded border border-sky-400/30"
+                                >
+                                  <BookOpen className="size-2.5" />
+                                  <span>دروس الكورس</span>
+                                </button>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Sub-roles list */}
+                          <div className="flex flex-col gap-1.5 pt-1">
+                            {r.subRoles?.map((sr) => {
+                              const srTitleForDrag = sr.goal?.trim() ? `${sr.title}: ${sr.goal.trim()}` : sr.title;
+                              const srPlanned = !!sr.planned;
+                              return (
+                                <div
+                                  key={sr.id}
+                                  draggable
+                                  onDragStart={(e) => {
+                                    e.dataTransfer.setData(
+                                      "application/json",
+                                      JSON.stringify({
+                                        title: srTitleForDrag,
+                                        type: "work",
+                                        color: rColor,
+                                        linkedId: sr.linkedId,
+                                      })
+                                    );
+                                  }}
+                                  className={cn(
+                                    "group/sub relative flex items-center justify-between gap-1.5 rounded-lg px-2 py-1.5 transition cursor-grab active:cursor-grabbing border text-xs",
+                                    srPlanned
+                                      ? "border-emerald-500/30 bg-emerald-950/30 text-emerald-100"
+                                      : "border-white/5 bg-black/30 hover:border-white/15 text-zinc-200"
+                                  )}
+                                >
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        actions.toggleWeeklySubRolePlanned(currentWeekKey, "other", r.id, sr.id);
+                                      }}
+                                      className={cn(
+                                        "size-3.5 shrink-0 rounded flex items-center justify-center transition border",
+                                        srPlanned
+                                          ? "bg-emerald-500 border-emerald-400 text-black shadow-[0_0_6px_rgba(16,185,129,0.5)]"
+                                          : "border-white/20 bg-black/40 hover:border-sky-400"
+                                      )}
+                                      title={srPlanned ? "تم تخطيط هذا الهدف الفرعي" : "تحديد كمخطط"}
+                                    >
+                                      {srPlanned && <Check className="size-2.5 stroke-[3]" />}
+                                    </button>
+                                    <GripVertical className="size-2.5 text-zinc-600 print:hidden shrink-0" />
+                                    <div className="flex flex-col min-w-0">
+                                      <span className={cn("font-bold text-[0.68rem] truncate", srPlanned && "line-through text-emerald-300/80")}>
+                                        {sr.title}
+                                      </span>
+                                      {sr.goal && sr.goal !== sr.title && (
+                                        <span className="text-[0.6rem] text-zinc-400 truncate">
+                                          {sr.goal}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <div className="flex items-center gap-1 shrink-0 print:hidden">
+                                    {sr.linkedType === "course" && sr.linkedId && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setCourseLessonsModal({
+                                            courseId: sr.linkedId!,
+                                            courseTitle: sr.linkedTitle || sr.title,
+                                            color: rColor,
+                                          })
+                                        }
+                                        className="text-[0.58rem] font-bold text-sky-300 hover:text-white bg-sky-500/15 border border-sky-400/30 px-1 py-0.5 rounded flex items-center gap-0.5"
+                                        title="عرض وجدولة دروس هذا الكورس"
+                                      >
+                                        <BookOpen className="size-2.5" />
+                                        <span>دروس</span>
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => handleScheduleRoleDirectly(r.roleName + ": " + sr.title, sr.goal || sr.title, "work", rColor)}
+                                      className="text-[0.6rem] text-sky-400 hover:text-sky-200 flex items-center gap-0.5"
+                                      title="جدولة وقت لهذا الهدف الفرعي"
+                                    >
+                                      <CalendarClock className="size-2.5" />
+                                      <span>جدول</span>
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    const titleForDrag = r.goal?.trim() ? r.goal.trim() : r.roleName;
+                    const isPlanned = !!r.planned;
 
                     return (
                       <div
@@ -2687,7 +3243,12 @@ export default function SchedulePage() {
                         onDragStart={(e) => {
                           e.dataTransfer.setData(
                             "application/json",
-                            JSON.stringify({ title: titleForDrag, type: "work", color: rColor })
+                            JSON.stringify({
+                              title: titleForDrag,
+                              type: "work",
+                              color: rColor,
+                              linkedId: r.linkedId,
+                            })
                           );
                         }}
                         className={cn(
@@ -2731,6 +3292,23 @@ export default function SchedulePage() {
                                 مخطّط ✔️
                               </span>
                             )}
+                            {r.linkedType === "course" && r.linkedId && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setCourseLessonsModal({
+                                    courseId: r.linkedId!,
+                                    courseTitle: r.linkedTitle || r.goal,
+                                    color: rColor,
+                                  })
+                                }
+                                className="text-[0.58rem] font-bold text-sky-300 hover:text-white bg-sky-500/20 border border-sky-400/40 px-1.5 py-0.5 rounded flex items-center gap-0.5"
+                                title="عرض وجدولة دروس هذا الكورس"
+                              >
+                                <BookOpen className="size-2.5" />
+                                <span>دروس الكورس</span>
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => handleScheduleRoleDirectly(r.roleName, r.goal, "work", rColor)}
@@ -2749,6 +3327,11 @@ export default function SchedulePage() {
                                   roleName: r.roleName,
                                   goal: r.goal,
                                   color: rColor,
+                                  hasSubRoles: r.hasSubRoles,
+                                  subRoles: r.subRoles ? [...r.subRoles] : [],
+                                  linkedType: r.linkedType,
+                                  linkedId: r.linkedId,
+                                  linkedTitle: r.linkedTitle,
                                 })
                               }
                               className="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-sky-300 p-0.5 rounded transition"
@@ -2865,6 +3448,19 @@ export default function SchedulePage() {
                             <span>اليوم الحالي</span>
                           </span>
                         )}
+                        {/* Unslotted study lessons badge for this day */}
+                        {unslottedLessonsByDate.get(wd.dateStr)?.length ? (
+                          <button
+                            type="button"
+                            onClick={() => setStudySchedulerDay(wd.dateStr)}
+                            className="print:hidden mt-0.5 flex items-center gap-1 rounded-full bg-sky-500/20 border border-sky-400/50 px-2 py-0.5 text-[0.6rem] font-bold text-sky-200 hover:bg-sky-500/30 transition shadow-sm animate-pulse cursor-pointer"
+                            title="دروس مجدولة لهذا اليوم في مخطط الدراسة لم تُسكن في ساعة بعد"
+                          >
+                            <span>📚</span>
+                            <span>{unslottedLessonsByDate.get(wd.dateStr)!.length} بالمخطط</span>
+                            <span className="text-[0.52rem] text-sky-300 underline font-normal">جدول ⚡</span>
+                          </button>
+                        ) : null}
                       </div>
                     </th>
                   ))}
@@ -4073,48 +4669,414 @@ export default function SchedulePage() {
         </DialogContent>
       </Dialog>
 
-      {/* 5. Add / Edit Role Modal (Sidebar) with Color Swatches */}
-      <Dialog open={!!roleModalOpen} onOpenChange={() => setRoleModalOpen(null)}>
-        <DialogContent className="max-w-md bg-[#0f0e17] border-white/10 text-right" dir="rtl">
+      {/* 5. Add / Edit Role Modal (Sidebar) with Color Swatches, Sub-roles & Linked Sources */}
+      <Dialog
+        open={!!roleModalOpen}
+        onOpenChange={(o, details) => {
+          if (!o && (details as any)?.reason === "outside-press") return;
+          if (!o) setRoleModalOpen(null);
+        }}
+      >
+        <DialogContent
+          className="max-w-lg bg-[#0f0e17] border-white/10 text-right max-h-[90vh] overflow-y-auto"
+          dir="rtl"
+        >
           <DialogHeader>
             <DialogTitle className="text-base font-black text-white">
               {roleModalOpen?.roleId
-                ? "تعديل الدور وتخصيص لونه"
+                ? "تعديل الدور وتخصيص تفاصيله"
                 : roleModalOpen?.category === "passion"
                 ? "إضافة دور تجاه شغفك"
                 : "إضافة دور من أدوارك الحياتية / المهنية"}
             </DialogTitle>
             <DialogDescription className="text-xs text-zinc-400">
-              أدخل اسم الدور والهدف واحتفظ بلون مميز لتمييزه فوراً في الجدول.
+              حدد طبيعة الدور (فردي أو مقسم لأدوار فرعية)، واربطه بمخطط الدراسة أو بنك المشاكل إذا رغبت.
             </DialogDescription>
           </DialogHeader>
 
           {roleModalOpen && (
-            <div className="flex flex-col gap-3.5 py-2">
+            <div className="flex flex-col gap-4 py-2">
+              {/* Mode Toggle: Single Role vs Compound Role */}
+              <div className="flex rounded-xl bg-black/40 p-1 border border-white/10">
+                <button
+                  type="button"
+                  onClick={() => setRoleModalOpen({ ...roleModalOpen, hasSubRoles: false })}
+                  className={cn(
+                    "flex-1 py-1.5 text-xs font-bold rounded-lg transition flex items-center justify-center gap-1.5",
+                    !roleModalOpen.hasSubRoles
+                      ? "bg-purple-600 text-white shadow-sm"
+                      : "text-zinc-400 hover:text-white"
+                  )}
+                >
+                  <span>🎯 دور فردي مباشر</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRoleModalOpen({ ...roleModalOpen, hasSubRoles: true })}
+                  className={cn(
+                    "flex-1 py-1.5 text-xs font-bold rounded-lg transition flex items-center justify-center gap-1.5",
+                    roleModalOpen.hasSubRoles
+                      ? "bg-purple-600 text-white shadow-sm"
+                      : "text-zinc-400 hover:text-white"
+                  )}
+                >
+                  <span>🌳 دور مركب (مقسم لأدوار فرعية)</span>
+                </button>
+              </div>
+
+              {/* Role Name */}
               <div className="space-y-1">
-                <Label className="text-xs text-zinc-300">اسم الدور</Label>
+                <Label className="text-xs text-zinc-300">
+                  {roleModalOpen.hasSubRoles ? "اسم الدور الرئيسي" : "اسم الدور"}
+                </Label>
                 <Input
                   value={roleModalOpen.roleName}
                   onChange={(e) =>
                     setRoleModalOpen({ ...roleModalOpen, roleName: e.target.value })
                   }
-                  placeholder="مثال: مبرمج Front-end، منشئ محتوى، كاشير، كاتب..."
+                  placeholder={
+                    roleModalOpen.category === "passion"
+                      ? "مثال: مبرمج Front-end، كاتب ومفكر، صانع محتوى..."
+                      : "مثال: رب أسرة، موظف شركة، رياضي، شريك..."
+                  }
                   className="bg-black/40 border-white/10 text-xs text-white"
                   autoFocus
                 />
               </div>
 
-              <div className="space-y-1">
-                <Label className="text-xs text-zinc-300">الهدف الأسبوعي لهذا الدور (اختياري)</Label>
-                <Input
-                  value={roleModalOpen.goal}
-                  onChange={(e) =>
-                    setRoleModalOpen({ ...roleModalOpen, goal: e.target.value })
-                  }
-                  placeholder="الهدف المطلوب إنجازه خلال الأسبوع..."
-                  className="bg-black/40 border-white/10 text-xs text-white"
-                />
-              </div>
+              {/* SINGLE ROLE FORM */}
+              {!roleModalOpen.hasSubRoles && (
+                <div className="flex flex-col gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-3">
+                  <div className="space-y-1">
+                    <Label className="text-xs text-zinc-300">مصدر الهدف الأسبوعي</Label>
+                    <div className="grid grid-cols-4 gap-1">
+                      {[
+                        { type: "custom", label: "✍️ نص حر" },
+                        { type: "course", label: "📚 كورس" },
+                        { type: "problem", label: "🧩 مسألة" },
+                        { type: "goal", label: "🎯 هدف كبير" },
+                      ].map((src) => {
+                        const active = (roleModalOpen.linkedType || "custom") === src.type;
+                        return (
+                          <button
+                            key={src.type}
+                            type="button"
+                            onClick={() =>
+                              setRoleModalOpen({
+                                ...roleModalOpen,
+                                linkedType: src.type as RoleGoalSourceType,
+                                linkedId: undefined,
+                                linkedTitle: undefined,
+                              })
+                            }
+                            className={cn(
+                              "py-1 px-1 rounded text-[0.68rem] font-bold border transition text-center",
+                              active
+                                ? "bg-purple-500/20 border-purple-400 text-purple-200"
+                                : "border-white/10 bg-black/30 text-zinc-400 hover:text-white"
+                            )}
+                          >
+                            {src.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Based on source */}
+                  {roleModalOpen.linkedType === "course" && (
+                    <div className="space-y-1.5">
+                      <Label className="text-xs text-zinc-300">اختر الكورس من مخطط الدراسة:</Label>
+                      <select
+                        value={roleModalOpen.linkedId || ""}
+                        onChange={(e) => {
+                          const cid = e.target.value;
+                          const found = state.courses?.find((c) => c.id === cid);
+                          setRoleModalOpen({
+                            ...roleModalOpen,
+                            linkedId: cid,
+                            linkedTitle: found ? found.title : "",
+                            goal: found ? `دراسة كورس: ${found.title}` : roleModalOpen.goal,
+                          });
+                        }}
+                        className="w-full rounded-md border border-white/10 bg-black/50 px-2.5 py-1.5 text-xs text-white"
+                      >
+                        <option value="">-- اختر كورس --</option>
+                        {state.courses?.map((c) => {
+                          const count = (state.lessons || []).filter((l) => l.courseId === c.id).length;
+                          return (
+                            <option key={c.id} value={c.id}>
+                              {c.title} ({count} درس)
+                            </option>
+                          );
+                        })}
+                      </select>
+                      {roleModalOpen.linkedId && (
+                        <p className="text-[0.65rem] text-sky-300">
+                          💡 عند ربط الدور بكورس، سيظهر لك زر "دروس الكورس" لتسكين دروسه مباشرة في الجدول والمزامنة مع المخطط!
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {roleModalOpen.linkedType === "problem" && (
+                    <div className="space-y-1.5">
+                      <Label className="text-xs text-zinc-300">اختر مسألة من بنك المشاكل:</Label>
+                      <select
+                        value={roleModalOpen.linkedId || ""}
+                        onChange={(e) => {
+                          const pid = e.target.value;
+                          const found = state.problems?.find((p) => p.id === pid);
+                          setRoleModalOpen({
+                            ...roleModalOpen,
+                            linkedId: pid,
+                            linkedTitle: found ? found.title : "",
+                            goal: found ? `حل مسألة: ${found.title}` : roleModalOpen.goal,
+                          });
+                        }}
+                        className="w-full rounded-md border border-white/10 bg-black/50 px-2.5 py-1.5 text-xs text-white"
+                      >
+                        <option value="">-- اختر مسألة --</option>
+                        {state.problems?.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.title}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {roleModalOpen.linkedType === "goal" && (
+                    <div className="space-y-1.5">
+                      <Label className="text-xs text-zinc-300">اختر هدفاً استراتيجياً:</Label>
+                      <select
+                        value={roleModalOpen.linkedId || ""}
+                        onChange={(e) => {
+                          const gid = e.target.value;
+                          const found = state.goals?.find((g) => g.id === gid);
+                          setRoleModalOpen({
+                            ...roleModalOpen,
+                            linkedId: gid,
+                            linkedTitle: found ? found.title : "",
+                            goal: found ? `تحقيق: ${found.title}` : roleModalOpen.goal,
+                          });
+                        }}
+                        className="w-full rounded-md border border-white/10 bg-black/50 px-2.5 py-1.5 text-xs text-white"
+                      >
+                        <option value="">-- اختر هدف --</option>
+                        {state.goals?.map((g) => (
+                          <option key={g.id} value={g.id}>
+                            {g.title}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div className="space-y-1">
+                    <Label className="text-xs text-zinc-300">الهدف الأسبوعي لهذا الدور</Label>
+                    <Input
+                      value={roleModalOpen.goal}
+                      onChange={(e) =>
+                        setRoleModalOpen({ ...roleModalOpen, goal: e.target.value })
+                      }
+                      placeholder="الهدف المطلوب إنجازه خلال الأسبوع..."
+                      className="bg-black/40 border-white/10 text-xs text-white"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* COMPOUND ROLE FORM */}
+              {roleModalOpen.hasSubRoles && (
+                <div className="flex flex-col gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-3">
+                  <div className="space-y-1">
+                    <Label className="text-xs text-zinc-300">🎯 الهدف الشامل الكبير لهذا الدور الأسبوعي</Label>
+                    <Input
+                      value={roleModalOpen.goal}
+                      onChange={(e) =>
+                        setRoleModalOpen({ ...roleModalOpen, goal: e.target.value })
+                      }
+                      placeholder="مثال: إتقان أساسيات React وبناء المشروع الأول..."
+                      className="bg-black/40 border-white/10 text-xs text-white"
+                    />
+                  </div>
+
+                  {/* Existing Sub-Roles List */}
+                  <div className="space-y-1.5">
+                    <Label className="text-xs text-zinc-300 flex items-center justify-between">
+                      <span>الأدوار والأهداف الفرعية ({roleModalOpen.subRoles?.length || 0}):</span>
+                    </Label>
+
+                    {(!roleModalOpen.subRoles || roleModalOpen.subRoles.length === 0) ? (
+                      <p className="text-[0.7rem] text-zinc-500 py-1 italic">
+                        لم تضف أدواراً فرعية بعد. استخدم الحقول بالأسفل لإضافة هدف فرعي أو كورس لهذا الدور.
+                      </p>
+                    ) : (
+                      <div className="flex flex-col gap-1.5 max-h-40 overflow-y-auto pr-1">
+                        {roleModalOpen.subRoles.map((sr, idx) => (
+                          <div
+                            key={sr.id || idx}
+                            className="flex items-center justify-between gap-2 p-2 rounded-lg bg-black/40 border border-white/5 text-xs"
+                          >
+                            <div className="flex flex-col min-w-0">
+                              <span className="font-bold text-white text-[0.72rem] truncate">
+                                {sr.title}
+                              </span>
+                              {sr.goal && (
+                                <span className="text-[0.65rem] text-zinc-400 truncate">
+                                  {sr.goal}
+                                </span>
+                              )}
+                              {sr.linkedTitle && (
+                                <span className="text-[0.58rem] text-sky-300">
+                                  مرتبط بـ: {sr.linkedTitle}
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const updated = (roleModalOpen.subRoles || []).filter((_, i) => i !== idx);
+                                setRoleModalOpen({ ...roleModalOpen, subRoles: updated });
+                              }}
+                              className="text-zinc-500 hover:text-rose-400 p-1"
+                              title="حذف هذا الدور الفرعي"
+                            >
+                              <X className="size-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Add Sub-Role Form */}
+                  <div className="flex flex-col gap-2 rounded-lg border border-purple-500/20 bg-purple-500/5 p-2.5">
+                    <span className="text-[0.7rem] font-bold text-purple-300">
+                      + إضافة دور أو هدف فرعي جديد:
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Input
+                        placeholder="عنوان الدور الفرعي (مثال: دراسة، تطبيق عملي)..."
+                        value={newSubRoleTitle}
+                        onChange={(e) => setNewSubRoleTitle(e.target.value)}
+                        className="h-8 text-xs bg-black/50 border-white/10 text-white"
+                      />
+                      <Input
+                        placeholder="الهدف الفرعي المحدد..."
+                        value={newSubRoleGoal}
+                        onChange={(e) => setNewSubRoleGoal(e.target.value)}
+                        className="h-8 text-xs bg-black/50 border-white/10 text-white"
+                      />
+                    </div>
+
+                    {/* Optional link for sub-role */}
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={newSubRoleType}
+                        onChange={(e) => {
+                          setNewSubRoleType(e.target.value as RoleGoalSourceType);
+                          setNewSubRoleId("");
+                        }}
+                        className="rounded border border-white/10 bg-black/60 px-2 py-1 text-[0.68rem] text-zinc-300"
+                      >
+                        <option value="custom">✍️ هدف مخصص</option>
+                        <option value="course">📚 كورس من المخطط</option>
+                        <option value="problem">🧩 مسألة</option>
+                        <option value="goal">🎯 هدف كبير</option>
+                      </select>
+
+                      {newSubRoleType === "course" && (
+                        <select
+                          value={newSubRoleId}
+                          onChange={(e) => setNewSubRoleId(e.target.value)}
+                          className="flex-1 rounded border border-white/10 bg-black/60 px-2 py-1 text-[0.68rem] text-white"
+                        >
+                          <option value="">-- اختر كورس --</option>
+                          {state.courses?.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.title}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+
+                      {newSubRoleType === "problem" && (
+                        <select
+                          value={newSubRoleId}
+                          onChange={(e) => setNewSubRoleId(e.target.value)}
+                          className="flex-1 rounded border border-white/10 bg-black/60 px-2 py-1 text-[0.68rem] text-white"
+                        >
+                          <option value="">-- اختر مسألة --</option>
+                          {state.problems?.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.title}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+
+                      {newSubRoleType === "goal" && (
+                        <select
+                          value={newSubRoleId}
+                          onChange={(e) => setNewSubRoleId(e.target.value)}
+                          className="flex-1 rounded border border-white/10 bg-black/60 px-2 py-1 text-[0.68rem] text-white"
+                        >
+                          <option value="">-- اختر هدف --</option>
+                          {state.goals?.map((g) => (
+                            <option key={g.id} value={g.id}>
+                              {g.title}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => {
+                          if (!newSubRoleTitle.trim()) {
+                            toast.error("يرجى إدخال عنوان للدور الفرعي");
+                            return;
+                          }
+                          let linkedTitle: string | undefined;
+                          if (newSubRoleType === "course" && newSubRoleId) {
+                            linkedTitle = state.courses?.find((c) => c.id === newSubRoleId)?.title;
+                          } else if (newSubRoleType === "problem" && newSubRoleId) {
+                            linkedTitle = state.problems?.find((p) => p.id === newSubRoleId)?.title;
+                          } else if (newSubRoleType === "goal" && newSubRoleId) {
+                            linkedTitle = state.goals?.find((g) => g.id === newSubRoleId)?.title;
+                          }
+
+                          const newSub: WeeklySubRole = {
+                            id: uid("wsub"),
+                            title: newSubRoleTitle.trim(),
+                            goal: newSubRoleGoal.trim() || undefined,
+                            planned: false,
+                            linkedType: newSubRoleType,
+                            linkedId: newSubRoleId || undefined,
+                            linkedTitle,
+                          };
+
+                          setRoleModalOpen({
+                            ...roleModalOpen,
+                            subRoles: [...(roleModalOpen.subRoles || []), newSub],
+                          });
+                          setNewSubRoleTitle("");
+                          setNewSubRoleGoal("");
+                          setNewSubRoleId("");
+                          setNewSubRoleType("custom");
+                          toast.success("تمت إضافة الدور الفرعي إلى القائمة!");
+                        }}
+                        className="h-7 px-3 bg-purple-600 hover:bg-purple-500 text-white text-[0.68rem] font-bold shrink-0"
+                      >
+                        + إضافة
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Color Swatch Picker */}
               <div className="space-y-1.5">
@@ -5018,6 +5980,348 @@ export default function SchedulePage() {
             <Button
               size="sm"
               onClick={() => setAnalyticsModalOpen(false)}
+              className="text-xs font-bold"
+            >
+              إغلاق
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 9. Course Lessons Explorer & Direct Week Scheduler Modal */}
+      <Dialog
+        open={!!courseLessonsModal}
+        onOpenChange={(o, details) => {
+          if (!o && (details as any)?.reason === "outside-press") return;
+          if (!o) setCourseLessonsModal(null);
+        }}
+      >
+        <DialogContent
+          className="max-w-2xl bg-[#0f0e17] border-white/10 text-right max-h-[90vh] overflow-y-auto"
+          dir="rtl"
+        >
+          <DialogHeader>
+            <DialogTitle className="text-base font-black text-white flex items-center gap-2">
+              <BookOpen className="size-5 text-sky-400" />
+              <span>دروس كورس: {courseLessonsModal?.courseTitle}</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-zinc-400">
+              اختر أي درس وجدوله فوراً في اليوم والساعة المناسبة بالأسبوع. ستتم مزامنة الموعد تلقائياً مع المخطط الدراسي.
+            </DialogDescription>
+          </DialogHeader>
+
+          {courseLessonsModal && (() => {
+            const lessons = (state.lessons || []).filter(
+              (l) => l.courseId === courseLessonsModal.courseId
+            );
+
+            return (
+              <div className="flex flex-col gap-3 py-2">
+                {lessons.length === 0 ? (
+                  <div className="text-center py-8 text-zinc-400 text-xs">
+                    لا توجد دروس مسجلة في هذا الكورس بعد. يمكنك إضافتها من صفحة مخطط الدراسة.
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2 max-h-[60vh] overflow-y-auto pr-1">
+                    {lessons.map((lesson) => {
+                      const isDone = lesson.completed;
+                      const hasScheduledDate = !!lesson.scheduledDate;
+
+                      return (
+                        <div
+                          key={lesson.id}
+                          className={cn(
+                            "flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl border transition",
+                            isDone
+                              ? "border-emerald-500/20 bg-emerald-950/10 text-zinc-400"
+                              : "border-white/10 bg-white/[0.02] hover:border-sky-500/30"
+                          )}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span
+                              className={cn(
+                                "size-6 rounded-full flex items-center justify-center shrink-0 text-xs font-bold",
+                                isDone
+                                  ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                                  : "bg-white/5 text-zinc-300 border border-white/10"
+                              )}
+                            >
+                              {isDone ? "✓" : (lesson.order || "•")}
+                            </span>
+                            <div className="flex flex-col min-w-0">
+                              <span
+                                className={cn(
+                                  "font-bold text-xs text-white truncate",
+                                  isDone && "line-through text-zinc-500"
+                                )}
+                              >
+                                {lesson.title}
+                              </span>
+                              <div className="flex items-center gap-2 text-[0.65rem] text-zinc-400">
+                                {hasScheduledDate && (
+                                  <span className="text-sky-300 font-mono">
+                                    📅 مجدول بالمخطط: {lesson.scheduledDate}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Quick Scheduler Dropdown + Button */}
+                          <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                            <select
+                              id={`day-select-${lesson.id}`}
+                              defaultValue={
+                                hasScheduledDate && lesson.scheduledDate && weekDays.some((w) => w.dateStr === lesson.scheduledDate)
+                                  ? lesson.scheduledDate
+                                  : today()
+                              }
+                              className="rounded border border-white/10 bg-black/60 px-2 py-1 text-[0.68rem] text-white"
+                            >
+                              {weekDays.map((wd) => (
+                                <option key={wd.dateStr} value={wd.dateStr}>
+                                  {wd.name} ({wd.dayNum}/{wd.monthNum})
+                                </option>
+                              ))}
+                            </select>
+
+                            <select
+                              id={`hour-select-${lesson.id}`}
+                              defaultValue={10}
+                              className="rounded border border-white/10 bg-black/60 px-2 py-1 text-[0.68rem] text-white"
+                            >
+                              {Array.from({ length: 17 }, (_, i) => i + 6).map((h) => (
+                                <option key={h} value={h}>
+                                  {formatHourArabic(h)}
+                                </option>
+                              ))}
+                            </select>
+
+                            <Button
+                              size="sm"
+                              onClick={() => {
+                                const dayElem = document.getElementById(
+                                  `day-select-${lesson.id}`
+                                ) as HTMLSelectElement | null;
+                                const hourElem = document.getElementById(
+                                  `hour-select-${lesson.id}`
+                                ) as HTMLSelectElement | null;
+                                const targetDate = dayElem ? dayElem.value : today();
+                                const targetHour = hourElem ? parseInt(hourElem.value, 10) : 10;
+                                handleScheduleLessonIntoWeek(
+                                  lesson.id,
+                                  lesson.title,
+                                  targetDate,
+                                  targetHour,
+                                  courseLessonsModal.color
+                                );
+                              }}
+                              className="h-7 px-2.5 bg-sky-600 hover:bg-sky-500 text-white text-[0.68rem] font-bold"
+                            >
+                              <Plus className="size-3 mr-0.5" />
+                              <span>تسكين</span>
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          <DialogFooter className="flex items-center justify-between border-t border-white/10 pt-3">
+            <span className="text-[0.65rem] text-zinc-400">
+              ⚡ أي درس يتم تسكينه هنا يظهر في ساعته بالجدول ويحدد تاريخه في مخطط الدراسة.
+            </span>
+            <Button
+              size="sm"
+              onClick={() => setCourseLessonsModal(null)}
+              className="text-xs font-bold"
+            >
+              تم
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 10. Unslotted Study Planner Lessons Modal & Drawer */}
+      <Dialog
+        open={!!studySchedulerDay || weeklyStudyDrawerOpen}
+        onOpenChange={(o, details) => {
+          if (!o && (details as any)?.reason === "outside-press") return;
+          if (!o) {
+            setStudySchedulerDay(null);
+            setWeeklyStudyDrawerOpen(false);
+          }
+        }}
+      >
+        <DialogContent
+          className="max-w-xl bg-[#0f0e17] border-white/10 text-right max-h-[90vh] overflow-y-auto"
+          dir="rtl"
+        >
+          <DialogHeader>
+            <DialogTitle className="text-base font-black text-white flex items-center gap-2">
+              <BookOpen className="size-5 text-sky-400" />
+              <span>
+                {studySchedulerDay
+                  ? `دروس المخطط غير المسكنة ليوم ${
+                      weekDays.find((d) => d.dateStr === studySchedulerDay)?.name || studySchedulerDay
+                    }`
+                  : `دروس مخطط الدراسة لهذا الأسبوع (${totalUnslottedThisWeek} غير مسكنة)`}
+              </span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-zinc-400">
+              هذه الدروس تم تحديد تاريخها في مخطط الدراسة، لكن لم يتم تخصيص ساعة معينة لها في الجدول الأسبوعي بعد.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex flex-col gap-3 py-2">
+            {/* Auto Slot All Button if in drawer mode and there are unslotted */}
+            {weeklyStudyDrawerOpen && totalUnslottedThisWeek > 0 && (
+              <div className="p-3 rounded-xl border border-sky-500/30 bg-sky-500/10 flex items-center justify-between gap-3">
+                <div className="flex flex-col">
+                  <span className="text-xs font-bold text-sky-200">
+                    تسكين ذكي فوري لكل الدروس ⚡
+                  </span>
+                  <span className="text-[0.68rem] text-zinc-400">
+                    سيتم توزيع كل درس في أول ساعة شاغرة في يومه المحدد تلقائياً!
+                  </span>
+                </div>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    let slottedCount = 0;
+                    for (const [dateStr, lessons] of unslottedLessonsByDate.entries()) {
+                      lessons.forEach((l) => {
+                        const course = coursesById.get(l.courseId);
+                        handleAutoSlotLesson(l, dateStr, course?.color);
+                        slottedCount++;
+                      });
+                    }
+                    toast.success(`تم تسكين ${slottedCount} دروس بنجاح في الساعات الشاغرة! 🎉`);
+                  }}
+                  className="bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shrink-0"
+                >
+                  ⚡ تسكين الكل تلقائياً
+                </Button>
+              </div>
+            )}
+
+            {/* List by Day or Single Day */}
+            {studySchedulerDay ? (
+              // Single Day Mode
+              (() => {
+                const lessons = unslottedLessonsByDate.get(studySchedulerDay) || [];
+                if (lessons.length === 0) {
+                  return (
+                    <div className="text-center py-8 text-emerald-400 text-xs font-bold">
+                      🎉 جميع دروس هذا اليوم مسكنة في ساعات بالجدول!
+                    </div>
+                  );
+                }
+                return (
+                  <div className="flex flex-col gap-2">
+                    {lessons.map((lesson) => {
+                      const course = coursesById.get(lesson.courseId);
+                      return (
+                        <div
+                          key={lesson.id}
+                          className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-white/10 bg-white/[0.02]"
+                        >
+                          <div className="flex flex-col min-w-0">
+                            <span className="text-xs font-bold text-white truncate">
+                              {lesson.title}
+                            </span>
+                            <span className="text-[0.65rem] text-sky-300">
+                              كورس: {course?.title || "كورس تعليمي"}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <Button
+                              size="sm"
+                              onClick={() => handleAutoSlotLesson(lesson, studySchedulerDay, course?.color)}
+                              className="h-7 px-2.5 bg-sky-600 hover:bg-sky-500 text-white text-[0.68rem] font-bold"
+                            >
+                              ⚡ تسكين بأول ساعة فارغة
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()
+            ) : (
+              // Weekly Drawer Mode (All 7 Days)
+              <div className="flex flex-col gap-3">
+                {weekDays.map((wd) => {
+                  const dayLessons = unslottedLessonsByDate.get(wd.dateStr) || [];
+                  return (
+                    <div
+                      key={wd.dateStr}
+                      className="flex flex-col gap-1.5 rounded-xl border border-white/5 bg-white/[0.01] p-2.5"
+                    >
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-zinc-200">
+                          {wd.name} ({wd.dayNum}/{wd.monthNum})
+                        </span>
+                        {dayLessons.length === 0 ? (
+                          <span className="text-[0.65rem] text-emerald-400 font-bold">
+                            ✓ لا توجد دروس معلقة
+                          </span>
+                        ) : (
+                          <span className="text-[0.65rem] text-amber-400 font-bold">
+                            {dayLessons.length} دروس بانتظار التسكين
+                          </span>
+                        )}
+                      </div>
+
+                      {dayLessons.length > 0 && (
+                        <div className="flex flex-col gap-1.5 pt-1">
+                          {dayLessons.map((l) => {
+                            const course = coursesById.get(l.courseId);
+                            return (
+                              <div
+                                key={l.id}
+                                className="flex items-center justify-between gap-2 p-2 rounded-lg bg-black/40 border border-white/5 text-xs"
+                              >
+                                <div className="flex flex-col min-w-0">
+                                  <span className="text-white text-[0.72rem] font-bold truncate">
+                                    {l.title}
+                                  </span>
+                                  <span className="text-sky-300 text-[0.62rem]">
+                                    {course?.title}
+                                  </span>
+                                </div>
+                                <Button
+                                  size="sm"
+                                  onClick={() => handleAutoSlotLesson(l, wd.dateStr, course?.color)}
+                                  className="h-6 px-2 bg-sky-600 hover:bg-sky-500 text-white text-[0.62rem] font-bold shrink-0"
+                                >
+                                  ⚡ تسكين
+                                </Button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="flex items-center justify-end border-t border-white/10 pt-3">
+            <Button
+              size="sm"
+              onClick={() => {
+                setStudySchedulerDay(null);
+                setWeeklyStudyDrawerOpen(false);
+              }}
               className="text-xs font-bold"
             >
               إغلاق

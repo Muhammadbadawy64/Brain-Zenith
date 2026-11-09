@@ -972,7 +972,7 @@ function BacklogPanel({
                 type="button"
                 onClick={() => {
                   setSearchQuery("");
-                  setSelectedCourseId("all");
+                  setActiveCourseId("all");
                 }}
                 className="text-[0.7rem] text-sky-400 underline hover:text-sky-300"
               >
@@ -1178,15 +1178,12 @@ function CourseDialog({
   return (
     <Dialog
       open
-      disablePointerDismissal
       onOpenChange={(o, details) => {
-        if (!o && details?.reason === "outsidePress") return;
+        if (!o && (details as any)?.reason === "outside-press") return;
         if (!o) onClose();
       }}
     >
       <DialogContent
-        onPointerDownOutside={(e) => e.preventDefault()}
-        onInteractOutside={(e) => e.preventDefault()}
         className="max-h-[86vh] max-w-md overflow-y-auto thin-scrollbar"
       >
         <DialogHeader>
@@ -1376,15 +1373,12 @@ function BulkImportDialog({
   return (
     <Dialog
       open
-      disablePointerDismissal
       onOpenChange={(o, details) => {
-        if (!o && details?.reason === "outsidePress") return;
+        if (!o && (details as any)?.reason === "outside-press") return;
         if (!o) onClose();
       }}
     >
       <DialogContent
-        onPointerDownOutside={(e) => e.preventDefault()}
-        onInteractOutside={(e) => e.preventDefault()}
         className="max-h-[86vh] max-w-lg overflow-y-auto thin-scrollbar"
       >
         <DialogHeader>
@@ -1460,15 +1454,12 @@ function LessonDialog({
   return (
     <Dialog
       open
-      disablePointerDismissal
       onOpenChange={(o, details) => {
-        if (!o && details?.reason === "outsidePress") return;
+        if (!o && (details as any)?.reason === "outside-press") return;
         if (!o) onClose();
       }}
     >
       <DialogContent
-        onPointerDownOutside={(e) => e.preventDefault()}
-        onInteractOutside={(e) => e.preventDefault()}
         className="max-w-sm"
       >
         <DialogHeader>
@@ -1564,15 +1555,12 @@ function DayPickerDialog({
   return (
     <Dialog
       open
-      disablePointerDismissal
       onOpenChange={(o, details) => {
-        if (!o && details?.reason === "outsidePress") return;
+        if (!o && (details as any)?.reason === "outside-press") return;
         if (!o) onClose();
       }}
     >
       <DialogContent
-        onPointerDownOutside={(e) => e.preventDefault()}
-        onInteractOutside={(e) => e.preventDefault()}
         className="max-h-[88vh] max-w-lg overflow-y-auto thin-scrollbar"
       >
         <DialogHeader>

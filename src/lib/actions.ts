@@ -3298,7 +3298,8 @@ export function addWeeklyRole(
   category: "passion" | "other",
   roleName: string,
   goal: string = "",
-  color?: string
+  color?: string,
+  extra?: Partial<WeeklyRoleGoal>
 ): R {
   const state = clone(s);
   const week = getOrInitWeekSchedule(state, weekKey);
@@ -3309,6 +3310,11 @@ export function addWeeklyRole(
     category,
     color: color || (category === "passion" ? "fuchsia" : "sky"),
     planned: false,
+    hasSubRoles: extra?.hasSubRoles || false,
+    subRoles: extra?.subRoles || [],
+    linkedType: extra?.linkedType || "custom",
+    linkedId: extra?.linkedId,
+    linkedTitle: extra?.linkedTitle,
   };
   if (category === "passion") {
     week.passionRoles.push(newRole);
@@ -3351,6 +3357,26 @@ export function deleteWeeklyRole(
   return { state, id: roleId };
 }
 
+export function toggleWeeklySubRolePlanned(
+  s: BrainState,
+  weekKey: string,
+  category: "passion" | "other",
+  roleId: string,
+  subRoleId: string
+): R {
+  const state = clone(s);
+  const week = getOrInitWeekSchedule(state, weekKey);
+  const list = category === "passion" ? week.passionRoles : week.otherRoles;
+  const role = list.find((r) => r.id === roleId);
+  if (role && role.subRoles) {
+    const sub = role.subRoles.find((sr) => sr.id === subRoleId);
+    if (sub) {
+      sub.planned = !sub.planned;
+    }
+  }
+  return { state, id: subRoleId };
+}
+
 export function copyRolesAndGoalsFromWeek(
   s: BrainState,
   targetWeekKey: string,
@@ -3383,6 +3409,11 @@ export function copyRolesAndGoalsFromWeek(
     category: "passion" as const,
     color: r.color || "fuchsia",
     planned: false,
+    hasSubRoles: r.hasSubRoles,
+    subRoles: r.subRoles ? r.subRoles.map((sr) => ({ ...sr, id: uid("wsub"), planned: false })) : undefined,
+    linkedType: r.linkedType,
+    linkedId: r.linkedId,
+    linkedTitle: r.linkedTitle,
   }));
 
   target.otherRoles = (source.otherRoles || []).map((r) => ({
@@ -3392,6 +3423,11 @@ export function copyRolesAndGoalsFromWeek(
     category: "other" as const,
     color: r.color || "sky",
     planned: false,
+    hasSubRoles: r.hasSubRoles,
+    subRoles: r.subRoles ? r.subRoles.map((sr) => ({ ...sr, id: uid("wsub"), planned: false })) : undefined,
+    linkedType: r.linkedType,
+    linkedId: r.linkedId,
+    linkedTitle: r.linkedTitle,
   }));
 
   return { state };

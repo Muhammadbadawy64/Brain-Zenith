@@ -508,11 +508,24 @@ export interface WeeklyScheduleSlot {
   completed?: boolean;
   linkedId?: string;
   timeLabel?: string; // e.g. "11:37 ص" or "9:00 ص - 2:00 م"
+  exactTime?: string;
   dropped?: boolean;
   missedReason?: OverdueReason;
   missedNote?: string;
   endHour?: number;
   durationHours?: number;
+}
+
+export type RoleGoalSourceType = "custom" | "course" | "problem" | "goal";
+
+export interface WeeklySubRole {
+  id: string;
+  title: string;
+  goal?: string;
+  planned?: boolean;
+  linkedType?: RoleGoalSourceType;
+  linkedId?: string;
+  linkedTitle?: string;
 }
 
 export interface WeeklyRoleGoal {
@@ -522,6 +535,11 @@ export interface WeeklyRoleGoal {
   category: "self" | "passion" | "other";
   color?: string;
   planned?: boolean;
+  hasSubRoles?: boolean;
+  subRoles?: WeeklySubRole[];
+  linkedType?: RoleGoalSourceType;
+  linkedId?: string;
+  linkedTitle?: string;
 }
 
 export type SelfGoalCategory = "spiritual" | "physical" | "mental" | "psychological" | "social";
