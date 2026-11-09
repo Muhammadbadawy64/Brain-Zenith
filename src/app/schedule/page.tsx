@@ -1725,17 +1725,78 @@ export default function SchedulePage() {
         @media print {
           @page {
             size: landscape;
-            margin: 6mm;
+            margin: 5mm;
+          }
+          aside,
+          header,
+          nav,
+          .no-print,
+          .print\\:hidden,
+          [data-slot="dialog-overlay"],
+          [data-slot="dialog-content"],
+          [data-slot="dialog-portal"],
+          [data-dialog-overlay] {
+            display: none !important;
           }
           html, body {
             background-color: #0c0b12 !important;
             color: #f4f4f5 !important;
+            width: 100% !important;
+            height: auto !important;
+            min-height: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
           }
           * {
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
+          }
+          .schedule-main-layout {
+            display: block !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+          }
+          .schedule-table-card {
+            display: block !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            border: 1px solid rgba(255, 255, 255, 0.2) !important;
+            overflow: visible !important;
+            box-shadow: none !important;
+            background-color: #0e0d15 !important;
+            margin: 0 !important;
+          }
+          .schedule-scroll-wrapper {
+            overflow: visible !important;
+            width: 100% !important;
+          }
+          .schedule-table {
+            width: 100% !important;
+            min-width: 0 !important;
+            table-layout: fixed !important;
+            border-collapse: separate !important;
+          }
+          col.schedule-col-time {
+            width: 50px !important;
+            min-width: 50px !important;
+            max-width: 50px !important;
+          }
+          col.schedule-col-day {
+            width: calc((100% - 50px) / 7) !important;
+            min-width: 0 !important;
+          }
+          th, td {
+            position: static !important;
+            box-shadow: none !important;
+            backdrop-filter: none !important;
+          }
+          tr {
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
           }
         }
       ` }} />
@@ -2290,7 +2351,7 @@ export default function SchedulePage() {
       {/* 2. Main Schedule Layout: Table + Roles Sidebar */}
       <div
         className={cn(
-          "grid grid-cols-1 gap-4 items-start",
+          "schedule-main-layout grid grid-cols-1 gap-4 items-start print:block print:w-full print:m-0 print:p-0",
           isExpanded || !showRolesSidebar ? "grid-cols-1 w-full" : "lg:grid-cols-12"
         )}
       >
@@ -2312,20 +2373,6 @@ export default function SchedulePage() {
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  {previousPlannedWeekKey && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        actions.copyRolesAndGoalsFromWeek(currentWeekKey, previousPlannedWeekKey);
-                        toast.success("تم استيراد الأدوار والأهداف من أسبوعك السابق بنجاح! ✓");
-                      }}
-                      className="p-1.5 rounded-lg border border-purple-400/30 bg-purple-500/15 hover:bg-purple-500/30 text-purple-200 text-[0.65rem] font-bold flex items-center gap-1 transition cursor-pointer"
-                      title="نسخ واستيراد أدوار وأهداف الأسبوع السابق لهذا الأسبوع"
-                    >
-                      <Copy className="size-3 text-purple-300" />
-                      <span className="hidden sm:inline">نسخ من السابق</span>
-                    </button>
-                  )}
                   <button
                     type="button"
                     onClick={toggleRolesSidebar}
@@ -2748,9 +2795,9 @@ export default function SchedulePage() {
         {/* Left Area: The Calendar Grid */}
         <div
           className={cn(
-            "flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0e0d15]/80 shadow-2xl backdrop-blur-md print:border-white/20 print:bg-[#0e0d15] print:shadow-none print:w-full",
+            "schedule-table-card flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0e0d15]/80 shadow-2xl backdrop-blur-md print:border-white/20 print:bg-[#0e0d15] print:shadow-none print:w-full print:block print:overflow-visible print:max-w-none",
             isExpanded || !showRolesSidebar ? "w-full col-span-12" : "lg:col-span-8 xl:col-span-9",
-            mobileViewMode === "agenda" && "hidden lg:flex"
+            mobileViewMode === "agenda" && "hidden lg:flex print:flex"
           )}
         >
           {/* Full-width mode indicator with quick restore button */}
@@ -2772,12 +2819,12 @@ export default function SchedulePage() {
           )}
 
           {/* Calendar Horizontal Scroll Container */}
-          <div className="overflow-x-auto thin-scrollbar">
-            <table className="w-full table-fixed min-w-[760px] border-separate border-spacing-0 text-right text-xs print:min-w-0 print:w-full">
+          <div className="schedule-scroll-wrapper overflow-x-auto thin-scrollbar print:overflow-visible print:w-full">
+            <table className="schedule-table w-full table-fixed min-w-[760px] border-separate border-spacing-0 text-right text-xs print:min-w-0 print:w-full">
               <colgroup>
-                <col className="w-16 min-w-16 max-w-16" />
+                <col className="schedule-col-time w-16 min-w-16 max-w-16" />
                 {weekDays.map((wd) => (
-                  <col key={`col-${wd.dateStr}`} className="w-[calc((100%-4rem)/7)] min-w-[105px]" />
+                  <col key={`col-${wd.dateStr}`} className="schedule-col-day w-[calc((100%-4rem)/7)] min-w-[105px]" />
                 ))}
               </colgroup>
               {/* Row 1: Days Header */}
@@ -2834,11 +2881,11 @@ export default function SchedulePage() {
                     const energy = weekData.energyLevels?.[wd.dateStr] || 0;
                     const energyBadgeColor =
                       energy >= 8
-                        ? "text-rose-300 border-rose-500/30 bg-rose-500/10 print:text-red-700 print:border-red-400"
+                        ? "text-rose-300 border-rose-500/30 bg-rose-500/10 print:text-rose-300 print:border-rose-400"
                         : energy >= 5
-                        ? "text-amber-300 border-amber-500/30 bg-amber-500/10 print:text-amber-700 print:border-amber-400"
+                        ? "text-amber-300 border-amber-500/30 bg-amber-500/10 print:text-amber-300 print:border-amber-400"
                         : energy > 0
-                        ? "text-emerald-300 border-emerald-500/30 bg-emerald-500/10 print:text-green-700 print:border-green-400"
+                        ? "text-emerald-300 border-emerald-500/30 bg-emerald-500/10 print:text-emerald-300 print:border-emerald-400"
                         : "text-zinc-500 border-white/5 bg-white/[0.02] print:text-zinc-400";
 
                     return (

@@ -855,10 +855,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <TooltipProvider>
       <NotificationEngine />
       <GradientBlobs />
-      <div className="mx-auto flex min-h-dvh w-full max-w-7xl 2xl:max-w-[1536px]">
+      <div className="mx-auto flex min-h-dvh w-full max-w-7xl 2xl:max-w-[1536px] print:max-w-none print:w-full print:block print:m-0 print:p-0">
         <aside
           className={cn(
-            "sticky top-0 z-50 hidden h-dvh shrink-0 flex-col gap-4 overflow-y-auto no-scrollbar border-l border-white/5 bg-sidebar/60 px-3 py-5 transition-all duration-300 ease-in-out lg:flex",
+            "sticky top-0 z-50 hidden h-dvh shrink-0 flex-col gap-4 overflow-y-auto no-scrollbar border-l border-white/5 bg-sidebar/60 px-3 py-5 transition-all duration-300 ease-in-out lg:flex print:hidden",
             collapsed ? "w-[88px]" : "w-64"
           )}
         >
@@ -876,9 +876,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <NavLinks collapsed={collapsed} />
         </aside>
 
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col print:w-full print:block">
           {/* Executive Unified Top Bar Header for Both Desktop & Mobile */}
-          <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-white/5 bg-[#0d0d12]/80 px-4 sm:px-6 backdrop-blur-xl">
+          <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-white/5 bg-[#0d0d12]/80 px-4 sm:px-6 backdrop-blur-xl print:hidden">
             {/* Start (Right in RTL): Mobile Menu Button & Platform Info */}
             <div className="flex items-center gap-3">
               <button
@@ -917,7 +917,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <main
             className={cn(
-              "mx-auto w-full flex-1 px-3 sm:px-6 py-4 sm:py-6 pb-28 sm:pb-24 lg:pb-10",
+              "mx-auto w-full flex-1 px-3 sm:px-6 py-4 sm:py-6 pb-28 sm:pb-24 lg:pb-10 print:max-w-none print:w-full print:p-0 print:m-0",
               pathname === "/schedule"
                 ? "max-w-7xl 2xl:max-w-[1700px] px-2 sm:px-4"
                 : "max-w-5xl xl:max-w-6xl"
@@ -926,7 +926,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {children}
           </main>
 
-          <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#0d0d12]/95 backdrop-blur-2xl lg:hidden pb-[max(6px,env(safe-area-inset-bottom))] shadow-2xl">
+          <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#0d0d12]/95 backdrop-blur-2xl lg:hidden pb-[max(6px,env(safe-area-inset-bottom))] shadow-2xl print:hidden">
             <div className="flex overflow-x-auto no-scrollbar">
               {(() => {
                 let items = MOBILE_PRIMARY.filter(i => isEnabled(i.href) || i.href === '/app' || i.href === '/profile');
