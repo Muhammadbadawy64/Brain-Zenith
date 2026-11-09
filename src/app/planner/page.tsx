@@ -135,6 +135,7 @@ export default function PlannerPage() {
   const [deleteCourse, setDeleteCourse] = useState<Course | null>(null);
   const [deleteLesson, setDeleteLesson] = useState<Lesson | null>(null);
   const [backlogOpen, setBacklogOpen] = useState(true);
+  const [selectedCourseId, setSelectedCourseId] = useState<string>("all");
 
   useEffect(() => {
     try {
@@ -142,8 +143,19 @@ export default function PlannerPage() {
       if (saved !== null) {
         setBacklogOpen(saved === "true");
       }
+      const savedCourse = localStorage.getItem("planner_selected_course_id");
+      if (savedCourse && (savedCourse === "all" || courses.some((c) => c.id === savedCourse))) {
+        setSelectedCourseId(savedCourse);
+      }
     } catch {}
-  }, []);
+  }, [courses]);
+
+  const handleSelectCourse = (id: string) => {
+    setSelectedCourseId(id);
+    try {
+      localStorage.setItem("planner_selected_course_id", id);
+    } catch {}
+  };
 
   const handleToggleBacklog = () => {
     setBacklogOpen((prev) => {
@@ -286,32 +298,63 @@ export default function PlannerPage() {
           <>
             <StatsBar stats={stats} />
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleSelectCourse("all")}
+                className={cn(
+                  "flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold transition cursor-pointer",
+                  selectedCourseId === "all"
+                    ? "bg-sky-500/20 text-sky-200 border-sky-400/50 shadow-sm shadow-sky-950/40"
+                    : "bg-white/[0.03] text-zinc-400 hover:text-white border-white/10"
+                )}
+              >
+                <span>كل الكورسات</span>
+                <span className="font-feature-latin text-[0.65rem] tabular-nums text-zinc-400">({lessons.length})</span>
+              </button>
+
               {courses.map((course) => {
                 const c = colorOf(course.color);
                 const count = lessons.filter((l) => l.courseId === course.id).length;
+                const isSelected = selectedCourseId === course.id;
                 return (
                   <div
                     key={course.id}
-                    className={cn("group flex items-center gap-2 rounded-full border bg-white/[0.03] py-1 ps-2 pe-1", c.border)}
+                    onClick={() => handleSelectCourse(isSelected ? "all" : course.id)}
+                    className={cn(
+                      "group flex items-center gap-2 rounded-full border py-1 ps-2.5 pe-1.5 transition cursor-pointer",
+                      isSelected
+                        ? cn("ring-2 ring-sky-400/90 bg-white/10 text-white font-black shadow-md shadow-sky-950/40", c.border)
+                        : cn(c.border, "bg-white/[0.03] hover:bg-white/[0.06]")
+                    )}
                   >
-                    <span className={cn("size-2.5 rounded-full", c.dot)} />
-                    <button
-                      type="button"
-                      onClick={() => setCourseDialog({ open: true, course })}
-                      className="max-w-40 truncate text-xs font-bold text-zinc-200 hover:text-white"
+                    <span className={cn("size-2.5 rounded-full shrink-0", c.dot)} />
+                    <span
+                      className={cn(
+                        "max-w-40 truncate text-xs transition",
+                        isSelected ? "text-white font-black" : "text-zinc-200 group-hover:text-white font-bold"
+                      )}
                       title={course.description || course.title}
                     >
                       {course.title}
-                    </button>
-                    <span className="font-feature-latin text-[0.6rem] tabular-nums text-zinc-500">{count}</span>
-                    <span className="flex items-center gap-0.5">
+                    </span>
+                    <span className="font-feature-latin text-[0.6rem] tabular-nums text-zinc-400 font-mono">{count}</span>
+                    <span className="flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        aria-label="تعديل الكورس"
+                        title="تعديل الكورس"
+                        onClick={() => setCourseDialog({ open: true, course })}
+                        className="grid size-5 place-items-center rounded-md text-zinc-400 transition hover:bg-white/10 hover:text-violet-300"
+                      >
+                        <Pencil className="size-2.5" />
+                      </button>
                       <button
                         type="button"
                         aria-label="لصق الفهرس دفعة واحدة"
                         title="لصق الفهرس دفعة واحدة"
                         onClick={() => setBulkCourse(course)}
-                        className="grid size-5 place-items-center rounded-md text-zinc-500 transition hover:bg-white/10 hover:text-sky-300"
+                        className="grid size-5 place-items-center rounded-md text-zinc-400 transition hover:bg-white/10 hover:text-sky-300"
                       >
                         <ClipboardPaste className="size-3" />
                       </button>
@@ -320,7 +363,7 @@ export default function PlannerPage() {
                         aria-label="حذف الكورس"
                         title="حذف الكورس"
                         onClick={() => setDeleteCourse(course)}
-                        className="grid size-5 place-items-center rounded-md text-zinc-600 transition hover:bg-rose-500/10 hover:text-rose-300"
+                        className="grid size-5 place-items-center rounded-md text-zinc-500 transition hover:bg-rose-500/10 hover:text-rose-300"
                       >
                         <Trash2 className="size-3" />
                       </button>
@@ -413,12 +456,14 @@ export default function PlannerPage() {
                 onToggle={handleToggleBacklog}
                 backlog={backlog}
                 coursesById={coursesById}
+                courses={courses}
+                selectedCourseId={selectedCourseId}
+                onSelectCourse={handleSelectCourse}
                 schedulingId={schedulingId}
                 setSchedulingId={setSchedulingId}
                 onEdit={(lesson) => setLessonDialog({ open: true, lesson })}
                 onDelete={(lesson) => setDeleteLesson(lesson)}
                 onAdd={(courseId) => setLessonDialog({ open: true, lesson: null, courseId })}
-                courses={courses}
               />
             </div>
           </>
@@ -736,6 +781,8 @@ function BacklogPanel({
   backlog,
   coursesById,
   courses,
+  selectedCourseId = "all",
+  onSelectCourse,
   schedulingId,
   setSchedulingId,
   onEdit,
@@ -747,6 +794,8 @@ function BacklogPanel({
   backlog: Lesson[];
   coursesById: Map<string, Course>;
   courses: Course[];
+  selectedCourseId?: string;
+  onSelectCourse?: (id: string) => void;
   schedulingId: string | null;
   setSchedulingId: (id: string | null) => void;
   onEdit: (lesson: Lesson) => void;
@@ -754,7 +803,12 @@ function BacklogPanel({
   onAdd: (courseId: string) => void;
 }) {
   const { actions, state } = useBrain();
-  const [selectedCourseId, setSelectedCourseId] = useState<string>("all");
+  const [internalCourseId, setInternalCourseId] = useState<string>("all");
+  const activeCourseId = onSelectCourse ? selectedCourseId : internalCourseId;
+  const setActiveCourseId = (id: string) => {
+    if (onSelectCourse) onSelectCourse(id);
+    else setInternalCourseId(id);
+  };
   const [searchQuery, setSearchQuery] = useState("");
   const [collapsedCourses, setCollapsedCourses] = useState<Record<string, boolean>>({});
 
@@ -778,9 +832,9 @@ function BacklogPanel({
   // Group by courses
   const grouped = useMemo(() => {
     const listToGroup =
-      selectedCourseId === "all"
+      activeCourseId === "all"
         ? searchedBacklog
-        : searchedBacklog.filter((l) => l.courseId === selectedCourseId);
+        : searchedBacklog.filter((l) => l.courseId === activeCourseId);
 
     return courses
       .map((course) => ({
@@ -788,12 +842,12 @@ function BacklogPanel({
         lessons: listToGroup.filter((l) => l.courseId === course.id),
       }))
       .filter((g) => g.lessons.length > 0);
-  }, [courses, searchedBacklog, selectedCourseId]);
+  }, [courses, searchedBacklog, activeCourseId]);
 
   const orphans = useMemo(() => {
-    const list = selectedCourseId === "all" ? searchedBacklog : [];
+    const list = activeCourseId === "all" ? searchedBacklog : [];
     return list.filter((l) => !coursesById.has(l.courseId));
-  }, [searchedBacklog, selectedCourseId, coursesById]);
+  }, [searchedBacklog, activeCourseId, coursesById]);
 
   // Total lessons count per course for the filter tabs
   const backlogCountsByCourse = useMemo(() => {
@@ -835,10 +889,10 @@ function BacklogPanel({
                 <div className="flex flex-wrap items-center gap-1.5 pb-1">
                   <button
                     type="button"
-                    onClick={() => setSelectedCourseId("all")}
+                    onClick={() => setActiveCourseId("all")}
                     className={cn(
                       "rounded-full px-2.5 py-1 text-[0.65rem] font-bold transition",
-                      selectedCourseId === "all"
+                      activeCourseId === "all"
                         ? "bg-sky-500/20 text-sky-300 border border-sky-500/40"
                         : "bg-white/[0.03] text-zinc-400 hover:text-white border border-white/8"
                     )}
@@ -850,13 +904,13 @@ function BacklogPanel({
                     .filter((c) => (backlogCountsByCourse[c.id] || 0) > 0)
                     .map((course) => {
                       const c = colorOf(course.color);
-                      const isSelected = selectedCourseId === course.id;
+                      const isSelected = activeCourseId === course.id;
                       const count = backlogCountsByCourse[course.id] || 0;
                       return (
                         <button
                           key={course.id}
                           type="button"
-                          onClick={() => setSelectedCourseId(isSelected ? "all" : course.id)}
+                          onClick={() => setActiveCourseId(isSelected ? "all" : course.id)}
                           className={cn(
                             "flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.65rem] font-bold transition",
                             isSelected
@@ -1075,12 +1129,32 @@ function CourseDialog({
   onClose: () => void;
 }) {
   const { actions, state } = useBrain();
-  const [title, setTitle] = useState(course?.title ?? "");
-  const [color, setColor] = useState(course?.color ?? "violet");
-  const [description, setDescription] = useState(course?.description ?? "");
-  const [skillId, setSkillId] = useState(course?.skillId ?? "");
-  const [bulk, setBulk] = useState("");
-  const [showBulk, setShowBulk] = useState(false);
+  const isNew = !course;
+  const draftKey = "planner_new_course_draft";
+
+  const savedDraft = useMemo(() => {
+    if (!isNew) return null;
+    try {
+      const raw = sessionStorage.getItem(draftKey);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }, [isNew]);
+
+  const [title, setTitle] = useState(course?.title ?? savedDraft?.title ?? "");
+  const [color, setColor] = useState(course?.color ?? savedDraft?.color ?? "violet");
+  const [description, setDescription] = useState(course?.description ?? savedDraft?.description ?? "");
+  const [skillId, setSkillId] = useState(course?.skillId ?? savedDraft?.skillId ?? "");
+  const [bulk, setBulk] = useState(savedDraft?.bulk ?? "");
+  const [showBulk, setShowBulk] = useState(Boolean(savedDraft?.bulk));
+
+  const saveDraft = (t: string, c: string, d: string, sk: string, b: string) => {
+    if (!isNew) return;
+    try {
+      sessionStorage.setItem(draftKey, JSON.stringify({ title: t, color: c, description: d, skillId: sk, bulk: b }));
+    } catch {}
+  };
 
   const bulkLines = parseBulk(bulk);
 
@@ -1092,6 +1166,9 @@ function CourseDialog({
     } else {
       const id = actions.addCourse({ title, color, description, skillId: skillId || undefined });
       if (id && bulkLines.length) actions.addCourseLessons({ courseId: id, titles: bulkLines });
+      try {
+        sessionStorage.removeItem(draftKey);
+      } catch {}
       toast.success(`تمت إضافة الكورس${bulkLines.length ? ` و${bulkLines.length} درس` : ""} ✓`);
       celebrate("message");
     }
@@ -1099,8 +1176,19 @@ function CourseDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[86vh] max-w-md overflow-y-auto thin-scrollbar">
+    <Dialog
+      open
+      disablePointerDismissal
+      onOpenChange={(o, details) => {
+        if (!o && details?.reason === "outsidePress") return;
+        if (!o) onClose();
+      }}
+    >
+      <DialogContent
+        onPointerDownOutside={(e) => e.preventDefault()}
+        onInteractOutside={(e) => e.preventDefault()}
+        className="max-h-[86vh] max-w-md overflow-y-auto thin-scrollbar"
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <GraduationCap className="size-5 text-violet-300" />
@@ -1116,7 +1204,16 @@ function CourseDialog({
         <div className="flex flex-col gap-3">
           <div>
             <Label className="text-xs text-zinc-500">اسم الكورس</Label>
-            <Input autoFocus placeholder="مثلاً: أساسيات التسويق الرقمي" value={title} onChange={(e) => setTitle(e.target.value)} />
+            <Input
+              autoFocus
+              placeholder="مثلاً: أساسيات التسويق الرقمي"
+              value={title}
+              onChange={(e) => {
+                const val = e.target.value;
+                setTitle(val);
+                saveDraft(val, color, description, skillId, bulk);
+              }}
+            />
           </div>
 
           <div>
@@ -1127,7 +1224,10 @@ function CourseDialog({
                   key={c.key}
                   type="button"
                   aria-label={c.label}
-                  onClick={() => setColor(c.key)}
+                  onClick={() => {
+                    setColor(c.key);
+                    saveDraft(title, c.key, description, skillId, bulk);
+                  }}
                   className={cn(
                     "grid size-8 place-items-center rounded-xl border transition",
                     color === c.key ? "border-white/60 bg-white/10" : "border-white/10 hover:border-white/30"
@@ -1141,14 +1241,27 @@ function CourseDialog({
 
           <div>
             <Label className="text-xs text-zinc-500">وصف مختصر (اختياري)</Label>
-            <Textarea rows={2} placeholder="هدف الكورس في سطر..." value={description} onChange={(e) => setDescription(e.target.value)} />
+            <Textarea
+              rows={2}
+              placeholder="هدف الكورس في سطر..."
+              value={description}
+              onChange={(e) => {
+                const val = e.target.value;
+                setDescription(val);
+                saveDraft(title, color, val, skillId, bulk);
+              }}
+            />
           </div>
 
           <div>
             <Label className="mb-1 block text-xs text-zinc-400">ربط بمهارة (اختياري)</Label>
             <Select
               value={skillId || "none"}
-              onValueChange={(val) => setSkillId(val && val !== "none" ? val : "")}
+              onValueChange={(val) => {
+                const finalSkill = val && val !== "none" ? val : "";
+                setSkillId(finalSkill);
+                saveDraft(title, color, description, finalSkill, bulk);
+              }}
             >
               <SelectTrigger className="h-8 bg-black/40 border-white/10 text-xs">
                 <SelectValue placeholder="اختر مهارة لتطويرها..." />
@@ -1185,7 +1298,11 @@ function CourseDialog({
                   <Textarea
                     rows={7}
                     value={bulk}
-                    onChange={(e) => setBulk(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setBulk(val);
+                      saveDraft(title, color, description, skillId, val);
+                    }}
                     placeholder={"الصق الفهرس هنا… درس في كل سطر:\nمقدمة\nالمتغيرات\nالشروط\nالحلقات"}
                     className="font-sans text-[0.75rem]"
                   />
@@ -1220,21 +1337,56 @@ function BulkImportDialog({
   onClose: () => void;
 }) {
   const { actions } = useBrain();
-  const [text, setText] = useState("");
+  const draftKey = `planner_bulk_draft_${course.id}`;
+  const [text, setText] = useState(() => {
+    try {
+      return sessionStorage.getItem(draftKey) || "";
+    } catch {
+      return "";
+    }
+  });
+
+  const handleTextChange = (val: string) => {
+    setText(val);
+    try {
+      sessionStorage.setItem(draftKey, val);
+    } catch {}
+  };
 
   const lines = parseBulk(text);
 
   const submit = () => {
     if (!lines.length) return;
     actions.addCourseLessons({ courseId: course.id, titles: lines });
+    try {
+      sessionStorage.removeItem(draftKey);
+    } catch {}
     toast.success(`تمت إضافة ${lines.length} درس للكورس ✓`);
     celebrate("message");
     onClose();
   };
 
+  const handleClear = () => {
+    setText("");
+    try {
+      sessionStorage.removeItem(draftKey);
+    } catch {}
+  };
+
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[86vh] max-w-lg overflow-y-auto thin-scrollbar">
+    <Dialog
+      open
+      disablePointerDismissal
+      onOpenChange={(o, details) => {
+        if (!o && details?.reason === "outsidePress") return;
+        if (!o) onClose();
+      }}
+    >
+      <DialogContent
+        onPointerDownOutside={(e) => e.preventDefault()}
+        onInteractOutside={(e) => e.preventDefault()}
+        className="max-h-[86vh] max-w-lg overflow-y-auto thin-scrollbar"
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ClipboardPaste className="size-5 text-sky-300" />
@@ -1249,7 +1401,7 @@ function BulkImportDialog({
           autoFocus
           rows={12}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => handleTextChange(e.target.value)}
           placeholder={"1. مقدمة الكورس\n2. الأدوات والإعداد\n3. الأساسيات\n4. التطبيق العملي\n…"}
           className="text-[0.78rem]"
         />
@@ -1259,7 +1411,7 @@ function BulkImportDialog({
             <ListChecks className="size-3" />
             {lines.length} درس جاهز للإضافة
           </span>
-          <button type="button" className="text-zinc-400 hover:text-zinc-200" onClick={() => setText("")}>
+          <button type="button" className="text-zinc-400 hover:text-zinc-200" onClick={handleClear}>
             مسح الكل
           </button>
         </div>
@@ -1306,8 +1458,19 @@ function LessonDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-sm">
+    <Dialog
+      open
+      disablePointerDismissal
+      onOpenChange={(o, details) => {
+        if (!o && details?.reason === "outsidePress") return;
+        if (!o) onClose();
+      }}
+    >
+      <DialogContent
+        onPointerDownOutside={(e) => e.preventDefault()}
+        onInteractOutside={(e) => e.preventDefault()}
+        className="max-w-sm"
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ListPlus className="size-5 text-violet-300" />
@@ -1399,8 +1562,19 @@ function DayPickerDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[88vh] max-w-lg overflow-y-auto thin-scrollbar">
+    <Dialog
+      open
+      disablePointerDismissal
+      onOpenChange={(o, details) => {
+        if (!o && details?.reason === "outsidePress") return;
+        if (!o) onClose();
+      }}
+    >
+      <DialogContent
+        onPointerDownOutside={(e) => e.preventDefault()}
+        onInteractOutside={(e) => e.preventDefault()}
+        className="max-h-[88vh] max-w-lg overflow-y-auto thin-scrollbar"
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <CalendarPlus className="size-5 text-violet-300" />

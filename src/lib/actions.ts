@@ -2368,6 +2368,12 @@ export function toggleLessonComplete(s: BrainState, id: string): R {
   if (!lesson) return { state };
   lesson.completed = !lesson.completed;
   lesson.completedAt = lesson.completed ? nowIso() : undefined;
+  lesson.completedDate = lesson.completed ? today() : undefined;
+  if (lesson.completed) {
+    state.xp = (state.xp || 0) + 15;
+  } else {
+    state.xp = Math.max(0, (state.xp || 0) - 15);
+  }
 
   // Two-way atomic sync: Update any schedule slot linked to this lesson!
   if (state.weeklySchedules) {
@@ -3688,6 +3694,7 @@ export function toggleScheduleSlotCompleted(
       if (lesson) {
         lesson.completed = slot.completed;
         lesson.completedAt = slot.completed ? (lesson.completedAt || nowIso()) : undefined;
+        lesson.completedDate = slot.completed ? (lesson.completedDate || date || today()) : undefined;
       }
     }
 

@@ -372,6 +372,8 @@ export interface Lesson {
   scheduledDate: string | null;
   completed: boolean;
   completedAt?: string;
+  /** Local completion date `YYYY-MM-DD` for accurate streak matching */
+  completedDate?: string;
   /** Position of the lesson inside its course syllabus (0-based). */
   order: number;
 }

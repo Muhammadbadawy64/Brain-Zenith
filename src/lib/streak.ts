@@ -137,6 +137,19 @@ export function getTierForDays(days: number): StreakTier {
 export function getAccomplishmentsByDate(state: BrainState): Map<string, DailyAccomplishment[]> {
   const map = new Map<string, DailyAccomplishment[]>();
 
+  const toLocalDateString = (val?: string | null): string | undefined => {
+    if (!val) return undefined;
+    const trimmed = val.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+    try {
+      const d = new Date(trimmed);
+      if (!isNaN(d.getTime())) {
+        return toLocalDay(d);
+      }
+    } catch {}
+    return trimmed.slice(0, 10);
+  };
+
   const normalizeTitle = (title: string): string => {
     return title
       .replace(/^(إكمال درس|حل مشكلة|تحقيق هدف|تسجيل تقدم هدف|نشر محتوى|إنجاز أولوية|أولوية|درس|مهمة):\s*/i, "")
@@ -147,8 +160,8 @@ export function getAccomplishmentsByDate(state: BrainState): Map<string, DailyAc
 
   const pushItem = (dateStr: string | undefined | null, item: DailyAccomplishment) => {
     if (!dateStr) return;
-    const date = dateStr.slice(0, 10);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    const date = toLocalDateString(dateStr);
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
     const existing = map.get(date) ?? [];
 
     const norm = normalizeTitle(item.title);
@@ -168,7 +181,7 @@ export function getAccomplishmentsByDate(state: BrainState): Map<string, DailyAc
   if (state.lessons) {
     for (const l of state.lessons) {
       if (l.completed) {
-        const d = l.completedAt ? l.completedAt.slice(0, 10) : l.scheduledDate;
+        const d = l.completedDate || (l.completedAt ? toLocalDateString(l.completedAt) : undefined) || l.scheduledDate || today();
         if (d) {
           pushItem(d, {
             id: `lesson-${l.id}`,
@@ -324,7 +337,7 @@ export function getAccomplishmentsByDate(state: BrainState): Map<string, DailyAc
         if (alreadyCountedInLessons) continue;
       }
 
-      pushItem(s.date, {
+      pushItem(s.date || toLocalDateString(s.createdAt), {
         id: `streak-log-${s.id}`,
         title: s.title,
         category: s.category || "manual",
@@ -332,6 +345,38 @@ export function getAccomplishmentsByDate(state: BrainState): Map<string, DailyAc
         source: "تسجيل فوري",
         time: s.createdAt,
       });
+    }
+  }
+
+  // 9. Weekly Schedule Completed Slots (captures any slot marked complete across calendar weeks)
+  if (state.weeklySchedules) {
+    for (const week of Object.values(state.weeklySchedules)) {
+      if (!week.slots) continue;
+      for (const [dayDate, dayHours] of Object.entries(week.slots)) {
+        if (!dayHours) continue;
+        for (const slotsVal of Object.values(dayHours)) {
+          const slotsArr = Array.isArray(slotsVal) ? slotsVal : (slotsVal ? [slotsVal] : []);
+          for (const slot of slotsArr) {
+            if (slot.completed) {
+              const normTitle = normalizeTitle(slot.title);
+              // Avoid duplicate if already tracked via lesson
+              const alreadyInLessons = state.lessons?.some(
+                (l) => l.completed && (l.id === slot.linkedId || normalizeTitle(l.title) === normTitle)
+              );
+              if (alreadyInLessons) continue;
+
+              pushItem(dayDate, {
+                id: `schedule-slot-${slot.id}`,
+                title: slot.title,
+                category: "planner",
+                categoryLabel: "الجدول الأسبوعي",
+                source: "الجدول الزمني",
+                time: slot.exactTime,
+              });
+            }
+          }
+        }
+      }
     }
   }
 
