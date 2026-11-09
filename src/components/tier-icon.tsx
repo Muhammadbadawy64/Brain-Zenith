@@ -31,27 +31,27 @@ export function TierBadgeIcon({
         <Flame
           className={cn(
             iconSize,
-            "text-amber-400 drop-shadow-[0_0_8px_rgba(245,158,11,0.6)] animate-pulse",
+            "text-amber-400 fill-amber-400/25 drop-shadow-[0_0_8px_rgba(245,158,11,0.6)] animate-pulse",
             className
           )}
         />
       );
     case 2:
       return (
-        <Zap
+        <Flame
           className={cn(
             iconSize,
-            "text-cyan-300 drop-shadow-[0_0_8px_rgba(6,182,212,0.6)]",
+            "text-cyan-400 fill-cyan-400/25 drop-shadow-[0_0_8px_rgba(6,182,212,0.7)] animate-pulse",
             className
           )}
         />
       );
     case 3:
       return (
-        <Sparkles
+        <Flame
           className={cn(
             iconSize,
-            "text-fuchsia-300 drop-shadow-[0_0_8px_rgba(168,85,247,0.6)]",
+            "text-fuchsia-400 fill-fuchsia-400/25 drop-shadow-[0_0_8px_rgba(168,85,247,0.7)] animate-pulse",
             className
           )}
         />

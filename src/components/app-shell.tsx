@@ -61,6 +61,7 @@ import { TodayBriefDialog } from "@/components/today-brief-dialog";
 import { StreakDialog } from "@/components/streak-dialog";
 import { ZenithLevelsDialog } from "@/components/levels-dialog";
 import { calculateStreak } from "@/lib/streak";
+import { TierBadgeIcon } from "@/components/tier-icon";
 import { BRIEF_ACTION } from "@/lib/reminders";
 
 interface NavItem {
@@ -398,10 +399,75 @@ function LevelBadgePill({ className, onClick }: { className?: string; onClick?: 
   );
 }
 
+const TIER_BUTTON_STYLES: Record<
+  number,
+  {
+    border: string;
+    bg: string;
+    text: string;
+    shadow: string;
+    hoverBorder: string;
+    hoverText: string;
+  }
+> = {
+  0: {
+    border: "border-white/10",
+    bg: "bg-white/[0.03]",
+    text: "text-zinc-500",
+    shadow: "",
+    hoverBorder: "hover:border-white/20",
+    hoverText: "hover:text-zinc-300",
+  },
+  1: {
+    border: "border-amber-500/40",
+    bg: "bg-amber-500/15",
+    text: "text-amber-300",
+    shadow: "shadow-[0_0_15px_rgba(245,158,11,0.25)]",
+    hoverBorder: "hover:border-amber-400",
+    hoverText: "hover:text-amber-200",
+  },
+  2: {
+    border: "border-cyan-500/40",
+    bg: "bg-cyan-500/15",
+    text: "text-cyan-300",
+    shadow: "shadow-[0_0_15px_rgba(6,182,212,0.3)]",
+    hoverBorder: "hover:border-cyan-400",
+    hoverText: "hover:text-cyan-200",
+  },
+  3: {
+    border: "border-purple-500/40",
+    bg: "bg-purple-500/15",
+    text: "text-purple-300",
+    shadow: "shadow-[0_0_18px_rgba(168,85,247,0.3)]",
+    hoverBorder: "hover:border-purple-400",
+    hoverText: "hover:text-purple-200",
+  },
+  4: {
+    border: "border-yellow-500/50",
+    bg: "bg-gradient-to-r from-yellow-500/15 to-amber-500/20",
+    text: "text-yellow-300",
+    shadow: "shadow-[0_0_20px_rgba(234,179,8,0.35)]",
+    hoverBorder: "hover:border-yellow-400",
+    hoverText: "hover:text-yellow-200",
+  },
+  5: {
+    border: "border-teal-400/50",
+    bg: "bg-gradient-to-r from-emerald-500/15 via-cyan-500/15 to-teal-500/15",
+    text: "text-teal-200",
+    shadow: "shadow-[0_0_22px_rgba(45,212,191,0.35)]",
+    hoverBorder: "hover:border-teal-300",
+    hoverText: "hover:text-white",
+  },
+};
+
 function StreakButton({ className, onClick }: { className?: string; onClick: () => void }) {
   const { state } = useBrain();
   const streak = useMemo(() => calculateStreak(state), [state]);
-  const { isAchievedToday, currentStreak } = streak;
+  const { isAchievedToday, currentStreak, tier } = streak;
+
+  const activeStyle = isAchievedToday
+    ? TIER_BUTTON_STYLES[tier.level] || TIER_BUTTON_STYLES[1]
+    : null;
 
   return (
     <button
@@ -409,27 +475,36 @@ function StreakButton({ className, onClick }: { className?: string; onClick: () 
       aria-label="شعلة الاستمرارية"
       title={
         isAchievedToday
-          ? `شعلتك مشتعلة! استمرارية ${currentStreak} يوم`
+          ? `شعلتك مشتعلة (${tier.name})! استمرارية ${currentStreak} يوم`
           : currentStreak > 0
           ? `الشعلة مطفية اليوم — استمرارية ${currentStreak} يوم سابقة بانتظارك`
           : "ابدأ شعلتك اليومية"
       }
       className={cn(
-        "relative flex h-9 items-center gap-1.5 rounded-lg border px-2.5 transition shrink-0",
-        isAchievedToday
-          ? "border-amber-500/40 bg-amber-500/15 text-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.25)] hover:border-amber-400 hover:text-amber-200"
+        "relative flex h-9 items-center gap-1.5 rounded-lg border px-2.5 transition shrink-0 cursor-pointer",
+        isAchievedToday && activeStyle
+          ? cn(
+              activeStyle.border,
+              activeStyle.bg,
+              activeStyle.text,
+              activeStyle.shadow,
+              activeStyle.hoverBorder,
+              activeStyle.hoverText
+            )
           : "border-white/10 bg-white/[0.03] text-zinc-500 hover:border-white/20 hover:text-zinc-300",
         className
       )}
     >
-      <Flame
-        className={cn(
-          "size-4 transition-transform",
-          isAchievedToday
-            ? "text-amber-400 drop-shadow-[0_0_8px_rgba(245,158,11,0.8)] animate-pulse"
-            : "text-zinc-500"
-        )}
-      />
+      {isAchievedToday ? (
+        <TierBadgeIcon level={tier.level} size="sm" />
+      ) : (
+        <Flame
+          className={cn(
+            "size-4 transition-transform text-zinc-500",
+            currentStreak > 0 && "text-zinc-400"
+          )}
+        />
+      )}
       <span className="font-mono text-xs font-black tabular-nums">
         {currentStreak}
       </span>

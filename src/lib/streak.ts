@@ -72,8 +72,8 @@ export const STREAK_TIERS: StreakTier[] = [
     bgBadge: "bg-cyan-500/15",
     textBadge: "text-cyan-300",
     borderBadge: "border-cyan-500/30",
-    icon: "⚡",
-    description: "أسبوع كامل من الاستمرارية الحقيقية! الشعلة أصبحت أكثر سخونة وسرعة.",
+    icon: "🔥",
+    description: "أسبوع كامل من الاستمرارية الحقيقية! الشعلة أصبحت أكثر سخونة وسرعة وتوهجت باللهب الأزرق النفاث.",
     nextLevelAt: 14,
   },
   {
