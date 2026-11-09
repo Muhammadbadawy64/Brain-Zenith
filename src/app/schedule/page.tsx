@@ -743,6 +743,7 @@ export default function SchedulePage() {
           timeLabel: finalTimeLabel || undefined,
           endHour: finalEndHour,
           durationHours: finalDurationHours,
+          linkedId: editingSlot.linkedId,
         });
       });
       const daysCountStr = selectedDates.length === 7 ? "كل أيام الأسبوع" : `${selectedDates.length} أيام من الأسبوع`;
@@ -822,6 +823,7 @@ export default function SchedulePage() {
         timeLabel: finalTimeLabel || undefined,
         endHour: finalEndHour,
         durationHours: finalDurationHours,
+        linkedId: editingSlot.linkedId,
       });
       toast.success("تمت إضافة المهمة إلى الجدول بنجاح");
       setSlotModalOpen(false);
@@ -856,11 +858,6 @@ export default function SchedulePage() {
     if (slot && !slot.completed) {
       celebrate("streak");
       toast.success("تم إنجاز المهمة! 🔥");
-      // If linked to a study lesson, sync completion with Study Planner!
-      if (slot.linkedId && (state.lessons || []).some((l) => l.id === slot.linkedId)) {
-        actions.toggleLessonComplete(slot.linkedId);
-        toast.info("تم تحديث إنجاز الدرس في مخطط الدراسة تلقائياً! 🎓");
-      }
     }
   };
 
@@ -1115,6 +1112,7 @@ export default function SchedulePage() {
           type: data.type || "custom",
           color: data.color || BLOCK_TYPES[data.type as ScheduleBlockType]?.defaultColor || "violet",
           timeLabel: data.timeLabel || undefined,
+          linkedId: data.linkedId,
         });
 
         // Auto-mark as planned in the sidebar

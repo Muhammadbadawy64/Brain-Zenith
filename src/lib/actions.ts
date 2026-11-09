@@ -2364,10 +2364,31 @@ export function scheduleLessons(s: BrainState, ids: string[], day: string | null
 
 export function toggleLessonComplete(s: BrainState, id: string): R {
   const state = clone(s);
-  const lesson = state.lessons.find((l) => l.id === id);
+  const lesson = state.lessons?.find((l) => l.id === id);
   if (!lesson) return { state };
   lesson.completed = !lesson.completed;
   lesson.completedAt = lesson.completed ? nowIso() : undefined;
+
+  // Two-way atomic sync: Update any schedule slot linked to this lesson!
+  if (state.weeklySchedules) {
+    Object.values(state.weeklySchedules).forEach((wk) => {
+      Object.values(wk.slots || {}).forEach((daySlots) => {
+        Object.values(daySlots || {}).forEach((slotsVal) => {
+          const arr = Array.isArray(slotsVal) ? slotsVal : (slotsVal ? [slotsVal] : []);
+          arr.forEach((slot) => {
+            if (
+              slot.linkedId === lesson.id ||
+              (slot.type === "study" && (slot.title.includes(lesson.title) || lesson.title.includes(slot.title.replace(/^\[.*?\]\s*/, "").replace(/^درس:\s*/, "").trim())))
+            ) {
+              slot.completed = lesson.completed;
+              if (!slot.linkedId) slot.linkedId = lesson.id;
+            }
+          });
+        });
+      });
+    });
+  }
+
   return { state, id: lesson.id };
 }
 
@@ -3648,18 +3669,48 @@ export function toggleScheduleSlotCompleted(
     if (!state.streakLogs) state.streakLogs = [];
     const checkinId = "slot_" + slot.id;
 
+    // 1. Two-way Atomic Sync with Study Planner (state.lessons)
+    let linkedLessonId = slot.linkedId;
+    if (!linkedLessonId && state.lessons) {
+      const normSlot = slot.title.replace(/^\[.*?\]\s*/, "").replace(/^درس:\s*/, "").trim().toLowerCase();
+      const match = state.lessons.find((l) => {
+        const normL = l.title.trim().toLowerCase();
+        return normL === normSlot || normSlot.includes(normL) || normL.includes(normSlot);
+      });
+      if (match) {
+        linkedLessonId = match.id;
+        slot.linkedId = match.id;
+      }
+    }
+
+    if (linkedLessonId && state.lessons) {
+      const lesson = state.lessons.find((l) => l.id === linkedLessonId);
+      if (lesson) {
+        lesson.completed = slot.completed;
+        lesson.completedAt = slot.completed ? (lesson.completedAt || nowIso()) : undefined;
+      }
+    }
+
+    // 2. Streak logs and XP (avoid duplicates if already counted as a lesson)
     if (slot.completed) {
       state.xp = (state.xp || 0) + 15;
       if (date === today()) {
-        const exists = state.streakLogs.some((l) => l.id === checkinId);
-        if (!exists) {
-          state.streakLogs.push({
-            id: checkinId,
-            date,
-            title: slot.title,
-            category: "planner",
-            createdAt: nowIso(),
-          });
+        // If this slot is linked to a lesson, the lesson is already counted in streak accomplishments,
+        // so we DO NOT push a duplicate checkin to streakLogs!
+        if (!linkedLessonId) {
+          const exists = state.streakLogs.some((l) => l.id === checkinId);
+          if (!exists) {
+            state.streakLogs.push({
+              id: checkinId,
+              date,
+              title: slot.title,
+              category: "planner",
+              createdAt: nowIso(),
+            });
+          }
+        } else {
+          // If a streakLog previously existed for this slot, purge it to avoid duplicate display
+          state.streakLogs = state.streakLogs.filter((l) => l.id !== checkinId);
         }
       }
     } else {
@@ -3667,7 +3718,7 @@ export function toggleScheduleSlotCompleted(
       state.streakLogs = state.streakLogs.filter((l) => l.id !== checkinId);
     }
 
-    // Two-way sync: Schedule -> Priorities for prayers
+    // 3. Two-way sync: Schedule -> Priorities for prayers
     syncSchedulePrayerToPriorities(state, date, week);
   }
   return { state };
@@ -3982,6 +4033,7 @@ export function autoScheduleWeek(
             color: "violet",
             timeLabel: formatHourHelper(chosenHour),
             completed: false,
+            linkedId: lesson.id,
           });
         }
       }

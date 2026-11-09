@@ -137,11 +137,29 @@ export function getTierForDays(days: number): StreakTier {
 export function getAccomplishmentsByDate(state: BrainState): Map<string, DailyAccomplishment[]> {
   const map = new Map<string, DailyAccomplishment[]>();
 
+  const normalizeTitle = (title: string): string => {
+    return title
+      .replace(/^(إكمال درس|حل مشكلة|تحقيق هدف|تسجيل تقدم هدف|نشر محتوى|إنجاز أولوية|أولوية|درس|مهمة):\s*/i, "")
+      .replace(/^\[.*?\]\s*/, "")
+      .trim()
+      .toLowerCase();
+  };
+
   const pushItem = (dateStr: string | undefined | null, item: DailyAccomplishment) => {
     if (!dateStr) return;
     const date = dateStr.slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
     const existing = map.get(date) ?? [];
+
+    const norm = normalizeTitle(item.title);
+    const isDuplicate = existing.some((ex) => {
+      if (ex.id === item.id) return true;
+      const exNorm = normalizeTitle(ex.title);
+      return exNorm === norm;
+    });
+
+    if (isDuplicate) return;
+
     existing.push(item);
     map.set(date, existing);
   };
@@ -291,12 +309,21 @@ export function getAccomplishmentsByDate(state: BrainState): Map<string, DailyAc
     }
   }
 
-  // 8. Manual Quick-Win streak logs (exclude any duplicate auto-generated priority logs)
+  // 8. Manual Quick-Win streak logs (exclude any duplicate auto-generated priority logs or synced lesson slots)
   if (state.streakLogs) {
     for (const s of state.streakLogs) {
-      if (s.title && s.title.startsWith("إنجاز أولوية:")) {
+      if (s.title && (s.title.startsWith("إنجاز أولوية:") || s.title.startsWith("أولوية:"))) {
         continue;
       }
+      // If this streak log originated from a schedule slot that mirrors an existing completed lesson, skip to avoid double counting
+      if (s.id && s.id.startsWith("slot_") && state.lessons) {
+        const normTitle = normalizeTitle(s.title);
+        const alreadyCountedInLessons = state.lessons.some(
+          (l) => l.completed && normalizeTitle(l.title) === normTitle
+        );
+        if (alreadyCountedInLessons) continue;
+      }
+
       pushItem(s.date, {
         id: `streak-log-${s.id}`,
         title: s.title,
