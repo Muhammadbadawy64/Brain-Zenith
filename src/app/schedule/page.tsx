@@ -4825,105 +4825,152 @@ export default function SchedulePage() {
 
                   {/* Based on source */}
                   {roleModalOpen.linkedType === "course" && (
-                    <div className="space-y-1.5">
-                      <Label className="text-xs text-zinc-300">اختر الكورس من مخطط الدراسة:</Label>
-                      <Select
-                        value={roleModalOpen.linkedId || ""}
-                        onValueChange={(cid) => {
-                          if (!cid) return;
-                          const found = state.courses?.find((c) => c.id === cid);
-                          setRoleModalOpen({
-                            ...roleModalOpen,
-                            linkedId: cid,
-                            linkedTitle: found ? found.title : "",
-                            goal: found ? `دراسة كورس: ${found.title}` : roleModalOpen.goal,
-                          });
-                        }}
-                      >
-                        <SelectTrigger className="h-9 bg-black/60 border-white/10 text-xs text-white">
-                          <SelectValue placeholder="-- اضغط لاختيار كورس من المخطط --" />
-                        </SelectTrigger>
-                        <SelectContent className="bg-[#12111d] border-white/15 text-right max-h-60">
-                          {state.courses?.map((c) => {
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <Label className="text-xs text-zinc-300">اختر الكورس من مخطط الدراسة:</Label>
+                        <span className="text-[0.65rem] text-sky-400 font-mono">
+                          {state.courses?.length || 0} كورسات متاحة
+                        </span>
+                      </div>
+
+                      {(!state.courses || state.courses.length === 0) ? (
+                        <div className="p-4 rounded-xl border border-white/5 bg-black/40 text-center text-xs text-zinc-400">
+                          لا توجد كورسات في مخطط الدراسة بعد. يمكنك إضافة كورس من صفحة «المخطط الدراسي».
+                        </div>
+                      ) : (
+                        <div className="flex flex-col gap-1.5 max-h-56 overflow-y-auto pr-1">
+                          {state.courses.map((c) => {
                             const count = (state.lessons || []).filter((l) => l.courseId === c.id).length;
+                            const isSelected = roleModalOpen.linkedId === c.id;
                             return (
-                              <SelectItem key={c.id} value={c.id} className="text-xs text-zinc-200 focus:bg-purple-600/20 focus:text-white py-1.5">
-                                <div className="flex items-center justify-between w-full gap-2">
-                                  <span className="font-bold">📚 {c.title}</span>
-                                  <span className="text-[0.62rem] text-sky-300 font-mono bg-sky-500/10 px-1.5 py-0.5 rounded border border-sky-500/20">
+                              <button
+                                key={c.id}
+                                type="button"
+                                onClick={() => {
+                                  setRoleModalOpen({
+                                    ...roleModalOpen,
+                                    linkedId: c.id,
+                                    linkedTitle: c.title,
+                                    goal: `دراسة كورس: ${c.title}`,
+                                  });
+                                }}
+                                className={cn(
+                                  "flex items-center justify-between gap-2 p-2.5 rounded-xl border text-right transition cursor-pointer",
+                                  isSelected
+                                    ? "border-sky-400 bg-sky-500/20 text-white ring-1 ring-sky-400/50 shadow-md shadow-sky-950/30"
+                                    : "border-white/10 bg-black/40 text-zinc-300 hover:border-white/20 hover:bg-white/[0.04]"
+                                )}
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span className={cn(
+                                    "size-2.5 rounded-full shrink-0",
+                                    isSelected ? "bg-sky-400 ring-2 ring-sky-300/50 shadow-sm shadow-sky-400" : "bg-zinc-600"
+                                  )} />
+                                  <span className="font-bold text-xs truncate">{c.title}</span>
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <span className="text-[0.62rem] text-sky-300 bg-sky-500/15 border border-sky-500/30 px-2 py-0.5 rounded-full font-mono">
                                     {count} درس
                                   </span>
+                                  {isSelected && <Check className="size-4 text-sky-400 stroke-[3]" />}
                                 </div>
-                              </SelectItem>
+                              </button>
                             );
                           })}
-                        </SelectContent>
-                      </Select>
+                        </div>
+                      )}
+
                       {roleModalOpen.linkedId && (
-                        <p className="text-[0.65rem] text-sky-300">
-                          💡 عند ربط الدور بكورس، سيظهر لك كارت مخصص في الشريط الجانبي لاستعراض وتسكين دروسه مباشرة في الجدول والمزامنة مع المخطط!
+                        <p className="text-[0.68rem] text-sky-300 bg-sky-500/10 border border-sky-500/20 rounded-lg p-2 flex items-center gap-1.5">
+                          <span>💡 تم اختيار «{roleModalOpen.linkedTitle}»! سيظهر لك كارت مخصص في الشريط الجانبي لتسكين دروسه بالأسبوع.</span>
                         </p>
                       )}
                     </div>
                   )}
 
                   {roleModalOpen.linkedType === "problem" && (
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       <Label className="text-xs text-zinc-300">اختر مسألة من بنك المشاكل:</Label>
-                      <Select
-                        value={roleModalOpen.linkedId || ""}
-                        onValueChange={(pid) => {
-                          if (!pid) return;
-                          const found = state.problems?.find((p) => p.id === pid);
-                          setRoleModalOpen({
-                            ...roleModalOpen,
-                            linkedId: pid,
-                            linkedTitle: found ? found.title : "",
-                            goal: found ? `حل مسألة: ${found.title}` : roleModalOpen.goal,
-                          });
-                        }}
-                      >
-                        <SelectTrigger className="h-9 bg-black/60 border-white/10 text-xs text-white">
-                          <SelectValue placeholder="-- اضغط لاختيار مسألة --" />
-                        </SelectTrigger>
-                        <SelectContent className="bg-[#12111d] border-white/15 text-right max-h-60">
-                          {state.problems?.map((p) => (
-                            <SelectItem key={p.id} value={p.id} className="text-xs text-zinc-200 focus:bg-purple-600/20 focus:text-white py-1.5">
-                              <span className="font-bold">🧩 {p.title}</span>
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      {(!state.problems || state.problems.length === 0) ? (
+                        <div className="p-4 rounded-xl border border-white/5 bg-black/40 text-center text-xs text-zinc-400">
+                          لا توجد مسائل مسجلة في بنك المشاكل بعد.
+                        </div>
+                      ) : (
+                        <div className="flex flex-col gap-1.5 max-h-56 overflow-y-auto pr-1">
+                          {state.problems.map((p) => {
+                            const isSelected = roleModalOpen.linkedId === p.id;
+                            return (
+                              <button
+                                key={p.id}
+                                type="button"
+                                onClick={() => {
+                                  setRoleModalOpen({
+                                    ...roleModalOpen,
+                                    linkedId: p.id,
+                                    linkedTitle: p.title,
+                                    goal: `حل مسألة: ${p.title}`,
+                                  });
+                                }}
+                                className={cn(
+                                  "flex items-center justify-between gap-2 p-2.5 rounded-xl border text-right transition cursor-pointer",
+                                  isSelected
+                                    ? "border-amber-400 bg-amber-500/20 text-white ring-1 ring-amber-400/50 shadow-md shadow-amber-950/30"
+                                    : "border-white/10 bg-black/40 text-zinc-300 hover:border-white/20 hover:bg-white/[0.04]"
+                                )}
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span className="text-amber-400 shrink-0">🧩</span>
+                                  <span className="font-bold text-xs truncate">{p.title}</span>
+                                </div>
+                                {isSelected && <Check className="size-4 text-amber-400 stroke-[3]" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   )}
 
                   {roleModalOpen.linkedType === "goal" && (
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       <Label className="text-xs text-zinc-300">اختر هدفاً استراتيجياً:</Label>
-                      <Select
-                        value={roleModalOpen.linkedId || ""}
-                        onValueChange={(gid) => {
-                          if (!gid) return;
-                          const found = state.goals?.find((g) => g.id === gid);
-                          setRoleModalOpen({
-                            ...roleModalOpen,
-                            linkedId: gid,
-                            linkedTitle: found ? found.title : "",
-                            goal: found ? `تحقيق: ${found.title}` : roleModalOpen.goal,
-                          });
-                        }}
-                      >
-                        <SelectTrigger className="h-9 bg-black/60 border-white/10 text-xs text-white">
-                          <SelectValue placeholder="-- اضغط لاختيار هدف استراتيجي --" />
-                        </SelectTrigger>
-                        <SelectContent className="bg-[#12111d] border-white/15 text-right max-h-60">
-                          {state.goals?.map((g) => (
-                            <SelectItem key={g.id} value={g.id} className="text-xs text-zinc-200 focus:bg-purple-600/20 focus:text-white py-1.5">
-                              <span className="font-bold">🎯 {g.title}</span>
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      {(!state.goals || state.goals.length === 0) ? (
+                        <div className="p-4 rounded-xl border border-white/5 bg-black/40 text-center text-xs text-zinc-400">
+                          لا توجد أهداف استراتيجية مسجلة بعد.
+                        </div>
+                      ) : (
+                        <div className="flex flex-col gap-1.5 max-h-56 overflow-y-auto pr-1">
+                          {state.goals.map((g) => {
+                            const isSelected = roleModalOpen.linkedId === g.id;
+                            return (
+                              <button
+                                key={g.id}
+                                type="button"
+                                onClick={() => {
+                                  setRoleModalOpen({
+                                    ...roleModalOpen,
+                                    linkedId: g.id,
+                                    linkedTitle: g.title,
+                                    goal: `تحقيق: ${g.title}`,
+                                  });
+                                }}
+                                className={cn(
+                                  "flex items-center justify-between gap-2 p-2.5 rounded-xl border text-right transition cursor-pointer",
+                                  isSelected
+                                    ? "border-purple-400 bg-purple-500/20 text-white ring-1 ring-purple-400/50 shadow-md shadow-purple-950/30"
+                                    : "border-white/10 bg-black/40 text-zinc-300 hover:border-white/20 hover:bg-white/[0.04]"
+                                )}
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span className="text-purple-400 shrink-0">🎯</span>
+                                  <span className="font-bold text-xs truncate">{g.title}</span>
+                                </div>
+                                {isSelected && <Check className="size-4 text-purple-400 stroke-[3]" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   )}
 
