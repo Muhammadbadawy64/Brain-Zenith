@@ -7,6 +7,7 @@ import {
   CalendarClock,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Plus,
   Trash2,
   Zap,
@@ -585,6 +586,9 @@ export default function SchedulePage() {
   // Unslotted Study Lessons Modal & Drawer
   const [studySchedulerDay, setStudySchedulerDay] = useState<string | null>(null);
   const [weeklyStudyDrawerOpen, setWeeklyStudyDrawerOpen] = useState(false);
+
+  // Slot Modal: Expanded Passion Role for inline course lessons
+  const [expandedSlotPassionRoleId, setExpandedSlotPassionRoleId] = useState<string | null>(null);
 
   // New Routine Rule Form State (inside Routine Modal)
   const [newRuleTitle, setNewRuleTitle] = useState("");
@@ -1231,8 +1235,15 @@ export default function SchedulePage() {
     return (state.problems || []).filter((p) => p.status === "solving");
   }, [state.problems]);
 
-  // 3. SMART INTEGRATION: All Defined Weekly Role Goals for quick selection in slot modal
-  const availableWeeklyRoleGoals = useMemo(() => {
+  // Courses lookup map
+  const coursesById = useMemo(() => {
+    const map = new Map<string, Course>();
+    (state.courses || []).forEach((c) => map.set(c.id, c));
+    return map;
+  }, [state.courses]);
+
+  // 3. SMART INTEGRATION: Self Care & General Life Role Goals
+  const selfAndLifeRoleGoals = useMemo(() => {
     const list: {
       id: string;
       roleName: string;
@@ -1266,34 +1277,6 @@ export default function SchedulePage() {
       }
     });
 
-    (weekData.passionRoles || []).forEach((r) => {
-      if (r.hasSubRoles && r.subRoles?.length) {
-        r.subRoles.forEach((sr) => {
-          if (sr.title || sr.goal) {
-            list.push({
-              id: `passion-sub-${sr.id}`,
-              roleName: `${r.roleName} (${sr.title})`,
-              goal: sr.goal?.trim() || sr.title,
-              type: "passion",
-              color: r.color || "amber",
-              categoryLabel: "أدوار الشغف",
-              isPlanned: !!sr.planned,
-            });
-          }
-        });
-      } else if (r.goal && r.goal.trim()) {
-        list.push({
-          id: `passion-${r.id}`,
-          roleName: r.roleName,
-          goal: r.goal.trim(),
-          type: "passion",
-          color: r.color || "amber",
-          categoryLabel: "أدوار الشغف",
-          isPlanned: !!r.planned,
-        });
-      }
-    });
-
     (weekData.otherRoles || []).forEach((r) => {
       if (r.hasSubRoles && r.subRoles?.length) {
         r.subRoles.forEach((sr) => {
@@ -1323,14 +1306,48 @@ export default function SchedulePage() {
     });
 
     return list;
-  }, [weekData.selfGoals, weekData.passionRoles, weekData.otherRoles]);
+  }, [weekData.selfGoals, weekData.otherRoles]);
 
-  // Courses lookup map
-  const coursesById = useMemo(() => {
-    const map = new Map<string, Course>();
-    (state.courses || []).forEach((c) => map.set(c.id, c));
-    return map;
-  }, [state.courses]);
+  // 4. SMART INTEGRATION: Passion Roles with Linked Courses, Sub-Roles & Lessons
+  const passionRoleItems = useMemo(() => {
+    return (weekData.passionRoles || []).map((r) => {
+      let course: Course | undefined;
+      let courseLessons: Lesson[] = [];
+      let uncompletedLessons: Lesson[] = [];
+
+      if (r.linkedType === "course" && r.linkedId) {
+        course = coursesById.get(r.linkedId);
+        courseLessons = (state.lessons || []).filter((l) => l.courseId === r.linkedId);
+        uncompletedLessons = courseLessons.filter((l) => !l.completed);
+      }
+
+      return {
+        id: r.id,
+        roleName: r.roleName,
+        goal: r.goal?.trim() || "",
+        color: r.color || "amber",
+        isPlanned: !!r.planned,
+        hasSubRoles: !!r.hasSubRoles,
+        subRoles: r.subRoles || [],
+        linkedType: r.linkedType,
+        linkedId: r.linkedId,
+        linkedTitle: r.linkedTitle,
+        course,
+        courseLessons,
+        uncompletedLessons,
+      };
+    });
+  }, [weekData.passionRoles, coursesById, state.lessons]);
+
+  // 5. Scheduled Lessons for active slot date that are NOT already under a passion role
+  const unlinkedScheduledLessonsForActiveDate = useMemo(() => {
+    const linkedCourseIds = new Set(
+      passionRoleItems
+        .filter((p) => p.linkedType === "course" && p.linkedId)
+        .map((p) => p.linkedId!)
+    );
+    return scheduledLessonsForActiveDate.filter((l) => !linkedCourseIds.has(l.courseId));
+  }, [scheduledLessonsForActiveDate, passionRoleItems]);
 
   // Unslotted Study Lessons across week dates
   const unslottedLessonsByDate = useMemo(() => {
@@ -3840,20 +3857,20 @@ export default function SchedulePage() {
                 />
               </div>
 
-              {/* Row 1.5: Quick-Pick from Weekly Role Goals (Critical when Roles Sidebar is hidden!) */}
-              {availableWeeklyRoleGoals.length > 0 && (
+              {/* Row 1.5: Section 1 - Self Care & Life Role Goals */}
+              {selfAndLifeRoleGoals.length > 0 && (
                 <div className="rounded-xl border border-purple-500/25 bg-gradient-to-r from-purple-950/30 via-[#13111f] to-purple-950/20 p-2.5 flex flex-col gap-1.5 shadow-sm">
                   <div className="flex items-center justify-between gap-1">
                     <span className="text-[0.68rem] font-bold text-purple-200 flex items-center gap-1.5">
                       <Target className="size-3.5 text-purple-400 shrink-0" />
-                      <span>أهداف أدوار هذا الأسبوع ({availableWeeklyRoleGoals.length}):</span>
+                      <span>أهداف أدوارك تجاه نفسك والحياة ({selfAndLifeRoleGoals.length}):</span>
                     </span>
                     <span className="text-[0.58rem] text-purple-300/70 font-mono">
-                      (اضغط لاختيار وتعبئة الهدف فوراً)
+                      (اضغط لتعبئة الهدف الحياتي)
                     </span>
                   </div>
-                  <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto thin-scrollbar pt-0.5">
-                    {availableWeeklyRoleGoals.map((g) => {
+                  <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto thin-scrollbar pt-0.5">
+                    {selfAndLifeRoleGoals.map((g) => {
                       const isCurrent = editingSlot.title.trim() === g.goal;
                       return (
                         <button
@@ -3886,22 +3903,255 @@ export default function SchedulePage() {
                 </div>
               )}
 
-              {/* Row 1.6: Quick-Pick from Scheduled Study Lessons for this date */}
-              {scheduledLessonsForActiveDate.length > 0 && (
+              {/* Row 1.6: Section 2 - Passion Roles & Study Courses Integration */}
+              {passionRoleItems.length > 0 && (
+                <div className="rounded-xl border border-sky-500/25 bg-gradient-to-r from-sky-950/30 via-[#11131f] to-purple-950/20 p-2.5 flex flex-col gap-2 shadow-sm">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[0.68rem] font-bold text-sky-200 flex items-center gap-1.5">
+                      <Flame className="size-3.5 text-amber-400 shrink-0" />
+                      <span>أدوارك تجاه شغفك ومسارات التعلّم ({passionRoleItems.length}):</span>
+                    </span>
+                    <span className="text-[0.58rem] text-sky-300/70 font-mono">
+                      (اضغط لاستعراض الدروس وتسكينها)
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col gap-2 max-h-60 overflow-y-auto thin-scrollbar pr-0.5">
+                    {passionRoleItems.map((r) => {
+                      const colorMeta = ROLE_COLOR_PALETTE.find((c) => c.key === r.color) || ROLE_COLOR_PALETTE[0];
+                      const isExpanded = expandedSlotPassionRoleId === r.id;
+                      const hasLinkedCourse = r.linkedType === "course" && !!r.linkedId;
+                      const isCurrentRole = editingSlot.title.trim() === r.goal || editingSlot.title.trim() === r.roleName;
+
+                      return (
+                        <div
+                          key={r.id}
+                          className={cn(
+                            "rounded-xl border transition p-2 flex flex-col gap-1.5",
+                            isExpanded
+                              ? "border-sky-400/50 bg-sky-950/20 ring-1 ring-sky-400/20"
+                              : "border-white/10 bg-black/40 hover:border-white/20"
+                          )}
+                        >
+                          {/* Role Header Row */}
+                          <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                              <span className={cn("size-2 rounded-full shrink-0 shadow-sm", colorMeta.bg)} />
+                              <span className="font-bold text-xs text-white truncate" title={r.roleName}>
+                                {r.roleName}
+                              </span>
+                              {hasLinkedCourse && (
+                                <span className="text-[0.6rem] font-mono font-bold text-sky-300 bg-sky-500/15 border border-sky-500/30 px-1.5 py-0.2 rounded shrink-0">
+                                  📚 {r.uncompletedLessons.length} متبقي
+                                </span>
+                              )}
+                              {r.linkedType === "problem" && (
+                                <span className="text-[0.6rem] text-rose-300 bg-rose-500/15 border border-rose-500/30 px-1.5 py-0.2 rounded shrink-0">
+                                  🧩 مسألة
+                                </span>
+                              )}
+                              {r.linkedType === "goal" && (
+                                <span className="text-[0.6rem] text-purple-300 bg-purple-500/15 border border-purple-500/30 px-1.5 py-0.2 rounded shrink-0">
+                                  🎯 هدف
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-1 shrink-0">
+                              {/* If linked to course, Toggle Lessons Button */}
+                              {hasLinkedCourse && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedSlotPassionRoleId(isExpanded ? null : r.id)
+                                  }
+                                  className={cn(
+                                    "text-[0.62rem] font-bold px-2 py-0.5 rounded-md border flex items-center gap-1 transition cursor-pointer",
+                                    isExpanded
+                                      ? "bg-sky-500 text-black border-sky-400 shadow-sm"
+                                      : "bg-sky-500/15 border-sky-500/30 text-sky-200 hover:bg-sky-500/25"
+                                  )}
+                                  title="استعراض وتسكين دروس هذا الكورس"
+                                >
+                                  <BookOpen className="size-3" />
+                                  <span>الدروس ({r.uncompletedLessons.length})</span>
+                                  <ChevronDown className={cn("size-3 transition-transform", isExpanded && "rotate-180")} />
+                                </button>
+                              )}
+
+                              {/* Quick General Goal Button */}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const defTitle = r.goal || `تطوير شغف: ${r.roleName}`;
+                                  setEditingSlot({
+                                    ...editingSlot,
+                                    title: defTitle,
+                                    type: "passion",
+                                    color: r.color,
+                                  });
+                                  toast.success(`تم اختيار: "${defTitle}"`);
+                                }}
+                                className={cn(
+                                  "text-[0.6rem] font-bold px-1.5 py-0.5 rounded border transition cursor-pointer",
+                                  isCurrentRole
+                                    ? "bg-amber-500 text-black border-amber-400"
+                                    : "bg-white/5 border-white/10 text-zinc-300 hover:text-white hover:bg-white/10"
+                                )}
+                                title="تعبئة الهدف العام لهذا الشغف"
+                              >
+                                {r.goal ? r.goal : "هدف عام ⚡"}
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Sub-Roles Chips (if compound role) */}
+                          {r.hasSubRoles && r.subRoles && r.subRoles.length > 0 && (
+                            <div className="flex flex-wrap gap-1 pt-1 border-t border-white/5">
+                              {r.subRoles.map((sr) => {
+                                const srHasCourse = sr.linkedType === "course" && sr.linkedId;
+                                const isSubCurrent = editingSlot.title.trim() === (sr.goal || sr.title);
+
+                                return (
+                                  <button
+                                    key={sr.id}
+                                    type="button"
+                                    onClick={() => {
+                                      if (srHasCourse) {
+                                        setExpandedSlotPassionRoleId(isExpanded ? null : r.id);
+                                      } else {
+                                        const subTitle = sr.goal ? `${r.roleName}: ${sr.goal}` : `${r.roleName} - ${sr.title}`;
+                                        setEditingSlot({
+                                          ...editingSlot,
+                                          title: subTitle,
+                                          type: "passion",
+                                          color: r.color,
+                                          linkedId: sr.linkedId,
+                                        });
+                                        toast.success(`تم اختيار: "${sr.title}"`);
+                                      }
+                                    }}
+                                    className={cn(
+                                      "text-[0.62rem] px-2 py-0.5 rounded-md border transition flex items-center gap-1 cursor-pointer",
+                                      isSubCurrent
+                                        ? "bg-fuchsia-600 border-fuchsia-400 text-white font-bold"
+                                        : "bg-white/[0.03] border-white/10 text-zinc-300 hover:text-white hover:bg-white/10"
+                                    )}
+                                  >
+                                    <span>🌿 {sr.title}</span>
+                                    {sr.goal && <span className="text-zinc-400 text-[0.55rem]">({sr.goal})</span>}
+                                    {srHasCourse && <span className="text-sky-300 text-[0.55rem]">📚</span>}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {/* Expanded Lessons List for Main Course */}
+                          {isExpanded && hasLinkedCourse && (
+                            <div className="flex flex-col gap-1.5 p-2 rounded-lg bg-black/60 border border-sky-500/20 mt-1 animate-in fade-in slide-in-from-top-1 duration-150">
+                              <div className="flex items-center justify-between text-[0.62rem] pb-1 border-b border-white/10">
+                                <span className="text-sky-200 font-bold flex items-center gap-1">
+                                  <span>📖 دروس كورس: {r.course?.title || r.linkedTitle}</span>
+                                </span>
+                                <span className="text-zinc-400 font-mono">
+                                  {r.uncompletedLessons.length} درس متاح للجدولة
+                                </span>
+                              </div>
+
+                              {r.uncompletedLessons.length === 0 ? (
+                                <p className="text-[0.65rem] text-emerald-400 py-2 text-center font-bold">
+                                  🎉 جميع دروس هذا الكورس مكتملة! أحسنت!
+                                </p>
+                              ) : (
+                                <div className="flex flex-col gap-1 max-h-36 overflow-y-auto thin-scrollbar pr-0.5">
+                                  {r.uncompletedLessons.map((l) => {
+                                    const isScheduledToday = l.scheduledDate === editingSlot.date;
+                                    const isLessonSelected = editingSlot.title.includes(l.title);
+
+                                    return (
+                                      <div
+                                        key={l.id}
+                                        className={cn(
+                                          "flex items-center justify-between gap-1.5 p-1.5 rounded-lg border text-xs transition",
+                                          isScheduledToday
+                                            ? "border-amber-500/40 bg-amber-500/10"
+                                            : "border-white/5 bg-white/[0.02] hover:bg-white/[0.04]"
+                                        )}
+                                      >
+                                        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                          <span className="size-4.5 rounded text-[0.58rem] font-mono font-bold bg-white/5 text-zinc-400 flex items-center justify-center shrink-0 border border-white/10">
+                                            {l.order || "•"}
+                                          </span>
+                                          <span className="text-[0.68rem] text-zinc-100 font-bold truncate" title={l.title}>
+                                            {l.title}
+                                          </span>
+                                          {isScheduledToday && (
+                                            <span className="text-[0.55rem] font-bold text-amber-300 bg-amber-500/20 border border-amber-500/40 px-1 py-0.2 rounded shrink-0">
+                                              📅 مجدول لليوم
+                                            </span>
+                                          )}
+                                        </div>
+
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            const coursePrefix = r.course ? `[${r.course.title}] ` : "";
+                                            setEditingSlot({
+                                              ...editingSlot,
+                                              title: `${coursePrefix}${l.title}`,
+                                              type: "study",
+                                              color: r.color || r.course?.color || "violet",
+                                              linkedId: l.id,
+                                              notes: editingSlot.notes || `كورس: ${r.course?.title || ""}`,
+                                            });
+                                            toast.success(`تم اختيار الدرس: "${l.title}"`);
+                                          }}
+                                          className={cn(
+                                            "h-6 px-2 text-[0.62rem] font-bold rounded flex items-center gap-1 transition shrink-0 cursor-pointer",
+                                            isLessonSelected
+                                              ? "bg-emerald-500 text-black border border-emerald-400"
+                                              : "bg-sky-600 hover:bg-sky-500 text-white"
+                                          )}
+                                        >
+                                          {isLessonSelected ? (
+                                            <>
+                                              <Check className="size-2.5 stroke-[3]" />
+                                              <span>محدد</span>
+                                            </>
+                                          ) : (
+                                            <>
+                                              <Plus className="size-2.5" />
+                                              <span>اختيار</span>
+                                            </>
+                                          )}
+                                        </button>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Row 1.7: Unlinked Scheduled Lessons Fallback (Only if there are lessons scheduled for today from other courses) */}
+              {unlinkedScheduledLessonsForActiveDate.length > 0 && (
                 <div className="rounded-xl border border-violet-500/25 bg-gradient-to-r from-violet-950/30 via-[#13111f] to-violet-950/20 p-2.5 flex flex-col gap-1.5 shadow-sm">
                   <div className="flex items-center justify-between gap-1">
                     <span className="text-[0.68rem] font-bold text-violet-200 flex items-center gap-1.5">
                       <GraduationCap className="size-3.5 text-violet-400 shrink-0" />
-                      <span>دروس مستحقة في خطة الدراسة لهذا اليوم ({scheduledLessonsForActiveDate.length}):</span>
-                    </span>
-                    <span className="text-[0.58rem] text-violet-300/70 font-mono">
-                      (مربوطة بالتقويم الدراسي)
+                      <span>دروس أخرى مجدولة لهذا اليوم بالمخطط ({unlinkedScheduledLessonsForActiveDate.length}):</span>
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto thin-scrollbar pt-0.5">
-                    {scheduledLessonsForActiveDate.map((l) => {
+                    {unlinkedScheduledLessonsForActiveDate.map((l) => {
                       const course = (state.courses || []).find((c) => c.id === l.courseId);
-                      const linkedSkill = course?.skillId ? (state.skills || []).find((s) => s.id === course.skillId) : null;
                       const isCurrent = editingSlot.title.trim().includes(l.title);
 
                       return (
@@ -3916,7 +4166,7 @@ export default function SchedulePage() {
                               type: "study",
                               color: course?.color || "violet",
                               linkedId: l.id,
-                              notes: linkedSkill ? `تطوير مهارة: ${linkedSkill.name}` : editingSlot.notes,
+                              notes: editingSlot.notes || `كورس: ${course?.title || ""}`,
                             });
                             toast.success(`تم اختيار الدرس: "${l.title}"`);
                           }}
@@ -3930,11 +4180,6 @@ export default function SchedulePage() {
                           <span className="text-violet-300">📖</span>
                           {course && <span className="text-zinc-400 text-[0.6rem]">[{course.title}]</span>}
                           <span className="truncate max-w-[160px] font-bold">{l.title}</span>
-                          {linkedSkill && (
-                            <span className="text-[0.55rem] text-sky-300 bg-sky-500/15 border border-sky-500/30 px-1 rounded font-bold">
-                              🎯 {linkedSkill.name}
-                            </span>
-                          )}
                         </button>
                       );
                     })}
