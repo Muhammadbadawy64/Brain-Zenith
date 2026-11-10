@@ -579,6 +579,8 @@ export default function SchedulePage() {
     courseTitle: string;
     color?: string;
   } | null>(null);
+  const [courseLessonTargetDay, setCourseLessonTargetDay] = useState<string>(today());
+  const [courseLessonTargetHour, setCourseLessonTargetHour] = useState<string>("10");
 
   // Unslotted Study Lessons Modal & Drawer
   const [studySchedulerDay, setStudySchedulerDay] = useState<string | null>(null);
@@ -2910,14 +2912,14 @@ export default function SchedulePage() {
                           );
                         }}
                         className={cn(
-                          "group relative flex flex-col gap-1 rounded-xl p-2 transition cursor-grab active:cursor-grabbing border",
+                          "group relative flex flex-col gap-1.5 rounded-xl p-2 transition cursor-grab active:cursor-grabbing border",
                           isPlanned
                             ? "border-emerald-500/40 bg-emerald-950/20 shadow-sm shadow-emerald-950/20"
                             : "border-white/5 bg-white/[0.01] hover:border-white/10 hover:bg-white/[0.03]"
                         )}
                       >
-                        <div className="flex items-center justify-between text-[0.68rem]">
-                          <div className="flex items-center gap-1.5 min-w-0">
+                        <div className="flex items-center justify-between text-[0.68rem] gap-1">
+                          <div className="flex items-center gap-1.5 min-w-0 flex-1">
                             {/* Planning Checkbox */}
                             <button
                               type="button"
@@ -2939,33 +2941,16 @@ export default function SchedulePage() {
                             <GripVertical className="size-3 text-zinc-600 print:hidden shrink-0" />
                             {/* Color indicator dot */}
                             <span className={cn("size-2 rounded-full shrink-0 shadow-sm", colorMeta.bg)} />
-                            <span className={cn("font-bold truncate", colorMeta.text)}>
+                            <span className={cn("font-bold text-xs truncate min-w-0 flex-1", colorMeta.text)} title={r.roleName}>
                               {r.roleName}
                             </span>
                           </div>
 
-                          <div className="flex items-center gap-1.5 print:hidden shrink-0">
+                          <div className="flex items-center gap-1 print:hidden shrink-0">
                             {isPlanned && (
                               <span className="text-[0.55rem] font-bold text-emerald-300 bg-emerald-500/20 px-1.5 py-0.2 rounded border border-emerald-500/30">
                                 مخطّط ✔️
                               </span>
-                            )}
-                            {r.linkedType === "course" && r.linkedId && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setCourseLessonsModal({
-                                    courseId: r.linkedId!,
-                                    courseTitle: r.linkedTitle || r.goal,
-                                    color: rColor,
-                                  })
-                                }
-                                className="text-[0.58rem] font-bold text-sky-300 hover:text-white bg-sky-500/20 border border-sky-400/40 px-1.5 py-0.5 rounded flex items-center gap-0.5"
-                                title="عرض وجدولة دروس هذا الكورس"
-                              >
-                                <BookOpen className="size-2.5" />
-                                <span>دروس الكورس</span>
-                              </button>
                             )}
                             <button
                               type="button"
@@ -3008,19 +2993,55 @@ export default function SchedulePage() {
                           </div>
                         </div>
 
-                        <Input
-                          placeholder="الهدف..."
-                          value={r.goal}
-                          onChange={(e) =>
-                            actions.updateWeeklyRole(currentWeekKey, "passion", r.id, {
-                              goal: e.target.value,
-                            })
-                          }
-                          className={cn(
-                            "h-7 text-xs bg-black/40 border-white/10 focus:border-fuchsia-400/50 print:border-zinc-300 print:bg-white print:text-black",
-                            isPlanned && "border-emerald-500/30 text-emerald-100"
-                          )}
-                        />
+                        {/* Dedicated course lessons card or goal input */}
+                        {r.linkedType === "course" && r.linkedId ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCourseLessonsModal({
+                                courseId: r.linkedId!,
+                                courseTitle: r.linkedTitle || r.goal,
+                                color: rColor,
+                              })
+                            }
+                            className="flex items-center justify-between gap-1.5 w-full px-2.5 py-1.5 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 border border-sky-400/25 transition text-right group/cbtn"
+                            title="اضغط لاستعراض دروس الكورس وتسكينها في ساعات الأسبوع"
+                          >
+                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                              <BookOpen className="size-3.5 text-sky-400 shrink-0" />
+                              <span className="font-bold text-[0.7rem] text-sky-200 truncate">
+                                {r.linkedTitle || r.goal || "كورس تعليمي"}
+                              </span>
+                            </div>
+                            <span className="text-[0.58rem] font-bold text-sky-300 bg-sky-500/20 px-2 py-0.5 rounded-full border border-sky-400/30 shrink-0 group-hover/cbtn:bg-sky-500 group-hover/cbtn:text-black group-hover/cbtn:border-sky-400 transition">
+                              دروس الكورس ⚡
+                            </span>
+                          </button>
+                        ) : r.linkedType === "problem" && r.linkedTitle ? (
+                          <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-black/40 border border-white/5 text-[0.68rem] text-zinc-300">
+                            <span className="text-amber-400 shrink-0">🧩</span>
+                            <span className="truncate">{r.linkedTitle}</span>
+                          </div>
+                        ) : r.linkedType === "goal" && r.linkedTitle ? (
+                          <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-black/40 border border-white/5 text-[0.68rem] text-zinc-300">
+                            <span className="text-purple-400 shrink-0">🎯</span>
+                            <span className="truncate">{r.linkedTitle}</span>
+                          </div>
+                        ) : (
+                          <Input
+                            placeholder="الهدف..."
+                            value={r.goal}
+                            onChange={(e) =>
+                              actions.updateWeeklyRole(currentWeekKey, "passion", r.id, {
+                                goal: e.target.value,
+                              })
+                            }
+                            className={cn(
+                              "h-7 text-xs bg-black/40 border-white/10 focus:border-fuchsia-400/50 print:border-zinc-300 print:bg-white print:text-black",
+                              isPlanned && "border-emerald-500/30 text-emerald-100"
+                            )}
+                          />
+                        )}
                       </div>
                     );
                   })}
@@ -3252,14 +3273,14 @@ export default function SchedulePage() {
                           );
                         }}
                         className={cn(
-                          "group relative flex flex-col gap-1 rounded-xl p-2 transition cursor-grab active:cursor-grabbing border",
+                          "group relative flex flex-col gap-1.5 rounded-xl p-2 transition cursor-grab active:cursor-grabbing border",
                           isPlanned
                             ? "border-emerald-500/40 bg-emerald-950/20 shadow-sm shadow-emerald-950/20"
                             : "border-white/5 bg-white/[0.01] hover:border-white/10 hover:bg-white/[0.03]"
                         )}
                       >
-                        <div className="flex items-center justify-between text-[0.68rem]">
-                          <div className="flex items-center gap-1.5 min-w-0">
+                        <div className="flex items-center justify-between text-[0.68rem] gap-1">
+                          <div className="flex items-center gap-1.5 min-w-0 flex-1">
                             {/* Planning Checkbox */}
                             <button
                               type="button"
@@ -3281,33 +3302,16 @@ export default function SchedulePage() {
                             <GripVertical className="size-3 text-zinc-600 print:hidden shrink-0" />
                             {/* Color indicator dot */}
                             <span className={cn("size-2 rounded-full shrink-0 shadow-sm", colorMeta.bg)} />
-                            <span className={cn("font-bold truncate", colorMeta.text)}>
+                            <span className={cn("font-bold text-xs truncate min-w-0 flex-1", colorMeta.text)} title={r.roleName}>
                               {r.roleName}
                             </span>
                           </div>
 
-                          <div className="flex items-center gap-1.5 print:hidden shrink-0">
+                          <div className="flex items-center gap-1 print:hidden shrink-0">
                             {isPlanned && (
                               <span className="text-[0.55rem] font-bold text-emerald-300 bg-emerald-500/20 px-1.5 py-0.2 rounded border border-emerald-500/30">
                                 مخطّط ✔️
                               </span>
-                            )}
-                            {r.linkedType === "course" && r.linkedId && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setCourseLessonsModal({
-                                    courseId: r.linkedId!,
-                                    courseTitle: r.linkedTitle || r.goal,
-                                    color: rColor,
-                                  })
-                                }
-                                className="text-[0.58rem] font-bold text-sky-300 hover:text-white bg-sky-500/20 border border-sky-400/40 px-1.5 py-0.5 rounded flex items-center gap-0.5"
-                                title="عرض وجدولة دروس هذا الكورس"
-                              >
-                                <BookOpen className="size-2.5" />
-                                <span>دروس الكورس</span>
-                              </button>
                             )}
                             <button
                               type="button"
@@ -3350,19 +3354,55 @@ export default function SchedulePage() {
                           </div>
                         </div>
 
-                        <Input
-                          placeholder="الهدف..."
-                          value={r.goal}
-                          onChange={(e) =>
-                            actions.updateWeeklyRole(currentWeekKey, "other", r.id, {
-                              goal: e.target.value,
-                            })
-                          }
-                          className={cn(
-                            "h-7 text-xs bg-black/40 border-white/10 focus:border-sky-400/50 print:border-zinc-300 print:bg-white print:text-black",
-                            isPlanned && "border-emerald-500/30 text-emerald-100"
-                          )}
-                        />
+                        {/* Dedicated course lessons card or goal input */}
+                        {r.linkedType === "course" && r.linkedId ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCourseLessonsModal({
+                                courseId: r.linkedId!,
+                                courseTitle: r.linkedTitle || r.goal,
+                                color: rColor,
+                              })
+                            }
+                            className="flex items-center justify-between gap-1.5 w-full px-2.5 py-1.5 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 border border-sky-400/25 transition text-right group/cbtn"
+                            title="اضغط لاستعراض دروس الكورس وتسكينها في ساعات الأسبوع"
+                          >
+                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                              <BookOpen className="size-3.5 text-sky-400 shrink-0" />
+                              <span className="font-bold text-[0.7rem] text-sky-200 truncate">
+                                {r.linkedTitle || r.goal || "كورس تعليمي"}
+                              </span>
+                            </div>
+                            <span className="text-[0.58rem] font-bold text-sky-300 bg-sky-500/20 px-2 py-0.5 rounded-full border border-sky-400/30 shrink-0 group-hover/cbtn:bg-sky-500 group-hover/cbtn:text-black group-hover/cbtn:border-sky-400 transition">
+                              دروس الكورس ⚡
+                            </span>
+                          </button>
+                        ) : r.linkedType === "problem" && r.linkedTitle ? (
+                          <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-black/40 border border-white/5 text-[0.68rem] text-zinc-300">
+                            <span className="text-amber-400 shrink-0">🧩</span>
+                            <span className="truncate">{r.linkedTitle}</span>
+                          </div>
+                        ) : r.linkedType === "goal" && r.linkedTitle ? (
+                          <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-black/40 border border-white/5 text-[0.68rem] text-zinc-300">
+                            <span className="text-purple-400 shrink-0">🎯</span>
+                            <span className="truncate">{r.linkedTitle}</span>
+                          </div>
+                        ) : (
+                          <Input
+                            placeholder="الهدف..."
+                            value={r.goal}
+                            onChange={(e) =>
+                              actions.updateWeeklyRole(currentWeekKey, "other", r.id, {
+                                goal: e.target.value,
+                              })
+                            }
+                            className={cn(
+                              "h-7 text-xs bg-black/40 border-white/10 focus:border-sky-400/50 print:border-zinc-300 print:bg-white print:text-black",
+                              isPlanned && "border-emerald-500/30 text-emerald-100"
+                            )}
+                          />
+                        )}
                       </div>
                     );
                   })}
@@ -4787,10 +4827,10 @@ export default function SchedulePage() {
                   {roleModalOpen.linkedType === "course" && (
                     <div className="space-y-1.5">
                       <Label className="text-xs text-zinc-300">اختر الكورس من مخطط الدراسة:</Label>
-                      <select
+                      <Select
                         value={roleModalOpen.linkedId || ""}
-                        onChange={(e) => {
-                          const cid = e.target.value;
+                        onValueChange={(cid) => {
+                          if (!cid) return;
                           const found = state.courses?.find((c) => c.id === cid);
                           setRoleModalOpen({
                             ...roleModalOpen,
@@ -4799,21 +4839,29 @@ export default function SchedulePage() {
                             goal: found ? `دراسة كورس: ${found.title}` : roleModalOpen.goal,
                           });
                         }}
-                        className="w-full rounded-md border border-white/10 bg-black/50 px-2.5 py-1.5 text-xs text-white"
                       >
-                        <option value="">-- اختر كورس --</option>
-                        {state.courses?.map((c) => {
-                          const count = (state.lessons || []).filter((l) => l.courseId === c.id).length;
-                          return (
-                            <option key={c.id} value={c.id}>
-                              {c.title} ({count} درس)
-                            </option>
-                          );
-                        })}
-                      </select>
+                        <SelectTrigger className="h-9 bg-black/60 border-white/10 text-xs text-white">
+                          <SelectValue placeholder="-- اضغط لاختيار كورس من المخطط --" />
+                        </SelectTrigger>
+                        <SelectContent className="bg-[#12111d] border-white/15 text-right max-h-60">
+                          {state.courses?.map((c) => {
+                            const count = (state.lessons || []).filter((l) => l.courseId === c.id).length;
+                            return (
+                              <SelectItem key={c.id} value={c.id} className="text-xs text-zinc-200 focus:bg-purple-600/20 focus:text-white py-1.5">
+                                <div className="flex items-center justify-between w-full gap-2">
+                                  <span className="font-bold">📚 {c.title}</span>
+                                  <span className="text-[0.62rem] text-sky-300 font-mono bg-sky-500/10 px-1.5 py-0.5 rounded border border-sky-500/20">
+                                    {count} درس
+                                  </span>
+                                </div>
+                              </SelectItem>
+                            );
+                          })}
+                        </SelectContent>
+                      </Select>
                       {roleModalOpen.linkedId && (
                         <p className="text-[0.65rem] text-sky-300">
-                          💡 عند ربط الدور بكورس، سيظهر لك زر "دروس الكورس" لتسكين دروسه مباشرة في الجدول والمزامنة مع المخطط!
+                          💡 عند ربط الدور بكورس، سيظهر لك كارت مخصص في الشريط الجانبي لاستعراض وتسكين دروسه مباشرة في الجدول والمزامنة مع المخطط!
                         </p>
                       )}
                     </div>
@@ -4822,10 +4870,10 @@ export default function SchedulePage() {
                   {roleModalOpen.linkedType === "problem" && (
                     <div className="space-y-1.5">
                       <Label className="text-xs text-zinc-300">اختر مسألة من بنك المشاكل:</Label>
-                      <select
+                      <Select
                         value={roleModalOpen.linkedId || ""}
-                        onChange={(e) => {
-                          const pid = e.target.value;
+                        onValueChange={(pid) => {
+                          if (!pid) return;
                           const found = state.problems?.find((p) => p.id === pid);
                           setRoleModalOpen({
                             ...roleModalOpen,
@@ -4834,25 +4882,28 @@ export default function SchedulePage() {
                             goal: found ? `حل مسألة: ${found.title}` : roleModalOpen.goal,
                           });
                         }}
-                        className="w-full rounded-md border border-white/10 bg-black/50 px-2.5 py-1.5 text-xs text-white"
                       >
-                        <option value="">-- اختر مسألة --</option>
-                        {state.problems?.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.title}
-                          </option>
-                        ))}
-                      </select>
+                        <SelectTrigger className="h-9 bg-black/60 border-white/10 text-xs text-white">
+                          <SelectValue placeholder="-- اضغط لاختيار مسألة --" />
+                        </SelectTrigger>
+                        <SelectContent className="bg-[#12111d] border-white/15 text-right max-h-60">
+                          {state.problems?.map((p) => (
+                            <SelectItem key={p.id} value={p.id} className="text-xs text-zinc-200 focus:bg-purple-600/20 focus:text-white py-1.5">
+                              <span className="font-bold">🧩 {p.title}</span>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
                   )}
 
                   {roleModalOpen.linkedType === "goal" && (
                     <div className="space-y-1.5">
                       <Label className="text-xs text-zinc-300">اختر هدفاً استراتيجياً:</Label>
-                      <select
+                      <Select
                         value={roleModalOpen.linkedId || ""}
-                        onChange={(e) => {
-                          const gid = e.target.value;
+                        onValueChange={(gid) => {
+                          if (!gid) return;
                           const found = state.goals?.find((g) => g.id === gid);
                           setRoleModalOpen({
                             ...roleModalOpen,
@@ -4861,15 +4912,18 @@ export default function SchedulePage() {
                             goal: found ? `تحقيق: ${found.title}` : roleModalOpen.goal,
                           });
                         }}
-                        className="w-full rounded-md border border-white/10 bg-black/50 px-2.5 py-1.5 text-xs text-white"
                       >
-                        <option value="">-- اختر هدف --</option>
-                        {state.goals?.map((g) => (
-                          <option key={g.id} value={g.id}>
-                            {g.title}
-                          </option>
-                        ))}
-                      </select>
+                        <SelectTrigger className="h-9 bg-black/60 border-white/10 text-xs text-white">
+                          <SelectValue placeholder="-- اضغط لاختيار هدف استراتيجي --" />
+                        </SelectTrigger>
+                        <SelectContent className="bg-[#12111d] border-white/15 text-right max-h-60">
+                          {state.goals?.map((g) => (
+                            <SelectItem key={g.id} value={g.id} className="text-xs text-zinc-200 focus:bg-purple-600/20 focus:text-white py-1.5">
+                              <span className="font-bold">🎯 {g.title}</span>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
                   )}
 
@@ -4972,64 +5026,70 @@ export default function SchedulePage() {
                     </div>
 
                     {/* Optional link for sub-role */}
-                    <div className="flex items-center gap-2">
-                      <select
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Select
                         value={newSubRoleType}
-                        onChange={(e) => {
-                          setNewSubRoleType(e.target.value as RoleGoalSourceType);
-                          setNewSubRoleId("");
+                        onValueChange={(val) => {
+                          if (val) {
+                            setNewSubRoleType(val as RoleGoalSourceType);
+                            setNewSubRoleId("");
+                          }
                         }}
-                        className="rounded border border-white/10 bg-black/60 px-2 py-1 text-[0.68rem] text-zinc-300"
                       >
-                        <option value="custom">✍️ هدف مخصص</option>
-                        <option value="course">📚 كورس من المخطط</option>
-                        <option value="problem">🧩 مسألة</option>
-                        <option value="goal">🎯 هدف كبير</option>
-                      </select>
+                        <SelectTrigger className="h-8 bg-black/60 border-white/10 text-[0.68rem] text-zinc-200 w-36 shrink-0">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="bg-[#12111d] border-white/15 text-right">
+                          <SelectItem value="custom" className="text-xs">✍️ هدف مخصص</SelectItem>
+                          <SelectItem value="course" className="text-xs">📚 كورس من المخطط</SelectItem>
+                          <SelectItem value="problem" className="text-xs">🧩 مسألة</SelectItem>
+                          <SelectItem value="goal" className="text-xs">🎯 هدف كبير</SelectItem>
+                        </SelectContent>
+                      </Select>
 
                       {newSubRoleType === "course" && (
-                        <select
-                          value={newSubRoleId}
-                          onChange={(e) => setNewSubRoleId(e.target.value)}
-                          className="flex-1 rounded border border-white/10 bg-black/60 px-2 py-1 text-[0.68rem] text-white"
-                        >
-                          <option value="">-- اختر كورس --</option>
-                          {state.courses?.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.title}
-                            </option>
-                          ))}
-                        </select>
+                        <Select value={newSubRoleId} onValueChange={(val) => val && setNewSubRoleId(val)}>
+                          <SelectTrigger className="h-8 bg-black/60 border-white/10 text-[0.68rem] text-white flex-1 min-w-[130px]">
+                            <SelectValue placeholder="-- اختر كورس --" />
+                          </SelectTrigger>
+                          <SelectContent className="bg-[#12111d] border-white/15 text-right max-h-56">
+                            {state.courses?.map((c) => (
+                              <SelectItem key={c.id} value={c.id} className="text-xs">
+                                {c.title}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                       )}
 
                       {newSubRoleType === "problem" && (
-                        <select
-                          value={newSubRoleId}
-                          onChange={(e) => setNewSubRoleId(e.target.value)}
-                          className="flex-1 rounded border border-white/10 bg-black/60 px-2 py-1 text-[0.68rem] text-white"
-                        >
-                          <option value="">-- اختر مسألة --</option>
-                          {state.problems?.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.title}
-                            </option>
-                          ))}
-                        </select>
+                        <Select value={newSubRoleId} onValueChange={(val) => val && setNewSubRoleId(val)}>
+                          <SelectTrigger className="h-8 bg-black/60 border-white/10 text-[0.68rem] text-white flex-1 min-w-[130px]">
+                            <SelectValue placeholder="-- اختر مسألة --" />
+                          </SelectTrigger>
+                          <SelectContent className="bg-[#12111d] border-white/15 text-right max-h-56">
+                            {state.problems?.map((p) => (
+                              <SelectItem key={p.id} value={p.id} className="text-xs">
+                                {p.title}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                       )}
 
                       {newSubRoleType === "goal" && (
-                        <select
-                          value={newSubRoleId}
-                          onChange={(e) => setNewSubRoleId(e.target.value)}
-                          className="flex-1 rounded border border-white/10 bg-black/60 px-2 py-1 text-[0.68rem] text-white"
-                        >
-                          <option value="">-- اختر هدف --</option>
-                          {state.goals?.map((g) => (
-                            <option key={g.id} value={g.id}>
-                              {g.title}
-                            </option>
-                          ))}
-                        </select>
+                        <Select value={newSubRoleId} onValueChange={(val) => val && setNewSubRoleId(val)}>
+                          <SelectTrigger className="h-8 bg-black/60 border-white/10 text-[0.68rem] text-white flex-1 min-w-[130px]">
+                            <SelectValue placeholder="-- اختر هدف --" />
+                          </SelectTrigger>
+                          <SelectContent className="bg-[#12111d] border-white/15 text-right max-h-56">
+                            {state.goals?.map((g) => (
+                              <SelectItem key={g.id} value={g.id} className="text-xs">
+                                {g.title}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                       )}
 
                       <Button
@@ -5997,16 +6057,27 @@ export default function SchedulePage() {
         }}
       >
         <DialogContent
-          className="max-w-2xl bg-[#0f0e17] border-white/10 text-right max-h-[90vh] overflow-y-auto"
+          className="max-w-lg bg-[#0f0e17] border-white/10 text-right max-h-[88vh] overflow-y-auto"
           dir="rtl"
         >
           <DialogHeader>
-            <DialogTitle className="text-base font-black text-white flex items-center gap-2">
-              <BookOpen className="size-5 text-sky-400" />
-              <span>دروس كورس: {courseLessonsModal?.courseTitle}</span>
-            </DialogTitle>
+            <div className="flex items-center justify-between gap-2">
+              <DialogTitle className="text-base font-black text-white flex items-center gap-2 truncate">
+                <BookOpen className="size-5 text-sky-400 shrink-0" />
+                <span className="truncate">دروس: {courseLessonsModal?.courseTitle}</span>
+              </DialogTitle>
+              {courseLessonsModal && (() => {
+                const lessons = (state.lessons || []).filter((l) => l.courseId === courseLessonsModal.courseId);
+                const doneCount = lessons.filter((l) => l.completed).length;
+                return (
+                  <span className="text-[0.65rem] font-bold text-sky-300 bg-sky-500/15 border border-sky-500/30 px-2 py-0.5 rounded-full shrink-0 font-mono">
+                    {doneCount}/{lessons.length} منجز
+                  </span>
+                );
+              })()}
+            </div>
             <DialogDescription className="text-xs text-zinc-400">
-              اختر أي درس وجدوله فوراً في اليوم والساعة المناسبة بالأسبوع. ستتم مزامنة الموعد تلقائياً مع المخطط الدراسي.
+              حدد موعد التسكين من الشريط السريع أدناه، ثم اضغط «تسكين» بجانب أي درس لجدولته ومزامنته فوراً.
             </DialogDescription>
           </DialogHeader>
 
@@ -6016,13 +6087,48 @@ export default function SchedulePage() {
             );
 
             return (
-              <div className="flex flex-col gap-3 py-2">
+              <div className="flex flex-col gap-3 py-1">
+                {/* Global Quick Scheduler Bar */}
+                <div className="rounded-xl border border-sky-500/25 bg-sky-500/5 p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 flex-1">
+                    <span className="text-[0.68rem] font-bold text-sky-200 shrink-0">موعد التسكين:</span>
+                    <div className="flex-1">
+                      <Select value={courseLessonTargetDay} onValueChange={(val) => val && setCourseLessonTargetDay(val)}>
+                        <SelectTrigger className="h-7.5 bg-black/60 border-white/10 text-[0.7rem] text-white">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="bg-[#12111d] border-white/15 text-right">
+                          {weekDays.map((wd) => (
+                            <SelectItem key={wd.dateStr} value={wd.dateStr} className="text-xs">
+                              {wd.name} ({wd.dayNum} {ARABIC_MONTHS[wd.monthNum - 1]}) {wd.isToday ? "· اليوم" : ""}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="w-28 shrink-0">
+                      <Select value={courseLessonTargetHour} onValueChange={(val) => val && setCourseLessonTargetHour(val)}>
+                        <SelectTrigger className="h-7.5 bg-black/60 border-white/10 text-[0.7rem] text-white">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="bg-[#12111d] border-white/15 text-right">
+                          {Array.from({ length: 17 }, (_, i) => i + 6).map((h) => (
+                            <SelectItem key={h} value={String(h)} className="text-xs">
+                              {formatHourArabic(h)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                </div>
+
                 {lessons.length === 0 ? (
                   <div className="text-center py-8 text-zinc-400 text-xs">
                     لا توجد دروس مسجلة في هذا الكورس بعد. يمكنك إضافتها من صفحة مخطط الدراسة.
                   </div>
                 ) : (
-                  <div className="flex flex-col gap-2 max-h-[60vh] overflow-y-auto pr-1">
+                  <div className="flex flex-col gap-2 max-h-[55vh] overflow-y-auto pr-1">
                     {lessons.map((lesson) => {
                       const isDone = lesson.completed;
                       const hasScheduledDate = !!lesson.scheduledDate;
@@ -6031,95 +6137,74 @@ export default function SchedulePage() {
                         <div
                           key={lesson.id}
                           className={cn(
-                            "flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl border transition",
+                            "flex items-center justify-between gap-2.5 p-2.5 rounded-xl border transition",
                             isDone
                               ? "border-emerald-500/20 bg-emerald-950/10 text-zinc-400"
                               : "border-white/10 bg-white/[0.02] hover:border-sky-500/30"
                           )}
                         >
-                          <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="flex items-center gap-2 min-w-0 flex-1">
                             <span
                               className={cn(
-                                "size-6 rounded-full flex items-center justify-center shrink-0 text-xs font-bold",
+                                "size-5.5 rounded-md flex items-center justify-center shrink-0 text-[0.68rem] font-bold",
                                 isDone
                                   ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                                  : "bg-white/5 text-zinc-300 border border-white/10"
+                                  : "bg-white/5 text-zinc-300 border border-white/10 font-mono"
                               )}
                             >
                               {isDone ? "✓" : (lesson.order || "•")}
                             </span>
-                            <div className="flex flex-col min-w-0">
+                            <div className="flex flex-col min-w-0 flex-1">
                               <span
                                 className={cn(
                                   "font-bold text-xs text-white truncate",
                                   isDone && "line-through text-zinc-500"
                                 )}
+                                title={lesson.title}
                               >
                                 {lesson.title}
                               </span>
-                              <div className="flex items-center gap-2 text-[0.65rem] text-zinc-400">
-                                {hasScheduledDate && (
-                                  <span className="text-sky-300 font-mono">
-                                    📅 مجدول بالمخطط: {lesson.scheduledDate}
-                                  </span>
-                                )}
-                              </div>
+                              {hasScheduledDate && (
+                                <span className="text-[0.62rem] text-sky-300 font-mono">
+                                  📅 مجدول بالمخطط: {lesson.scheduledDate}
+                                </span>
+                              )}
                             </div>
                           </div>
 
-                          {/* Quick Scheduler Dropdown + Button */}
-                          <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
-                            <select
-                              id={`day-select-${lesson.id}`}
-                              defaultValue={
-                                hasScheduledDate && lesson.scheduledDate && weekDays.some((w) => w.dateStr === lesson.scheduledDate)
-                                  ? lesson.scheduledDate
-                                  : today()
-                              }
-                              className="rounded border border-white/10 bg-black/60 px-2 py-1 text-[0.68rem] text-white"
-                            >
-                              {weekDays.map((wd) => (
-                                <option key={wd.dateStr} value={wd.dateStr}>
-                                  {wd.name} ({wd.dayNum}/{wd.monthNum})
-                                </option>
-                              ))}
-                            </select>
-
-                            <select
-                              id={`hour-select-${lesson.id}`}
-                              defaultValue={10}
-                              className="rounded border border-white/10 bg-black/60 px-2 py-1 text-[0.68rem] text-white"
-                            >
-                              {Array.from({ length: 17 }, (_, i) => i + 6).map((h) => (
-                                <option key={h} value={h}>
-                                  {formatHourArabic(h)}
-                                </option>
-                              ))}
-                            </select>
-
+                          {/* Quick Scheduler Buttons */}
+                          <div className="flex items-center gap-1.5 shrink-0">
                             <Button
                               size="sm"
                               onClick={() => {
-                                const dayElem = document.getElementById(
-                                  `day-select-${lesson.id}`
-                                ) as HTMLSelectElement | null;
-                                const hourElem = document.getElementById(
-                                  `hour-select-${lesson.id}`
-                                ) as HTMLSelectElement | null;
-                                const targetDate = dayElem ? dayElem.value : today();
-                                const targetHour = hourElem ? parseInt(hourElem.value, 10) : 10;
                                 handleScheduleLessonIntoWeek(
                                   lesson.id,
                                   lesson.title,
-                                  targetDate,
-                                  targetHour,
+                                  courseLessonTargetDay,
+                                  parseInt(courseLessonTargetHour, 10),
                                   courseLessonsModal.color
                                 );
                               }}
-                              className="h-7 px-2.5 bg-sky-600 hover:bg-sky-500 text-white text-[0.68rem] font-bold"
+                              className="h-7 px-2.5 bg-sky-600 hover:bg-sky-500 text-white text-[0.68rem] font-bold gap-1 shadow-sm"
+                              title="تسكين في اليوم والساعة المحددة بالشريط السريع"
                             >
-                              <Plus className="size-3 mr-0.5" />
+                              <Plus className="size-3" />
                               <span>تسكين</span>
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                handleAutoSlotLesson(
+                                  lesson,
+                                  courseLessonTargetDay,
+                                  courseLessonsModal.color
+                                );
+                              }}
+                              className="h-7 px-2 border-sky-500/30 bg-sky-500/10 text-sky-200 hover:bg-sky-500/20 text-[0.62rem] font-bold"
+                              title="تسكين تلقائي في أول ساعة شاغرة باليوم المحدد"
+                            >
+                              <span>⚡ أول فراغ</span>
                             </Button>
                           </div>
                         </div>
