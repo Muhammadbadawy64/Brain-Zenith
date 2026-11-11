@@ -424,26 +424,59 @@ export default function SchedulePage() {
   }, [weekData.otherRoles, weekData.passionRoles]);
 
   // Safe helper to extract slots array at (date, hour)
-  const getSlotsAt = (dateStr: string, hour: number): WeeklyScheduleSlot[] => {
-    const raw = weekData.slots?.[dateStr]?.[hour];
+  const getSlotsAt = (dateStr: string, hour: number, checkAllWeeks: boolean = false): WeeklyScheduleSlot[] => {
+    let raw = weekData.slots?.[dateStr]?.[hour];
+    if (!raw && checkAllWeeks && state.weeklySchedules) {
+      const wkKey = startOfWeek(new Date(dateStr + "T00:00:00"));
+      raw = state.weeklySchedules[wkKey]?.slots?.[dateStr]?.[hour];
+    }
     if (!raw) return [];
     if (Array.isArray(raw)) return raw;
     return [raw as any];
   };
 
-  // Helper to find slots that started at an earlier hour and span into the given hour
+  // Helper to find slots that started at an earlier hour or previous day and span into the given hour
   const getSpannedSlotContinuation = (dateStr: string, hour: number): WeeklyScheduleSlot[] => {
     const continuations: WeeklyScheduleSlot[] = [];
+
+    // 1. Same-day earlier slots spanning into this hour
     for (let h = 0; h < hour; h++) {
       const earlierSlots = getSlotsAt(dateStr, h);
       for (const s of earlierSlots) {
-        const dur = s.durationHours || (s.endHour && s.endHour > h ? s.endHour - h : 1);
-        const endH = s.endHour || (dur > 1 ? h + dur : undefined);
-        if (endH && endH > hour) {
+        // If it crosses midnight (e.g. starts 23, ends 1), on the same day it spans through midnight
+        if (s.endHour !== undefined && s.endHour <= s.hour) {
           continuations.push(s);
+        } else {
+          const dur = s.durationHours || (s.endHour && s.endHour > h ? s.endHour - h : 1);
+          const endH = s.endHour || (dur > 1 ? h + dur : undefined);
+          if (endH && endH > hour) {
+            continuations.push(s);
+          }
         }
       }
     }
+
+    // 2. Previous day slots spanning past midnight into today (e.g. 11 PM to 1 AM)
+    const prevDateStr = addDays(dateStr, -1);
+    for (let h = 0; h < 24; h++) {
+      const prevSlots = getSlotsAt(prevDateStr, h, true);
+      for (const s of prevSlots) {
+        const isCrossMidnight =
+          (s.endHour !== undefined && s.endHour <= s.hour) ||
+          (s.durationHours !== undefined && h + s.durationHours > 24);
+
+        if (isCrossMidnight) {
+          const endOnToday = s.endHour !== undefined && s.endHour <= s.hour
+            ? s.endHour
+            : (s.durationHours ? (h + s.durationHours) - 24 : 0);
+
+          if (hour < endOnToday) {
+            continuations.push(s);
+          }
+        }
+      }
+    }
+
     return continuations;
   };
 
@@ -808,17 +841,24 @@ export default function SchedulePage() {
         if (!isNaN(endH)) {
           const startTotalMin = finalHour * 60 + (isNaN(startM) ? 0 : startM);
           const endTotalMin = endH * 60 + (isNaN(endM) ? 0 : endM);
-          const diffMin = endTotalMin - startTotalMin;
-          if (diffMin > 30) {
-            finalDurationHours = Math.max(1, Math.min(24 - finalHour, Math.round(diffMin / 60)));
-            finalEndHour = Math.min(24, finalHour + finalDurationHours);
+          // Support cross-midnight tasks (e.g. 11:00 PM to 1:00 AM next day)
+          const diffMin = endTotalMin <= startTotalMin
+            ? (endTotalMin + 24 * 60) - startTotalMin
+            : endTotalMin - startTotalMin;
+
+          if (diffMin >= 30) {
+            finalDurationHours = Math.max(1, Math.round(diffMin / 60));
+            finalEndHour = endH;
           }
         }
       }
       const formattedStart = formatTimeToArabic(editingSlot.startTime);
       if (editingSlot.endTime && editingSlot.endTime !== editingSlot.startTime) {
         const formattedEnd = formatTimeToArabic(editingSlot.endTime);
-        finalTimeLabel = `${formattedStart} - ${formattedEnd}`;
+        const isNextDay = editingSlot.startTime > editingSlot.endTime;
+        finalTimeLabel = isNextDay
+          ? `${formattedStart} - ${formattedEnd} (اليوم التالي)`
+          : `${formattedStart} - ${formattedEnd}`;
       } else {
         finalTimeLabel = formattedStart;
       }
@@ -2563,26 +2603,29 @@ export default function SchedulePage() {
                         {/* Multi-hour Spanned Continuations */}
                         {spannedContinuations.map((slot) => {
                           const colorStyle = COLOR_CLASSES[slot.color || "violet"] || COLOR_CLASSES.violet;
+                          const isFromYesterday = slot.hour > hour;
+                          const sourceDate = isFromYesterday ? addDays(activeDateStr, -1) : activeDateStr;
+                          const dur = slot.durationHours || (slot.endHour && slot.endHour > slot.hour ? slot.endHour - slot.hour : 1);
                           return (
                             <div
                               key={`mob-cont-${slot.id}-${hour}`}
-                              onClick={(e) => openEditSlotDialog(activeDateStr, slot.hour, slot, e)}
+                              onClick={(e) => openEditSlotDialog(sourceDate, slot.hour, slot, e)}
                               className={cn(
                                 "flex items-center justify-between gap-1.5 rounded-lg border border-dashed p-1.5 text-xs transition shadow-sm cursor-pointer opacity-85 hover:opacity-100",
                                 colorStyle.bg,
                                 colorStyle.border,
                                 colorStyle.text
                               )}
-                              title={`امتداد لمهمة: ${slot.title}`}
+                              title={`امتداد لمهمة: ${slot.title} (بدأت ${isFromYesterday ? "بالأمس " : ""}${formatHourArabic(slot.hour)})`}
                             >
                               <div className="flex items-center gap-1.5 min-w-0">
                                 <span className="text-[0.55rem] font-bold text-amber-300 bg-amber-500/20 px-1.5 py-0.2 rounded shrink-0">
-                                  ↳ مستمر
+                                  {isFromYesterday ? "↳ مستمر من الأمس" : "↳ مستمر"}
                                 </span>
                                 <span className="truncate font-semibold text-xs">{slot.title}</span>
                               </div>
                               <span className="text-[0.55rem] font-mono opacity-70 shrink-0">
-                                حتى {formatHourArabic(slot.endHour || (slot.hour + (slot.durationHours || 1)))}
+                                حتى {formatHourArabic(slot.endHour !== undefined ? slot.endHour : (slot.hour + dur) % 24)}
                               </span>
                             </div>
                           );
@@ -3881,6 +3924,8 @@ export default function SchedulePage() {
                             {/* Multi-hour Spanned Continuations from earlier hours */}
                             {spannedContinuations.map((slot) => {
                               const colorStyle = COLOR_CLASSES[slot.color || "violet"] || COLOR_CLASSES.violet;
+                              const isFromYesterday = slot.hour > hour;
+                              const sourceDate = isFromYesterday ? addDays(wd.dateStr, -1) : wd.dateStr;
                               const dur = slot.durationHours || (slot.endHour && slot.endHour > slot.hour ? slot.endHour - slot.hour : 1);
                               return (
                                 <div
@@ -3894,7 +3939,7 @@ export default function SchedulePage() {
                                         isExistingSlot: true,
                                         slotId: slot.id,
                                         title: slot.title,
-                                        sourceDate: wd.dateStr,
+                                        sourceDate: sourceDate,
                                         sourceHour: slot.hour,
                                         durationHours: dur,
                                         timeLabel: slot.timeLabel,
@@ -3903,23 +3948,23 @@ export default function SchedulePage() {
                                     );
                                     e.dataTransfer.effectAllowed = "move";
                                   }}
-                                  onClick={(e) => openEditSlotDialog(wd.dateStr, slot.hour, slot, e)}
+                                  onClick={(e) => openEditSlotDialog(sourceDate, slot.hour, slot, e)}
                                   className={cn(
                                     "flex items-center justify-between gap-1 rounded border border-dashed px-1.5 py-0.5 text-[0.62rem] transition cursor-grab active:cursor-grabbing opacity-80 hover:opacity-100",
                                     colorStyle.bg,
                                     colorStyle.border,
                                     colorStyle.text
                                   )}
-                                  title={`امتداد لمهمة: ${slot.title} (بدأت ${formatHourArabic(slot.hour)})`}
+                                  title={`امتداد لمهمة: ${slot.title} (بدأت ${isFromYesterday ? "بالأمس " : ""}${formatHourArabic(slot.hour)})`}
                                 >
                                   <div className="flex items-center gap-1 min-w-0">
                                     <span className="text-[0.52rem] font-bold text-amber-300 bg-amber-500/20 px-1 rounded shrink-0">
-                                      ↳ مستمر
+                                      {isFromYesterday ? "↳ مستمر من الأمس" : "↳ مستمر"}
                                     </span>
                                     <span className="truncate font-semibold text-[0.62rem]">{slot.title}</span>
                                   </div>
                                   <span className="text-[0.52rem] font-mono opacity-70 shrink-0">
-                                    حتى {formatHourArabic(slot.endHour || (slot.hour + (slot.durationHours || 1)))}
+                                    حتى {formatHourArabic(slot.endHour !== undefined ? slot.endHour : (slot.hour + dur) % 24)}
                                   </span>
                                 </div>
                               );
