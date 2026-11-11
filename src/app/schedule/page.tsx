@@ -2017,20 +2017,6 @@ export default function SchedulePage() {
             )}
           </Button>
 
-          {/* Primary 5: Study Planner Lessons for this Week */}
-          {totalUnslottedThisWeek > 0 && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setWeeklyStudyDrawerOpen(true)}
-              className="gap-1.5 border-sky-500/40 bg-sky-500/10 text-sky-200 hover:bg-sky-500/20 text-xs font-bold animate-pulse shadow-md shadow-sky-950/40"
-              title="دروس مجدولة في مخطط الدراسة لهذا الأسبوع ولم تحدد ساعتها بعد"
-            >
-              <BookOpen className="size-3.5 text-sky-300" />
-              <span>دروس المخطط ({totalUnslottedThisWeek})</span>
-            </Button>
-          )}
-
           {/* Exit Fullscreen Pill (Appears only when isExpanded is active) */}
           {isExpanded && (
             <Button
@@ -2050,10 +2036,22 @@ export default function SchedulePage() {
               variant="outline"
               size="sm"
               onClick={() => setMoreMenuOpen((prev) => !prev)}
-              className="h-8 gap-1.5 border-white/15 bg-white/[0.04] text-xs font-bold text-zinc-300 hover:text-white hover:bg-white/[0.08]"
+              className={cn(
+                "h-8 gap-1.5 border-white/15 text-xs font-bold transition relative",
+                totalUnslottedThisWeek > 0
+                  ? "border-amber-400/50 bg-amber-500/10 text-amber-200 shadow-sm shadow-amber-950/40 hover:bg-amber-500/20"
+                  : "bg-white/[0.04] text-zinc-300 hover:text-white hover:bg-white/[0.08]"
+              )}
+              title={totalUnslottedThisWeek > 0 ? `يوجد ${totalUnslottedThisWeek} دروس غير مسكنة في المخطط لهذا الأسبوع` : "المزيد من الخيارات"}
             >
               <MoreHorizontal className="size-3.5" />
               <span>المزيد</span>
+              {totalUnslottedThisWeek > 0 && (
+                <span className="flex items-center gap-1 font-mono text-[0.62rem] font-black text-amber-300 bg-amber-400/20 border border-amber-400/40 px-1.5 py-0.2 rounded-full animate-pulse">
+                  <span className="size-1.5 rounded-full bg-amber-400 animate-ping shrink-0" />
+                  <span>{totalUnslottedThisWeek}</span>
+                </span>
+              )}
             </Button>
 
             {moreMenuOpen && (
@@ -2072,6 +2070,38 @@ export default function SchedulePage() {
                   <div className="text-[0.65rem] text-zinc-400 font-bold px-2.5 py-1">
                     أدوات وإدارة الجدول
                   </div>
+
+                  {/* Highlighted Unslotted Lessons Entry */}
+                  {totalUnslottedThisWeek > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setWeeklyStudyDrawerOpen(true);
+                      }}
+                      className="flex items-center justify-between w-full text-right text-xs py-2 px-2.5 rounded-lg bg-sky-500/15 border border-sky-400/30 text-sky-200 hover:bg-sky-500/25 transition cursor-pointer mb-1 shadow-sm"
+                    >
+                      <div className="flex items-center gap-2">
+                        <BookOpen className="size-3.5 text-sky-300 shrink-0" />
+                        <span className="font-bold">دروس المخطط غير المسكنة</span>
+                      </div>
+                      <span className="font-mono text-[0.62rem] font-black text-sky-200 bg-sky-500/30 px-1.5 py-0.5 rounded-full">
+                        {totalUnslottedThisWeek} ⚡
+                      </span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setWeeklyStudyDrawerOpen(true);
+                      }}
+                      className="flex items-center gap-2 w-full text-right text-xs py-2 px-2.5 rounded-lg text-zinc-300 hover:text-white hover:bg-white/5 transition cursor-pointer"
+                    >
+                      <BookOpen className="size-3.5 text-zinc-400 shrink-0" />
+                      <span>دروس مخطط الدراسة لهذا الأسبوع</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -2431,87 +2461,142 @@ export default function SchedulePage() {
                           );
                         })}
 
-                        {/* Starting Slots */}
-                        {slots.map((slot) => {
-                          const colorStyle = COLOR_CLASSES[slot.color || "violet"] || COLOR_CLASSES.violet;
-                          const isFixed = slot.type === "work" || slot.type === "routine";
-                          const isOverdue = !isFixed && isSlotOverdue(activeDateStr, hour, slot);
-                          const hasMultipleHours = (slot.durationHours && slot.durationHours > 1) || (slot.endHour && slot.endHour > hour + 1);
+                        {/* Starting Slots: Consolidated Cluster if multiple slots in same hour, else normal */}
+                        {slots.length > 1 ? (
+                          <div className="flex flex-col gap-1.5 rounded-xl border border-purple-500/25 bg-[#12101f] p-2 shadow-sm">
+                            <div className="flex items-center justify-between text-xs px-1 border-b border-white/5 pb-1">
+                              <span className="font-bold text-purple-300 flex items-center gap-1.5">
+                                <Layers className="size-3 text-purple-400" />
+                                <span>حزمة مهام الساعة ({slots.length})</span>
+                              </span>
+                              <span className="text-[0.62rem] text-zinc-400 font-mono">
+                                {slots.filter((s) => s.completed).length}/{slots.length} مكتمل
+                              </span>
+                            </div>
+                            <div className="flex flex-col gap-1">
+                              {slots.map((slot) => {
+                                const colorStyle = COLOR_CLASSES[slot.color || "violet"] || COLOR_CLASSES.violet;
+                                const isFixed = slot.type === "work" || slot.type === "routine";
+                                return (
+                                  <div
+                                    key={slot.id}
+                                    onClick={(e) => openEditSlotDialog(activeDateStr, hour, slot, e)}
+                                    className={cn(
+                                      "flex items-center justify-between gap-2 p-1.5 rounded-lg border text-xs transition cursor-pointer",
+                                      slot.completed
+                                        ? "bg-black/30 border-white/5 opacity-50 line-through text-zinc-500"
+                                        : `${colorStyle.bg} ${colorStyle.border}`
+                                    )}
+                                  >
+                                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                      <span className={cn("size-2 rounded-full shrink-0", colorStyle.text.replace("text-", "bg-"))} />
+                                      <span className={cn("font-bold text-xs truncate", slot.completed && "line-through text-zinc-500")}>
+                                        {slot.title}
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                                      {!isFixed && (
+                                        <button
+                                          type="button"
+                                          onClick={(e) => handleToggleSlotCompleted(activeDateStr, hour, slot.id, e)}
+                                          className={cn(
+                                            "size-5 shrink-0 rounded-md grid place-items-center border transition",
+                                            slot.completed
+                                              ? "bg-emerald-500 border-emerald-400 text-white"
+                                              : "border-white/20 text-transparent hover:border-white/50"
+                                          )}
+                                        >
+                                          <Check className="size-3 stroke-[3]" />
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ) : (
+                          slots.map((slot) => {
+                            const colorStyle = COLOR_CLASSES[slot.color || "violet"] || COLOR_CLASSES.violet;
+                            const isFixed = slot.type === "work" || slot.type === "routine";
+                            const isOverdue = !isFixed && isSlotOverdue(activeDateStr, hour, slot);
+                            const hasMultipleHours = (slot.durationHours && slot.durationHours > 1) || (slot.endHour && slot.endHour > hour + 1);
 
-                          return (
-                            <div
-                              key={slot.id}
-                              onClick={(e) => openEditSlotDialog(activeDateStr, hour, slot, e)}
-                              className={cn(
-                                "flex items-center justify-between gap-2 rounded-lg border p-2 text-xs transition shadow-sm cursor-pointer",
-                                colorStyle.bg,
-                                colorStyle.border,
-                                !isFixed && slot.completed && "opacity-50 line-through bg-black/40",
-                                slot.dropped && "opacity-40 line-through bg-zinc-900/60 border-zinc-700/30",
-                                isOverdue && "border-amber-500/50 bg-amber-500/10 ring-1 ring-amber-500/20",
-                                hasMultipleHours && "border-r-2"
-                              )}
-                            >
-                              <div className="flex flex-col min-w-0 flex-1">
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className={cn(
-                                    "font-bold text-xs leading-snug line-clamp-2 break-words",
-                                    (!isFixed && slot.completed) || slot.dropped ? "text-zinc-400 line-through" : colorStyle.text
-                                  )}>
-                                    {slot.title}
-                                  </span>
-                                  {hasMultipleHours && (
-                                    <span
-                                      className="text-[0.55rem] font-bold px-1.5 py-0.2 rounded bg-white/10 text-white/90 border border-white/15 shrink-0"
-                                      title={`تمتد لـ ${slot.durationHours || 2} ساعات`}
-                                    >
-                                      ⏱️ {slot.durationHours || 2}س
+                            return (
+                              <div
+                                key={slot.id}
+                                onClick={(e) => openEditSlotDialog(activeDateStr, hour, slot, e)}
+                                className={cn(
+                                  "flex items-center justify-between gap-2 rounded-lg border p-2 text-xs transition shadow-sm cursor-pointer",
+                                  colorStyle.bg,
+                                  colorStyle.border,
+                                  !isFixed && slot.completed && "opacity-50 line-through bg-black/40",
+                                  slot.dropped && "opacity-40 line-through bg-zinc-900/60 border-zinc-700/30",
+                                  isOverdue && "border-amber-500/50 bg-amber-500/10 ring-1 ring-amber-500/20",
+                                  hasMultipleHours && "border-r-2"
+                                )}
+                              >
+                                <div className="flex flex-col min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className={cn(
+                                      "font-bold text-xs leading-snug line-clamp-2 break-words",
+                                      (!isFixed && slot.completed) || slot.dropped ? "text-zinc-400 line-through" : colorStyle.text
+                                    )}>
+                                      {slot.title}
                                     </span>
-                                  )}
-                                  {isOverdue && (
-                                    <span className="text-[0.55rem] font-bold px-1.5 py-0.2 rounded bg-amber-500/25 text-amber-300 border border-amber-500/40">
-                                      ⏳ فائتة
-                                    </span>
-                                  )}
-                                  {slot.missedReason && OVERDUE_REASONS[slot.missedReason] && (
-                                    <span className="text-[0.55rem] font-bold px-1.5 py-0.2 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                                      {OVERDUE_REASONS[slot.missedReason].icon} {OVERDUE_REASONS[slot.missedReason].shortLabel}
-                                    </span>
-                                  )}
-                                  {slot.dropped && (
-                                    <span className="text-[0.55rem] font-bold px-1.5 py-0.2 rounded bg-zinc-700/40 text-zinc-400 border border-white/10">
-                                      🍂 مسقطة بوعي
+                                    {hasMultipleHours && (
+                                      <span
+                                        className="text-[0.55rem] font-bold px-1.5 py-0.2 rounded bg-white/10 text-white/90 border border-white/15 shrink-0"
+                                        title={`تمتد لـ ${slot.durationHours || 2} ساعات`}
+                                      >
+                                        ⏱️ {slot.durationHours || 2}س
+                                      </span>
+                                    )}
+                                    {isOverdue && (
+                                      <span className="text-[0.55rem] font-bold px-1.5 py-0.2 rounded bg-amber-500/25 text-amber-300 border border-amber-500/40">
+                                        ⏳ فائتة
+                                      </span>
+                                    )}
+                                    {slot.missedReason && OVERDUE_REASONS[slot.missedReason] && (
+                                      <span className="text-[0.55rem] font-bold px-1.5 py-0.2 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                                        {OVERDUE_REASONS[slot.missedReason].icon} {OVERDUE_REASONS[slot.missedReason].shortLabel}
+                                      </span>
+                                    )}
+                                    {slot.dropped && (
+                                      <span className="text-[0.55rem] font-bold px-1.5 py-0.2 rounded bg-zinc-700/40 text-zinc-400 border border-white/10">
+                                        🍂 مسقطة بوعي
+                                      </span>
+                                    )}
+                                  </div>
+                                  {slot.timeLabel && (
+                                    <span className="text-[0.6rem] font-mono text-zinc-300 mt-0.5">
+                                      🕒 {slot.timeLabel}
                                     </span>
                                   )}
                                 </div>
-                                {slot.timeLabel && (
-                                  <span className="text-[0.6rem] font-mono text-zinc-300 mt-0.5">
-                                    🕒 {slot.timeLabel}
+
+                                {isFixed ? (
+                                  <span className="p-1 rounded text-zinc-400" title="دوام أو روتين ثابت">
+                                    {slot.type === "work" ? <Briefcase className="size-3.5" /> : <RotateCcw className="size-3.5" />}
                                   </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => handleToggleSlotCompleted(activeDateStr, hour, slot.id, e)}
+                                    className={cn(
+                                      "size-6 shrink-0 rounded-md grid place-items-center border transition",
+                                      slot.completed
+                                        ? "bg-emerald-500 border-emerald-400 text-white"
+                                        : "border-white/20 text-transparent hover:border-white/50"
+                                    )}
+                                  >
+                                    <Check className="size-3.5 stroke-[3]" />
+                                  </button>
                                 )}
                               </div>
-
-                              {isFixed ? (
-                                <span className="p-1 rounded text-zinc-400" title="دوام أو روتين ثابت">
-                                  {slot.type === "work" ? <Briefcase className="size-3.5" /> : <RotateCcw className="size-3.5" />}
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={(e) => handleToggleSlotCompleted(activeDateStr, hour, slot.id, e)}
-                                  className={cn(
-                                    "size-6 shrink-0 rounded-md grid place-items-center border transition",
-                                    slot.completed
-                                      ? "bg-emerald-500 border-emerald-400 text-white"
-                                      : "border-white/20 text-transparent hover:border-white/50"
-                                  )}
-                                >
-                                  <Check className="size-3.5 stroke-[3]" />
-                                </button>
-                              )}
-                            </div>
-                          );
-                        })}
+                            );
+                          })
+                        )}
 
                         {/* Add Task Button for this hour */}
                         <button
@@ -3681,112 +3766,197 @@ export default function SchedulePage() {
                               );
                             })}
 
-                            {/* Starting Slots */}
-                            {slots.map((slot) => {
-                              const colorStyle = COLOR_CLASSES[slot.color || "violet"] || COLOR_CLASSES.violet;
-                              const isFixed = slot.type === "work" || slot.type === "routine";
-                              const isOverdue = !isFixed && isSlotOverdue(wd.dateStr, hour, slot);
-                              const hasMultipleHours = (slot.durationHours && slot.durationHours > 1) || (slot.endHour && slot.endHour > hour + 1);
-                              const dur = slot.durationHours || (slot.endHour && slot.endHour > hour ? slot.endHour - hour : 1);
+                            {/* Starting Slots: Consolidated Cluster if multiple slots in same hour, else normal */}
+                            {slots.length > 1 ? (
+                              <div className="flex flex-col gap-1 rounded-lg border border-purple-500/30 bg-[#12101e]/90 p-1 shadow-sm transition hover:border-purple-400/50">
+                                {/* Cluster Header */}
+                                <div className="flex items-center justify-between text-[0.58rem] px-1 py-0.5 border-b border-white/5 font-mono">
+                                  <span className="font-bold text-purple-300 flex items-center gap-1">
+                                    <Layers className="size-2.5 text-purple-400" />
+                                    <span>حزمة ({slots.length})</span>
+                                  </span>
+                                  <span className={cn(
+                                    "text-[0.52rem] font-bold px-1 rounded",
+                                    slots.every((s) => s.completed)
+                                      ? "text-emerald-300 bg-emerald-500/20"
+                                      : "text-zinc-400 bg-white/5"
+                                  )}>
+                                    {slots.filter((s) => s.completed).length}/{slots.length} منجز
+                                  </span>
+                                </div>
 
-                              return (
-                                <div
-                                  key={slot.id}
-                                  draggable={true}
-                                  onDragStart={(e) => {
-                                    e.stopPropagation();
-                                    e.dataTransfer.setData(
-                                      "application/json",
-                                      JSON.stringify({
-                                        isExistingSlot: true,
-                                        slotId: slot.id,
-                                        title: slot.title,
-                                        sourceDate: wd.dateStr,
-                                        sourceHour: hour,
-                                        durationHours: dur,
-                                        timeLabel: slot.timeLabel,
-                                        endHour: slot.endHour,
-                                      })
-                                    );
-                                    e.dataTransfer.effectAllowed = "move";
-                                  }}
-                                  onClick={(e) => openEditSlotDialog(wd.dateStr, hour, slot, e)}
-                                  className={cn(
-                                    "flex items-start justify-between gap-1 rounded-md border p-1 text-[0.7rem] transition shadow-sm print:p-0.5 print:text-[0.6rem] cursor-grab active:cursor-grabbing hover:shadow-md",
-                                    colorStyle.bg,
-                                    colorStyle.border,
-                                    !isFixed && slot.completed && "opacity-50 line-through bg-black/40",
-                                    slot.dropped && "opacity-40 line-through bg-zinc-900/60 border-zinc-700/30",
-                                    isOverdue && "border-amber-500/50 bg-amber-500/10 ring-1 ring-amber-500/20",
-                                    hasMultipleHours && "border-r-2"
-                                  )}
-                                  title={slot.notes ? `${slot.title} (${slot.notes})` : slot.title}
-                                >
-                                  <div className="flex flex-col min-w-0 flex-1 leading-tight">
-                                    <div className="flex items-center gap-1 flex-wrap">
-                                      <span
+                                {/* Micro rows for each slot */}
+                                <div className="flex flex-col gap-0.5">
+                                  {slots.map((slot) => {
+                                    const colorStyle = COLOR_CLASSES[slot.color || "violet"] || COLOR_CLASSES.violet;
+                                    const isFixed = slot.type === "work" || slot.type === "routine";
+                                    const isOverdue = !isFixed && isSlotOverdue(wd.dateStr, hour, slot);
+
+                                    return (
+                                      <div
+                                        key={slot.id}
+                                        draggable={true}
+                                        onDragStart={(e) => {
+                                          e.stopPropagation();
+                                          e.dataTransfer.setData(
+                                            "application/json",
+                                            JSON.stringify({
+                                              isExistingSlot: true,
+                                              slotId: slot.id,
+                                              title: slot.title,
+                                              sourceDate: wd.dateStr,
+                                              sourceHour: hour,
+                                              timeLabel: slot.timeLabel,
+                                            })
+                                          );
+                                          e.dataTransfer.effectAllowed = "move";
+                                        }}
+                                        onClick={(e) => openEditSlotDialog(wd.dateStr, hour, slot, e)}
                                         className={cn(
-                                          "font-bold text-[0.68rem] leading-snug line-clamp-2 break-words",
-                                          (!isFixed && slot.completed) || slot.dropped ? "text-zinc-400 line-through" : colorStyle.text
+                                          "group/citem flex items-center justify-between gap-1 px-1.5 py-0.5 rounded text-[0.62rem] transition cursor-pointer border",
+                                          slot.completed
+                                            ? "bg-black/40 border-white/5 opacity-50 line-through text-zinc-500"
+                                            : `${colorStyle.bg} ${colorStyle.border} hover:opacity-100 opacity-95`,
+                                          isOverdue && !slot.completed && "border-amber-500/50"
                                         )}
+                                        title={slot.notes ? `${slot.title} (${slot.notes})` : slot.title}
                                       >
-                                        {slot.title}
-                                      </span>
-                                      {hasMultipleHours && (
+                                        <div className="flex items-center gap-1 min-w-0 flex-1">
+                                          <span className={cn("size-1.5 rounded-full shrink-0", colorStyle.text.replace("text-", "bg-"))} />
+                                          <span className={cn("truncate font-medium leading-tight", slot.completed && "line-through text-zinc-500")}>
+                                            {slot.title}
+                                          </span>
+                                        </div>
+
+                                        <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                                          {!isFixed && (
+                                            <button
+                                              type="button"
+                                              onClick={(e) => handleToggleSlotCompleted(wd.dateStr, hour, slot.id, e)}
+                                              className={cn(
+                                                "size-3 rounded grid place-items-center border transition print:hidden",
+                                                slot.completed
+                                                  ? "bg-emerald-500 border-emerald-400 text-white"
+                                                  : "border-white/20 text-transparent hover:border-white/50"
+                                              )}
+                                              title={slot.completed ? "إلغاء الإنجاز" : "تعليم كمنجز"}
+                                            >
+                                              <Check className="size-2 stroke-[3]" />
+                                            </button>
+                                          )}
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            ) : (
+                              slots.map((slot) => {
+                                const colorStyle = COLOR_CLASSES[slot.color || "violet"] || COLOR_CLASSES.violet;
+                                const isFixed = slot.type === "work" || slot.type === "routine";
+                                const isOverdue = !isFixed && isSlotOverdue(wd.dateStr, hour, slot);
+                                const hasMultipleHours = (slot.durationHours && slot.durationHours > 1) || (slot.endHour && slot.endHour > hour + 1);
+                                const dur = slot.durationHours || (slot.endHour && slot.endHour > hour ? slot.endHour - hour : 1);
+
+                                return (
+                                  <div
+                                    key={slot.id}
+                                    draggable={true}
+                                    onDragStart={(e) => {
+                                      e.stopPropagation();
+                                      e.dataTransfer.setData(
+                                        "application/json",
+                                        JSON.stringify({
+                                          isExistingSlot: true,
+                                          slotId: slot.id,
+                                          title: slot.title,
+                                          sourceDate: wd.dateStr,
+                                          sourceHour: hour,
+                                          durationHours: dur,
+                                          timeLabel: slot.timeLabel,
+                                          endHour: slot.endHour,
+                                        })
+                                      );
+                                      e.dataTransfer.effectAllowed = "move";
+                                    }}
+                                    onClick={(e) => openEditSlotDialog(wd.dateStr, hour, slot, e)}
+                                    className={cn(
+                                      "flex items-start justify-between gap-1 rounded-md border p-1 text-[0.7rem] transition shadow-sm print:p-0.5 print:text-[0.6rem] cursor-grab active:cursor-grabbing hover:shadow-md",
+                                      colorStyle.bg,
+                                      colorStyle.border,
+                                      !isFixed && slot.completed && "opacity-50 line-through bg-black/40",
+                                      slot.dropped && "opacity-40 line-through bg-zinc-900/60 border-zinc-700/30",
+                                      isOverdue && "border-amber-500/50 bg-amber-500/10 ring-1 ring-amber-500/20",
+                                      hasMultipleHours && "border-r-2"
+                                    )}
+                                    title={slot.notes ? `${slot.title} (${slot.notes})` : slot.title}
+                                  >
+                                    <div className="flex flex-col min-w-0 flex-1 leading-tight">
+                                      <div className="flex items-center gap-1 flex-wrap">
                                         <span
-                                          className="text-[0.52rem] font-bold px-1 rounded bg-white/10 text-white/90 border border-white/15 shrink-0"
-                                          title={`تمتد لـ ${slot.durationHours || 2} ساعات`}
+                                          className={cn(
+                                            "font-bold text-[0.68rem] leading-snug line-clamp-2 break-words",
+                                            (!isFixed && slot.completed) || slot.dropped ? "text-zinc-400 line-through" : colorStyle.text
+                                          )}
                                         >
-                                          ⏱️ {slot.durationHours || 2}س
+                                          {slot.title}
                                         </span>
-                                      )}
-                                      {isOverdue && (
-                                        <span className="text-[0.5rem] font-bold px-1 rounded bg-amber-500/25 text-amber-300 border border-amber-500/30 shrink-0">
-                                          ⏳ فائتة
-                                        </span>
-                                      )}
-                                      {slot.missedReason && OVERDUE_REASONS[slot.missedReason] && (
-                                        <span className="text-[0.5rem] font-bold px-1 rounded bg-purple-500/20 text-purple-300 shrink-0">
-                                          {OVERDUE_REASONS[slot.missedReason].icon}
+                                        {hasMultipleHours && (
+                                          <span
+                                            className="text-[0.52rem] font-bold px-1 rounded bg-white/10 text-white/90 border border-white/15 shrink-0"
+                                            title={`تمتد لـ ${slot.durationHours || 2} ساعات`}
+                                          >
+                                            ⏱️ {slot.durationHours || 2}س
+                                          </span>
+                                        )}
+                                        {isOverdue && (
+                                          <span className="text-[0.5rem] font-bold px-1 rounded bg-amber-500/25 text-amber-300 border border-amber-500/30 shrink-0">
+                                            ⏳ فائتة
+                                          </span>
+                                        )}
+                                        {slot.missedReason && OVERDUE_REASONS[slot.missedReason] && (
+                                          <span className="text-[0.5rem] font-bold px-1 rounded bg-purple-500/20 text-purple-300 shrink-0">
+                                            {OVERDUE_REASONS[slot.missedReason].icon}
+                                          </span>
+                                        )}
+                                      </div>
+                                      {slot.timeLabel && (
+                                        <span className="text-[0.58rem] font-mono text-zinc-300/90 truncate mt-0.5 print:text-zinc-400">
+                                          🕒 {slot.timeLabel}
                                         </span>
                                       )}
                                     </div>
-                                    {slot.timeLabel && (
-                                      <span className="text-[0.58rem] font-mono text-zinc-300/90 truncate mt-0.5 print:text-zinc-400">
-                                        🕒 {slot.timeLabel}
+
+                                    {isFixed ? (
+                                      <span
+                                        className="shrink-0 p-0.5 rounded text-zinc-400/80 opacity-70 print:opacity-100"
+                                        title={slot.type === "work" ? "دوام / عمل ثابت" : "روتين ثابت"}
+                                      >
+                                        {slot.type === "work" ? (
+                                          <Briefcase className="size-2.5" />
+                                        ) : (
+                                          <RotateCcw className="size-2.5" />
+                                        )}
                                       </span>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => handleToggleSlotCompleted(wd.dateStr, hour, slot.id, e)}
+                                        className={cn(
+                                          "size-3.5 shrink-0 rounded grid place-items-center border transition print:hidden mt-0.5",
+                                          slot.completed
+                                            ? "bg-emerald-500 border-emerald-400 text-white"
+                                            : "border-white/20 text-transparent hover:border-white/50"
+                                        )}
+                                        title={slot.completed ? "إلغاء الإنجاز" : "تعليم كمنجز"}
+                                      >
+                                        <Check className="size-2.5 stroke-[3]" />
+                                      </button>
                                     )}
                                   </div>
-
-                                  {isFixed ? (
-                                    <span
-                                      className="shrink-0 p-0.5 rounded text-zinc-400/80 opacity-70 print:opacity-100"
-                                      title={slot.type === "work" ? "دوام / عمل ثابت" : "روتين ثابت"}
-                                    >
-                                      {slot.type === "work" ? (
-                                        <Briefcase className="size-2.5" />
-                                      ) : (
-                                        <RotateCcw className="size-2.5" />
-                                      )}
-                                    </span>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      onClick={(e) => handleToggleSlotCompleted(wd.dateStr, hour, slot.id, e)}
-                                      className={cn(
-                                        "size-3.5 shrink-0 rounded grid place-items-center border transition print:hidden mt-0.5",
-                                        slot.completed
-                                          ? "bg-emerald-500 border-emerald-400 text-white"
-                                          : "border-white/20 text-transparent hover:border-white/50"
-                                      )}
-                                      title={slot.completed ? "إلغاء الإنجاز" : "تعليم كمنجز"}
-                                    >
-                                      <Check className="size-2.5 stroke-[3]" />
-                                    </button>
-                                  )}
-                                </div>
-                              );
-                            })}
+                                );
+                              })
+                            )}
 
                             {/* '+' button to add another task */}
                             {(slots.length > 0 || spannedContinuations.length > 0) && (
