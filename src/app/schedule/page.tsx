@@ -116,15 +116,21 @@ const ROLE_COLOR_PALETTE = [
 ];
 
 
-const HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+const EARLY_HOURS = [0, 1, 2, 3, 4, 5, 6, 7];
+const DAY_HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+const ALL_HOURS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+// Maintain backward compatibility for any direct references
+const HOURS = DAY_HOURS;
 
 function formatHour(h: number): string {
+  if (h === 0) return "12am";
   if (h === 12) return "12pm";
   if (h > 12) return `${h - 12}pm`;
   return `${h}am`;
 }
 
 function formatHourArabic(h: number): string {
+  if (h === 0) return "12:00 منتصف الليل";
   if (h === 12) return "12:00 ظهراً";
   if (h > 12) return `${h - 12}:00 مساءً`;
   return `${h}:00 صباحاً`;
@@ -590,6 +596,53 @@ export default function SchedulePage() {
   // Slot Modal: Expanded Passion Role for inline course lessons
   const [expandedSlotPassionRoleId, setExpandedSlotPassionRoleId] = useState<string | null>(null);
 
+  // Collapsible 24-Hour Schedule (TickTick style: 12 AM - 7 AM sleep / early hours)
+  const [showEarlyHours, setShowEarlyHours] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("bz_schedule_show_early_hours") === "true";
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleEarlyHours = () => {
+    setShowEarlyHours((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("bz_schedule_show_early_hours", String(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  // Set of all lesson IDs already slotted anywhere in this week's schedule (prevent duplicates)
+  const slottedLessonIdsInWeek = useMemo(() => {
+    const set = new Set<string>();
+    Object.values(weekData.slots || {}).forEach((daySlots) => {
+      Object.values(daySlots || {}).forEach((slotsVal) => {
+        const arr = Array.isArray(slotsVal) ? slotsVal : (slotsVal ? [slotsVal] : []);
+        arr.forEach((s) => {
+          if (s.linkedId) set.add(s.linkedId);
+        });
+      });
+    });
+    return set;
+  }, [weekData.slots]);
+
+  // Count of scheduled tasks in early morning / sleep hours (0..7)
+  const earlyHoursSlotCount = useMemo(() => {
+    let count = 0;
+    weekDays.forEach((wd) => {
+      EARLY_HOURS.forEach((h) => {
+        const slots = getSlotsAt(wd.dateStr, h);
+        count += slots.length;
+      });
+    });
+    return count;
+  }, [weekDays, weekData.slots]);
+
+  const visibleHours = showEarlyHours ? ALL_HOURS : DAY_HOURS;
+
   // New Routine Rule Form State (inside Routine Modal)
   const [newRuleTitle, setNewRuleTitle] = useState("");
   const [newRuleType, setNewRuleType] = useState<ScheduleBlockType>("routine");
@@ -703,6 +756,12 @@ export default function SchedulePage() {
         setCurrentWeekKey(targetWeekKey);
       }
 
+      // Synchronize with Study Planner monthly date!
+      const lessonId = patch.linkedId;
+      if (lessonId && state.lessons?.some((l) => l.id === lessonId)) {
+        actions.scheduleLesson(lessonId, targetDate);
+      }
+
       const dateName = weekDays.find((d) => d.dateStr === targetDate)?.name || targetDate;
       toast.success(`تم نقل المهمة بنجاح إلى يوم ${dateName}! 🚀`);
     } else {
@@ -713,6 +772,13 @@ export default function SchedulePage() {
         slotId,
         patch
       );
+
+      // Synchronize with Study Planner monthly date!
+      const lessonId = patch.linkedId;
+      if (lessonId && state.lessons?.some((l) => l.id === lessonId)) {
+        actions.scheduleLesson(lessonId, targetDate);
+      }
+
       toast.success("تم تحديث البلوك الزمني بنجاح");
     }
   };
@@ -779,6 +845,12 @@ export default function SchedulePage() {
           linkedId: editingSlot.linkedId,
         });
       });
+
+      // Synchronize with Study Planner monthly date if linked to a lesson!
+      if (editingSlot.linkedId && selectedDates.length > 0 && state.lessons?.some((l) => l.id === editingSlot.linkedId)) {
+        actions.scheduleLesson(editingSlot.linkedId, selectedDates[0]);
+      }
+
       const daysCountStr = selectedDates.length === 7 ? "كل أيام الأسبوع" : `${selectedDates.length} أيام من الأسبوع`;
       toast.success(`تم تثبيت "${editingSlot.title}" في ${daysCountStr} في تمام ${finalTimeLabel || formatHourArabic(finalHour)} 🚀`);
       setSlotModalOpen(false);
@@ -858,6 +930,12 @@ export default function SchedulePage() {
         durationHours: finalDurationHours,
         linkedId: editingSlot.linkedId,
       });
+
+      // Synchronize with Study Planner monthly date!
+      if (editingSlot.linkedId && state.lessons?.some((l) => l.id === editingSlot.linkedId)) {
+        actions.scheduleLesson(editingSlot.linkedId, editingSlot.date);
+      }
+
       toast.success("تمت إضافة المهمة إلى الجدول بنجاح");
       setSlotModalOpen(false);
       setEditingSlot(null);
@@ -877,6 +955,12 @@ export default function SchedulePage() {
       origHour,
       editingSlot.slotId
     );
+
+    // Free the lesson in Study Planner so it can be scheduled again
+    if (editingSlot.linkedId && state.lessons?.some((l) => l.id === editingSlot.linkedId)) {
+      actions.scheduleLesson(editingSlot.linkedId, null);
+    }
+
     toast.success("تم حذف البلوك الزمني");
     setSlotModalOpen(false);
     setEditingSlot(null);
@@ -885,9 +969,21 @@ export default function SchedulePage() {
   // Toggle slot completion
   const handleToggleSlotCompleted = (dateStr: string, hour: number, slotId: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    actions.toggleScheduleSlotCompleted(currentWeekKey, dateStr, hour, slotId);
     const slots = getSlotsAt(dateStr, hour);
     const slot = slots.find((s) => s.id === slotId);
+    actions.toggleScheduleSlotCompleted(currentWeekKey, dateStr, hour, slotId);
+
+    // Two-Way Sync with Study Planner lesson completion
+    if (slot?.linkedId) {
+      const linkedLesson = state.lessons?.find((l) => l.id === slot.linkedId);
+      if (linkedLesson) {
+        const isNowCompleted = !slot.completed;
+        if (linkedLesson.completed !== isNowCompleted) {
+          actions.toggleLessonComplete(linkedLesson.id);
+        }
+      }
+    }
+
     if (slot && !slot.completed) {
       celebrate("streak");
       toast.success("تم إنجاز المهمة! 🔥");
@@ -902,7 +998,7 @@ export default function SchedulePage() {
 
     weekDays.forEach((wd) => {
       if (wd.dateStr <= todayStr) {
-        for (let h = 8; h <= 23; h++) {
+        for (let h = 0; h <= 23; h++) {
           if (wd.dateStr === todayStr && h >= currentHour) continue;
           const slots = getSlotsAt(wd.dateStr, h);
           slots.forEach((s) => {
@@ -1178,6 +1274,11 @@ export default function SchedulePage() {
           }
         );
 
+        // Synchronize with Study Planner monthly date if linked to a lesson!
+        if (data.linkedId && state.lessons?.some((l) => l.id === data.linkedId)) {
+          actions.scheduleLesson(data.linkedId, dateStr);
+        }
+
         const timeNotice = shifted.newTimeLabel ? ` (${shifted.newTimeLabel})` : ` في تمام ${formatHourArabic(hour)}`;
         toast.success(`تم نقل "${data.title}" بنجاح${timeNotice}! 🚀`);
         return;
@@ -1192,6 +1293,11 @@ export default function SchedulePage() {
           timeLabel: data.timeLabel || undefined,
           linkedId: data.linkedId,
         });
+
+        // Synchronize with Study Planner monthly date if linked to a lesson!
+        if (data.linkedId && state.lessons?.some((l) => l.id === data.linkedId)) {
+          actions.scheduleLesson(data.linkedId, dateStr);
+        }
 
         // Auto-mark as planned in the sidebar
         const targetTitle = data.title.trim();
@@ -1837,7 +1943,7 @@ export default function SchedulePage() {
     weekDays.forEach((wd) => {
       text += `━━━━━━━━━━━━━━━━━━━━\n📌 ${wd.name} (${wd.dateStr}) [طاقة: ${weekData.energyLevels?.[wd.dateStr] || "-"}/10]:\n`;
       let hasTasks = false;
-      HOURS.forEach((h) => {
+      ALL_HOURS.forEach((h) => {
         const slots = getSlotsAt(wd.dateStr, h);
         slots.forEach((s) => {
           hasTasks = true;
@@ -2400,7 +2506,28 @@ export default function SchedulePage() {
 
               {/* Vertical Hours Timeline */}
               <div className="flex flex-col gap-2">
-                {HOURS.map((hour) => {
+                {/* Mobile Early Hours Toggle Banner */}
+                <button
+                  type="button"
+                  onClick={toggleEarlyHours}
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl border border-indigo-500/20 bg-indigo-950/20 text-right text-xs transition cursor-pointer hover:bg-indigo-950/30"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <span>🌙</span>
+                    <span className="font-bold text-indigo-200">ساعات الصباح الباكر والنوم (12 ص - 7 ص)</span>
+                    {earlyHoursSlotCount > 0 && (
+                      <span className="text-[0.6rem] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 px-1.5 py-0.2 rounded-full font-mono">
+                        {earlyHoursSlotCount} مهام
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1 text-[0.65rem] text-indigo-300 font-bold">
+                    <span>{showEarlyHours ? "طي الساعات" : "توسيع 24 س"}</span>
+                    <ChevronDown className={cn("size-3 transition-transform", showEarlyHours && "rotate-180")} />
+                  </div>
+                </button>
+
+                {visibleHours.map((hour) => {
                   const slots = getSlotsAt(activeDateStr, hour);
                   const spannedContinuations = getSpannedSlotContinuation(activeDateStr, hour);
                   const isCurrentHourCell = activeDay.isToday && hour === currentHour;
@@ -3678,7 +3805,39 @@ export default function SchedulePage() {
 
               {/* Hourly Grid Rows with Drag & Drop */}
               <tbody>
-                {HOURS.map((hour) => (
+                {/* Collapsible Early Morning / Sleep Block (12 AM - 7 AM) - TickTick style */}
+                <tr className="border-b border-indigo-500/20 bg-indigo-950/20 hover:bg-indigo-950/30 transition print:hidden">
+                  <td colSpan={8} className="p-0">
+                    <button
+                      type="button"
+                      onClick={toggleEarlyHours}
+                      className="w-full flex items-center justify-between px-3 py-1.5 text-right transition cursor-pointer group/early"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm">🌙</span>
+                        <span className="text-xs font-bold text-indigo-200">
+                          الساعات المبكرة والنوم (12:00 ص - 7:00 ص)
+                        </span>
+                        {earlyHoursSlotCount > 0 ? (
+                          <span className="text-[0.62rem] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full font-mono">
+                            ⚡ {earlyHoursSlotCount} مهام مجدولة
+                          </span>
+                        ) : (
+                          <span className="text-[0.62rem] text-zinc-500">
+                            {showEarlyHours ? "(معروضة للجدولة)" : "(مطوية لتركيز اليوم - اضغط للعرض والتخطيط)"}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1.5 text-xs text-indigo-300 group-hover/early:text-white font-bold">
+                        <span>{showEarlyHours ? "طي الساعات المبكرة" : "توسيع 24 ساعة"}</span>
+                        <ChevronDown className={cn("size-3.5 transition-transform duration-200", showEarlyHours && "rotate-180")} />
+                      </div>
+                    </button>
+                  </td>
+                </tr>
+
+                {visibleHours.map((hour) => (
                   <tr
                     key={`hour-${hour}`}
                     className="border-b border-white/[0.04] hover:bg-white/[0.01] transition print:border-white/10"
@@ -4235,70 +4394,89 @@ export default function SchedulePage() {
                                 </p>
                               ) : (
                                 <div className="flex flex-col gap-1 max-h-36 overflow-y-auto thin-scrollbar pr-0.5">
-                                  {r.uncompletedLessons.map((l) => {
-                                    const isScheduledToday = l.scheduledDate === editingSlot.date;
-                                    const isLessonSelected = editingSlot.title.includes(l.title);
+                                    {r.uncompletedLessons.map((l) => {
+                                      const isAlreadySlotted = slottedLessonIdsInWeek.has(l.id) && !(editingSlot?.slotId && editingSlot?.linkedId === l.id);
+                                      const isScheduledToday = l.scheduledDate === editingSlot.date;
+                                      const isLessonSelected = editingSlot.title.includes(l.title);
 
-                                    return (
-                                      <div
-                                        key={l.id}
-                                        className={cn(
-                                          "flex items-center justify-between gap-1.5 p-1.5 rounded-lg border text-xs transition",
-                                          isScheduledToday
-                                            ? "border-amber-500/40 bg-amber-500/10"
-                                            : "border-white/5 bg-white/[0.02] hover:bg-white/[0.04]"
-                                        )}
-                                      >
-                                        <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                                          <span className="size-4.5 rounded text-[0.58rem] font-mono font-bold bg-white/5 text-zinc-400 flex items-center justify-center shrink-0 border border-white/10">
-                                            {l.order || "•"}
-                                          </span>
-                                          <span className="text-[0.68rem] text-zinc-100 font-bold truncate" title={l.title}>
-                                            {l.title}
-                                          </span>
-                                          {isScheduledToday && (
-                                            <span className="text-[0.55rem] font-bold text-amber-300 bg-amber-500/20 border border-amber-500/40 px-1 py-0.2 rounded shrink-0">
-                                              📅 مجدول لليوم
-                                            </span>
-                                          )}
-                                        </div>
-
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            const coursePrefix = r.course ? `[${r.course.title}] ` : "";
-                                            setEditingSlot({
-                                              ...editingSlot,
-                                              title: `${coursePrefix}${l.title}`,
-                                              type: "study",
-                                              color: r.color || r.course?.color || "violet",
-                                              linkedId: l.id,
-                                              notes: editingSlot.notes || `كورس: ${r.course?.title || ""}`,
-                                            });
-                                            toast.success(`تم اختيار الدرس: "${l.title}"`);
-                                          }}
+                                      return (
+                                        <div
+                                          key={l.id}
                                           className={cn(
-                                            "h-6 px-2 text-[0.62rem] font-bold rounded flex items-center gap-1 transition shrink-0 cursor-pointer",
-                                            isLessonSelected
-                                              ? "bg-emerald-500 text-black border border-emerald-400"
-                                              : "bg-sky-600 hover:bg-sky-500 text-white"
+                                            "flex items-center justify-between gap-1.5 p-1.5 rounded-lg border text-xs transition",
+                                            isAlreadySlotted
+                                              ? "border-emerald-500/30 bg-emerald-950/20 opacity-80"
+                                              : isScheduledToday
+                                              ? "border-amber-500/40 bg-amber-500/10"
+                                              : "border-white/5 bg-white/[0.02] hover:bg-white/[0.04]"
                                           )}
                                         >
-                                          {isLessonSelected ? (
-                                            <>
+                                          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                            <span className="size-4.5 rounded text-[0.58rem] font-mono font-bold bg-white/5 text-zinc-400 flex items-center justify-center shrink-0 border border-white/10">
+                                              {l.order || "•"}
+                                            </span>
+                                            <span className="text-[0.68rem] text-zinc-100 font-bold truncate" title={l.title}>
+                                              {l.title}
+                                            </span>
+                                            {isAlreadySlotted ? (
+                                              <span className="text-[0.55rem] font-bold text-emerald-300 bg-emerald-500/20 border border-emerald-500/40 px-1 py-0.2 rounded shrink-0">
+                                                ✔️ مجدول بالجدول
+                                              </span>
+                                            ) : isScheduledToday ? (
+                                              <span className="text-[0.55rem] font-bold text-amber-300 bg-amber-500/20 border border-amber-500/40 px-1 py-0.2 rounded shrink-0">
+                                                📅 مجدول لليوم
+                                              </span>
+                                            ) : null}
+                                          </div>
+
+                                          {isAlreadySlotted ? (
+                                            <button
+                                              type="button"
+                                              disabled
+                                              className="h-6 px-2 text-[0.62rem] font-bold rounded flex items-center gap-1 bg-emerald-950/40 text-emerald-400 border border-emerald-500/30 opacity-60 cursor-not-allowed shrink-0"
+                                              title="هذا الدرس مجدول بالفعل في الجدول الأسبوعي لتفادي التكرار"
+                                            >
                                               <Check className="size-2.5 stroke-[3]" />
-                                              <span>محدد</span>
-                                            </>
+                                              <span>مجدول ✔️</span>
+                                            </button>
                                           ) : (
-                                            <>
-                                              <Plus className="size-2.5" />
-                                              <span>اختيار</span>
-                                            </>
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                const coursePrefix = r.course ? `[${r.course.title}] ` : "";
+                                                setEditingSlot({
+                                                  ...editingSlot,
+                                                  title: `${coursePrefix}${l.title}`,
+                                                  type: "study",
+                                                  color: r.color || r.course?.color || "violet",
+                                                  linkedId: l.id,
+                                                  notes: editingSlot.notes || `كورس: ${r.course?.title || ""}`,
+                                                });
+                                                toast.success(`تم اختيار الدرس: "${l.title}"`);
+                                              }}
+                                              className={cn(
+                                                "h-6 px-2 text-[0.62rem] font-bold rounded flex items-center gap-1 transition shrink-0 cursor-pointer",
+                                                isLessonSelected
+                                                  ? "bg-emerald-500 text-black border border-emerald-400"
+                                                  : "bg-sky-600 hover:bg-sky-500 text-white"
+                                              )}
+                                            >
+                                              {isLessonSelected ? (
+                                                <>
+                                                  <Check className="size-2.5 stroke-[3]" />
+                                                  <span>محدد</span>
+                                                </>
+                                              ) : (
+                                                <>
+                                                  <Plus className="size-2.5" />
+                                                  <span>اختيار</span>
+                                                </>
+                                              )}
+                                            </button>
                                           )}
-                                        </button>
-                                      </div>
-                                    );
-                                  })}
+                                        </div>
+                                      );
+                                    })}
                                 </div>
                               )}
                             </div>
@@ -4887,7 +5065,7 @@ export default function SchedulePage() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent className="bg-[#12111d] border-white/10">
-                      {HOURS.map((h) => (
+                      {ALL_HOURS.map((h) => (
                         <SelectItem key={h} value={String(h)} className="text-xs">
                           {formatHourArabic(h)}
                         </SelectItem>
@@ -4904,7 +5082,7 @@ export default function SchedulePage() {
                     </SelectTrigger>
                     <SelectContent className="bg-[#12111d] border-white/10">
                       <SelectItem value="none" className="text-xs">ساعة واحدة فقط</SelectItem>
-                      {HOURS.filter((h) => h > parseInt(newRuleHour, 10)).map((h) => (
+                      {ALL_HOURS.filter((h) => h > parseInt(newRuleHour, 10)).map((h) => (
                         <SelectItem key={h} value={String(h)} className="text-xs">
                           إلى {formatHourArabic(h)}
                         </SelectItem>
@@ -6593,6 +6771,7 @@ export default function SchedulePage() {
                   <div className="flex flex-col gap-2 max-h-[55vh] overflow-y-auto pr-1">
                     {lessons.map((lesson) => {
                       const isDone = lesson.completed;
+                      const isAlreadySlotted = slottedLessonIdsInWeek.has(lesson.id);
                       const hasScheduledDate = !!lesson.scheduledDate;
 
                       return (
@@ -6602,6 +6781,8 @@ export default function SchedulePage() {
                             "flex items-center justify-between gap-2.5 p-2.5 rounded-xl border transition",
                             isDone
                               ? "border-emerald-500/20 bg-emerald-950/10 text-zinc-400"
+                              : isAlreadySlotted
+                              ? "border-emerald-500/30 bg-emerald-950/20"
                               : "border-white/10 bg-white/[0.02] hover:border-sky-500/30"
                           )}
                         >
@@ -6609,12 +6790,12 @@ export default function SchedulePage() {
                             <span
                               className={cn(
                                 "size-5.5 rounded-md flex items-center justify-center shrink-0 text-[0.68rem] font-bold",
-                                isDone
+                                isDone || isAlreadySlotted
                                   ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
                                   : "bg-white/5 text-zinc-300 border border-white/10 font-mono"
                               )}
                             >
-                              {isDone ? "✓" : (lesson.order || "•")}
+                              {isDone ? "✓" : isAlreadySlotted ? "✔" : (lesson.order || "•")}
                             </span>
                             <div className="flex flex-col min-w-0 flex-1">
                               <span
@@ -6626,48 +6807,61 @@ export default function SchedulePage() {
                               >
                                 {lesson.title}
                               </span>
-                              {hasScheduledDate && (
+                              {isAlreadySlotted ? (
+                                <span className="text-[0.62rem] text-emerald-400 font-mono">
+                                  ⚡ مجدول بالجدول الأسبوعي
+                                </span>
+                              ) : hasScheduledDate ? (
                                 <span className="text-[0.62rem] text-sky-300 font-mono">
                                   📅 مجدول بالمخطط: {lesson.scheduledDate}
                                 </span>
-                              )}
+                              ) : null}
                             </div>
                           </div>
 
-                          {/* Quick Scheduler Buttons */}
+                          {/* Quick Scheduler Buttons or Slotted Badge */}
                           <div className="flex items-center gap-1.5 shrink-0">
-                            <Button
-                              size="sm"
-                              onClick={() => {
-                                handleScheduleLessonIntoWeek(
-                                  lesson.id,
-                                  lesson.title,
-                                  courseLessonTargetDay,
-                                  parseInt(courseLessonTargetHour, 10),
-                                  courseLessonsModal.color
-                                );
-                              }}
-                              className="h-7 px-2.5 bg-sky-600 hover:bg-sky-500 text-white text-[0.68rem] font-bold gap-1 shadow-sm"
-                              title="تسكين في اليوم والساعة المحددة بالشريط السريع"
-                            >
-                              <Plus className="size-3" />
-                              <span>تسكين</span>
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => {
-                                handleAutoSlotLesson(
-                                  lesson,
-                                  courseLessonTargetDay,
-                                  courseLessonsModal.color
-                                );
-                              }}
-                              className="h-7 px-2 border-sky-500/30 bg-sky-500/10 text-sky-200 hover:bg-sky-500/20 text-[0.62rem] font-bold"
-                              title="تسكين تلقائي في أول ساعة شاغرة باليوم المحدد"
-                            >
-                              <span>⚡ أول فراغ</span>
-                            </Button>
+                            {isAlreadySlotted ? (
+                              <span className="h-7 px-2.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[0.68rem] font-bold flex items-center gap-1">
+                                <Check className="size-3 stroke-[3]" />
+                                <span>مجدول بالأسبوع ✔️</span>
+                              </span>
+                            ) : (
+                              <>
+                                <Button
+                                  size="sm"
+                                  onClick={() => {
+                                    handleScheduleLessonIntoWeek(
+                                      lesson.id,
+                                      lesson.title,
+                                      courseLessonTargetDay,
+                                      parseInt(courseLessonTargetHour, 10),
+                                      courseLessonsModal.color
+                                    );
+                                  }}
+                                  className="h-7 px-2.5 bg-sky-600 hover:bg-sky-500 text-white text-[0.68rem] font-bold gap-1 shadow-sm"
+                                  title="تسكين في اليوم والساعة المحددة بالشريط السريع"
+                                >
+                                  <Plus className="size-3" />
+                                  <span>تسكين</span>
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => {
+                                    handleAutoSlotLesson(
+                                      lesson,
+                                      courseLessonTargetDay,
+                                      courseLessonsModal.color
+                                    );
+                                  }}
+                                  className="h-7 px-2 border-sky-500/30 bg-sky-500/10 text-sky-200 hover:bg-sky-500/20 text-[0.62rem] font-bold"
+                                  title="تسكين تلقائي في أول ساعة شاغرة باليوم المحدد"
+                                >
+                                  <span>⚡ أول فراغ</span>
+                                </Button>
+                              </>
+                            )}
                           </div>
                         </div>
                       );

@@ -800,10 +800,44 @@ function NavLinks({ collapsed = false, onNavigate }: { collapsed?: boolean; onNa
     return true;
   };
 
-  const visibleGroups = NAV_GROUPS.map(g => ({
-    ...g,
-    items: g.items.filter(i => isEnabled(i.href) || i.href === '/app' || i.href === '/profile')
-  })).filter(g => g.items.length > 0);
+  const [customNavOrder, setCustomNavOrder] = useState<Record<string, string[]> | null>(null);
+
+  useEffect(() => {
+    const loadOrder = () => {
+      try {
+        const saved = localStorage.getItem("bz_nav_custom_order");
+        if (saved) setCustomNavOrder(JSON.parse(saved));
+        else setCustomNavOrder(null);
+      } catch {
+        setCustomNavOrder(null);
+      }
+    };
+    loadOrder();
+    window.addEventListener("bz:nav-order-changed", loadOrder);
+    window.addEventListener("storage", loadOrder);
+    return () => {
+      window.removeEventListener("bz:nav-order-changed", loadOrder);
+      window.removeEventListener("storage", loadOrder);
+    };
+  }, []);
+
+  const visibleGroups = useMemo(() => {
+    return NAV_GROUPS.map((g) => {
+      let items = g.items.filter((i) => isEnabled(i.href) || i.href === "/app" || i.href === "/profile");
+      if (customNavOrder && customNavOrder[g.group]) {
+        const order = customNavOrder[g.group];
+        items = [...items].sort((a, b) => {
+          const idxA = order.indexOf(a.href);
+          const idxB = order.indexOf(b.href);
+          if (idxA === -1 && idxB === -1) return 0;
+          if (idxA === -1) return 1;
+          if (idxB === -1) return -1;
+          return idxA - idxB;
+        });
+      }
+      return { ...g, items };
+    }).filter((g) => g.items.length > 0);
+  }, [customNavOrder, state.settings?.sections]);
 
   return (
     <nav className="flex flex-col gap-5">

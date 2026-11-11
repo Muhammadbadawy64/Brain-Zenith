@@ -3,10 +3,12 @@ import { DeviceNotificationSettings } from "@/components/device-notification-set
 import { DigestSettings } from "@/components/digest-settings";
 import { LevelsCard } from "@/components/levels-dialog";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { motion } from "framer-motion";
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   BookOpen,
   CalendarDays,
   CalendarClock,
@@ -18,6 +20,7 @@ import {
   Mail,
   Monitor,
   Puzzle,
+  RotateCcw,
   Save,
   ShieldCheck,
   Sparkles,
@@ -138,6 +141,44 @@ export default function ProfilePage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [avatarLoading, setAvatarLoading] = useState(false);
   const currentAvatar = state.user.avatarUrl || authUser?.avatarUrl || "";
+
+  // Section Ordering & Customization
+  const [customNavOrder, setCustomNavOrder] = useState<Record<string, string[]>>({});
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("bz_nav_custom_order");
+      if (saved) setCustomNavOrder(JSON.parse(saved));
+    } catch {}
+  }, []);
+
+  const handleMoveSection = (groupName: string, itemHref: string, direction: "up" | "down", currentHrefs: string[]) => {
+    const list = [...currentHrefs];
+    const idx = list.indexOf(itemHref);
+    if (idx === -1) return;
+    const targetIdx = direction === "up" ? idx - 1 : idx + 1;
+    if (targetIdx < 0 || targetIdx >= list.length) return;
+
+    const [moved] = list.splice(idx, 1);
+    list.splice(targetIdx, 0, moved);
+
+    const nextOrder = { ...customNavOrder, [groupName]: list };
+    setCustomNavOrder(nextOrder);
+    try {
+      localStorage.setItem("bz_nav_custom_order", JSON.stringify(nextOrder));
+      window.dispatchEvent(new Event("bz:nav-order-changed"));
+    } catch {}
+    toast.success("تم تحديث ترتيب القسم في القائمة الجانبية بنجاح ⚡");
+  };
+
+  const handleResetSectionOrder = () => {
+    setCustomNavOrder({});
+    try {
+      localStorage.removeItem("bz_nav_custom_order");
+      window.dispatchEvent(new Event("bz:nav-order-changed"));
+    } catch {}
+    toast.success("تمت استعادة الترتيب الافتراضي لجميع الأقسام بنجاح! ✨");
+  };
 
   const saveProfile = async () => {
     const trimmedName = name.trim();
@@ -757,67 +798,198 @@ export default function ProfilePage() {
         </motion.div>
       )}
 
-      {/* Features Tab */}
+      {/* Features & Navigation Tab */}
       {tab === "features" && (
         <motion.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          className="flex flex-col gap-4"
+          className="flex flex-col gap-6"
         >
           <GlassCard className="flex flex-col gap-4">
-            <div className="flex items-center gap-2">
-              <span className="grid size-8 place-items-center rounded-lg bg-sky-500/15 text-sky-300">
-                <LayoutDashboard className="size-4" />
-              </span>
-              <div>
-                <div className="font-black">الأقسام والميزات</div>
-                <div className="text-[0.65rem] text-zinc-400">عطل أي قسم مش محتاجه حالياً عشان تقلل التشتت وتركز، وتقدر تفعله تاني في أي وقت.</div>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="grid size-8 place-items-center rounded-lg bg-sky-500/15 text-sky-300">
+                  <LayoutDashboard className="size-4" />
+                </span>
+                <div>
+                  <div className="font-black text-white">ترتيب الأقسام وتخصيص القائمة الجانبية</div>
+                  <div className="text-[0.68rem] text-zinc-400">
+                    رتب الأقسام بالأسهم (↑ ↓) لتناسب روتينك، أو عطل أي قسم لا تحتاجه حالياً للتركيز وتقليل التشتت.
+                  </div>
+                </div>
               </div>
+
+              <button
+                type="button"
+                onClick={handleResetSectionOrder}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-xs font-bold text-zinc-300 hover:text-white transition cursor-pointer self-start sm:self-auto shrink-0"
+              >
+                <RotateCcw className="size-3 text-sky-400" />
+                <span>استعادة الترتيب الافتراضي</span>
+              </button>
             </div>
+
             <div className="h-px bg-white/5" />
-            
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+
+            {/* Groups */}
+            <div className="flex flex-col gap-6">
               {[
-                { id: "compass", name: "البوصلة", desc: "خطة تركيزك وتوجيهك عند التشتت", icon: Compass },
-                { id: "passion", name: "محرك الشغف", desc: "اكتشاف اهتماماتك ومساراتك", icon: Flame },
-                { id: "experiments", name: "المختبر", desc: "تجارب ومشاريع استكشاف الشغف", icon: FlaskConical },
-                { id: "incubator", name: "الحضانة", desc: "تنمية أفكارك ومشروعاتك", icon: Flower2 },
-                { id: "message", name: "الرسالة", desc: "جدار الأدلة وبناء الرسالة", icon: Wand2 },
-                { id: "persona", name: "التطور", desc: "نسختك الحالية والمستهدفة وعادات البيرسونا", icon: Sparkles },
-                { id: "problems", name: "بنك المشاكل", desc: "حل المشكلات والتحديات الحقيقية", icon: Puzzle },
-                { id: "goals", name: "الأهداف", desc: "أهدافك الاستراتيجية وتتبعها", icon: Target },
-                { id: "priorities", name: "أولوياتي", desc: "ترتيب أولويات وإيقاع اليوم والأسبوع", icon: ListTodo },
-                { id: "skills", name: "المهارات", desc: "تطور مهاراتك وشجرة الكفاءات", icon: TrendingUp },
-                { id: "planner", name: "مخطط الدراسة", desc: "الكورسات والدروس والتقويم الدراسي", icon: CalendarDays },
-                { id: "schedule", name: "الجدول الأسبوعي", desc: "تخطيط البلوكات الزمنية وميزان الطاقة", icon: CalendarClock },
-                { id: "wheel", name: "عجلة الحياة", desc: "توازن وتقييم أبعاد حياتك", icon: CircleDot },
-                { id: "values", name: "لوحة القيم", desc: "مبادئك وقيمك الحاكمة", icon: Gem },
-                { id: "journal", name: "اليوميات", desc: "تأملاتك وتدوينك اليومي", icon: BookText },
-                { id: "review", name: "المراجعة الأسبوعية", desc: "تصفية ذهنك وتقييم أسبوعك", icon: Radar },
-                { id: "streak", name: "الاستمرارية والشعلة", desc: "شعلة العادات وسجل الإنجاز والـ XP", icon: Flame },
-                { id: "library", name: "المكتبة", desc: "محتواك ومصادرك المعرفية", icon: BookOpen },
-                { id: "studio", name: "الاستوديو", desc: "صناعة المحتوى وهوية البراند", icon: Clapperboard },
-                { id: "books", name: "الكتب", desc: "قائمة الكتب ومعدل القراءة", icon: BookMarked },
-              ].map((sec) => {
-                const isEnabled = state.settings?.sections?.[sec.id] !== false;
+                {
+                  group: "نظرة عامة",
+                  color: "text-sky-300",
+                  badge: "bg-sky-500/15 border-sky-500/30 text-sky-300",
+                  items: [
+                    { id: "app", href: "/app", name: "المركز", desc: "لوحة التحكم الرئيسية والمؤشرات", icon: LayoutDashboard },
+                    { id: "compass", href: "/compass", name: "البوصلة", desc: "خطة تركيزك وتوجيهك عند التشتت", icon: Compass },
+                  ],
+                },
+                {
+                  group: "الشغف والرسالة",
+                  color: "text-amber-300",
+                  badge: "bg-amber-500/15 border-amber-500/30 text-amber-300",
+                  items: [
+                    { id: "passion", href: "/passion", name: "محرك الشغف", desc: "اكتشاف اهتماماتك ومساراتك", icon: Flame },
+                    { id: "experiments", href: "/experiments", name: "المختبر", desc: "تجارب ومشاريع استكشاف الشغف", icon: FlaskConical },
+                    { id: "incubator", href: "/incubator", name: "الحضانة", desc: "تنمية أفكارك ومشروعاتك", icon: Flower2 },
+                    { id: "message", href: "/message", name: "الرسالة", desc: "جدار الأدلة وبناء الرسالة", icon: Wand2 },
+                  ],
+                },
+                {
+                  group: "النمو",
+                  color: "text-violet-300",
+                  badge: "bg-violet-500/15 border-violet-500/30 text-violet-300",
+                  items: [
+                    { id: "persona", href: "/persona", name: "التطور", desc: "نسختك الحالية والمستهدفة وعادات البيرسونا", icon: Sparkles },
+                    { id: "problems", href: "/problems", name: "بنك المشاكل", desc: "حل المشكلات والتحديات الحقيقية", icon: Puzzle },
+                    { id: "goals", href: "/goals", name: "الأهداف", desc: "أهدافك الاستراتيجية وتتبعها", icon: Target },
+                    { id: "priorities", href: "/priorities", name: "أولوياتي", desc: "ترتيب أولويات وإيقاع اليوم والأسبوع", icon: ListTodo },
+                    { id: "skills", href: "/skills", name: "المهارات", desc: "تطور مهاراتك وشجرة الكفاءات", icon: TrendingUp },
+                    { id: "planner", href: "/planner", name: "مخطط الدراسة", desc: "الكورسات والدروس والتقويم الدراسي", icon: CalendarDays },
+                    { id: "schedule", href: "/schedule", name: "الجدول الأسبوعي", desc: "تخطيط البلوكات الزمنية وميزان الطاقة", icon: CalendarClock },
+                    { id: "wheel", href: "/wheel", name: "عجلة الحياة", desc: "توازن وتقييم أبعاد حياتك", icon: CircleDot },
+                    { id: "values", href: "/values", name: "لوحة القيم", desc: "مبادئك وقيمك الحاكمة", icon: Gem },
+                    { id: "journal", href: "/journal", name: "اليوميات", desc: "تأملاتك وتدوينك اليومي", icon: BookText },
+                    { id: "review", href: "/review", name: "المراجعة الأسبوعية", desc: "تصفية ذهنك وتقييم أسبوعك", icon: Radar },
+                    { id: "streak", href: "/streak", name: "الاستمرارية والشعلة", desc: "شعلة العادات وسجل الإنجاز والـ XP", icon: Flame },
+                  ],
+                },
+                {
+                  group: "الإصدار",
+                  color: "text-emerald-300",
+                  badge: "bg-emerald-500/15 border-emerald-500/30 text-emerald-300",
+                  items: [
+                    { id: "library", href: "/library", name: "المكتبة", desc: "محتواك ومصادرك المعرفية", icon: BookOpen },
+                    { id: "studio", href: "/studio", name: "الاستوديو", desc: "صناعة المحتوى وهوية البراند", icon: Clapperboard },
+                    { id: "books", href: "/books", name: "الكتب", desc: "قائمة الكتب ومعدل القراءة", icon: BookMarked },
+                  ],
+                },
+              ].map((g) => {
+                const orderedHrefs = customNavOrder[g.group] || g.items.map((i) => i.href);
+                const sortedItems = [...g.items].sort((a, b) => {
+                  const idxA = orderedHrefs.indexOf(a.href);
+                  const idxB = orderedHrefs.indexOf(b.href);
+                  if (idxA === -1 && idxB === -1) return 0;
+                  if (idxA === -1) return 1;
+                  if (idxB === -1) return -1;
+                  return idxA - idxB;
+                });
+
                 return (
-                  <div key={sec.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-3 transition-colors hover:bg-white/[0.04]">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span className={cn("grid size-8 shrink-0 place-items-center rounded-lg bg-white/5 transition-colors", isEnabled ? "text-violet-300" : "text-zinc-500")}>
-                        <sec.icon className="size-3.5" />
+                  <div key={g.group} className="flex flex-col gap-2.5">
+                    <div className="flex items-center gap-2">
+                      <span className={cn("text-xs font-black px-2 py-0.5 rounded-full border", g.badge)}>
+                        {g.group}
                       </span>
-                      <div className="min-w-0">
-                        <div className={cn("text-sm font-bold transition-colors", isEnabled ? "text-zinc-200" : "text-zinc-500")}>{sec.name}</div>
-                        <div className="text-xs text-zinc-500">{sec.desc}</div>
-                      </div>
+                      <span className="text-[0.62rem] text-zinc-500">({sortedItems.length} أقسام)</span>
                     </div>
-                    <Switch
-                      checked={isEnabled}
-                      onCheckedChange={(v) => {
-                        const current = state.settings?.sections || {};
-                        actions.setSettings({ sections: { ...current, [sec.id]: !!v } });
-                      }}
-                    />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {sortedItems.map((sec, idx) => {
+                        const isApp = sec.id === "app";
+                        const isEnabled = isApp || state.settings?.sections?.[sec.id] !== false;
+                        const canMoveUp = idx > 0;
+                        const canMoveDown = idx < sortedItems.length - 1;
+
+                        return (
+                          <div
+                            key={sec.id}
+                            className={cn(
+                              "flex items-center justify-between gap-2.5 rounded-xl border p-2.5 transition",
+                              isEnabled
+                                ? "border-white/10 bg-white/[0.02] hover:bg-white/[0.04]"
+                                : "border-white/5 bg-black/40 opacity-60"
+                            )}
+                          >
+                            {/* Reorder Buttons (Up & Down) */}
+                            <div className="flex flex-col gap-0.5 shrink-0">
+                              <button
+                                type="button"
+                                disabled={!canMoveUp}
+                                onClick={() => handleMoveSection(g.group, sec.href, "up", orderedHrefs)}
+                                className={cn(
+                                  "size-5 rounded flex items-center justify-center transition",
+                                  canMoveUp
+                                    ? "text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer"
+                                    : "text-zinc-700 cursor-not-allowed opacity-30"
+                                )}
+                                title="تحريك لأعلى"
+                              >
+                                <ArrowUp className="size-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!canMoveDown}
+                                onClick={() => handleMoveSection(g.group, sec.href, "down", orderedHrefs)}
+                                className={cn(
+                                  "size-5 rounded flex items-center justify-center transition",
+                                  canMoveDown
+                                    ? "text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer"
+                                    : "text-zinc-700 cursor-not-allowed opacity-30"
+                                )}
+                                title="تحريك لأسفل"
+                              >
+                                <ArrowDown className="size-3" />
+                              </button>
+                            </div>
+
+                            <div className="flex min-w-0 items-center gap-2.5 flex-1">
+                              <span
+                                className={cn(
+                                  "grid size-8 shrink-0 place-items-center rounded-lg transition",
+                                  isEnabled ? "bg-white/5 text-sky-300 border border-white/10" : "bg-white/[0.02] text-zinc-600"
+                                )}
+                              >
+                                <sec.icon className="size-4" />
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                  <span className={cn("text-xs font-bold truncate", isEnabled ? "text-zinc-100" : "text-zinc-500")}>
+                                    {sec.name}
+                                  </span>
+                                  {isApp && (
+                                    <span className="text-[0.55rem] text-zinc-500 bg-white/5 px-1 py-0.2 rounded font-mono">
+                                      أساسي
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[0.62rem] text-zinc-400 truncate">{sec.desc}</div>
+                              </div>
+                            </div>
+
+                            <div className="shrink-0">
+                              <Switch
+                                disabled={isApp}
+                                checked={isEnabled}
+                                onCheckedChange={(v) => {
+                                  const current = state.settings?.sections || {};
+                                  actions.setSettings({ sections: { ...current, [sec.id]: !!v } });
+                                }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 );
               })}
