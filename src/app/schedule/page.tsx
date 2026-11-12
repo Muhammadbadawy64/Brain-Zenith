@@ -1759,6 +1759,7 @@ export default function SchedulePage() {
 
     let totalSlots = 0;
     let completedSlots = 0;
+    let fixedRoutineSlots = 0;
     const dayCompletedCounts: Record<string, number> = {};
 
     selectedAnalyticsWeekDays.forEach((wd) => {
@@ -1767,6 +1768,13 @@ export default function SchedulePage() {
       Object.values(hourSlots).forEach((slotVal) => {
         const arr = Array.isArray(slotVal) ? slotVal : slotVal ? [slotVal as any] : [];
         arr.forEach((s) => {
+          // Work and routine blocks are fixed time anchors, not actionable tasks to check off
+          const isFixed = s.type === "work" || s.type === "routine";
+          if (isFixed) {
+            fixedRoutineSlots++;
+            return;
+          }
+
           totalSlots++;
           if (s.completed) {
             completedSlots++;
@@ -1794,6 +1802,8 @@ export default function SchedulePage() {
       Object.values(prevSlots).forEach((slotVal) => {
         const arr = Array.isArray(slotVal) ? slotVal : slotVal ? [slotVal as any] : [];
         arr.forEach((s) => {
+          const isFixed = s.type === "work" || s.type === "routine";
+          if (isFixed) return;
           if (s.completed) prevCompleted++;
         });
       });
@@ -1863,6 +1873,7 @@ export default function SchedulePage() {
       lowDaysCount,
       totalSlots,
       completedSlots,
+      fixedRoutineSlots,
       completionRate,
       highestDay,
       lowestDay,
@@ -6450,6 +6461,11 @@ export default function SchedulePage() {
                   </span>
                   <span className="block text-[0.55rem] text-emerald-400 mt-0.5">
                     {selectedWeekEnergyHealth.completionRate}% مكتمل
+                    {selectedWeekEnergyHealth.fixedRoutineSlots > 0 && (
+                      <span className="text-zinc-500 font-sans block text-[0.52rem] mt-0.5">
+                        (+{selectedWeekEnergyHealth.fixedRoutineSlots} خانة روتين وثوابت)
+                      </span>
+                    )}
                   </span>
                 </div>
               </div>
