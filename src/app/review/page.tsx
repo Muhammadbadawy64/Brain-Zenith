@@ -27,6 +27,7 @@ import {
 import { useBrain } from "@/components/store";
 import { startOfWeek, addDays, today } from "@/lib/db";
 import { weeklyReviewStreak } from "@/lib/derive";
+import { getPrayerIndex } from "@/lib/actions";
 import {
   WeeklyReview,
   WeeklyReviewStatsSummary,
@@ -252,22 +253,77 @@ export default function WeeklyReviewPage() {
 
     (state.priorities || []).forEach((p) => {
       if (p.archived) return;
-      const completedDatesInWeek = (p.completedDates || []).filter((d) => weekDateSet.has(d));
-      let maxDays = completedDatesInWeek.length;
-      if (p.goals && p.goals.length > 0) {
-        p.goals.forEach((g) => {
-          const gCompleted = (g.completedDates || []).filter((d) => weekDateSet.has(d)).length;
-          if (gCompleted > maxDays) maxDays = gCompleted;
+      const pTitle = (p.title || "").toLowerCase();
+      const isPrayerOrSpiritual =
+        pTitle.includes("ربنا") ||
+        pTitle.includes("الله") ||
+        pTitle.includes("صلاة") ||
+        pTitle.includes("صلوات") ||
+        pTitle.includes("دين") ||
+        pTitle.includes("عبادة") ||
+        p.dailyTargetCount === 5 ||
+        (p.goals || []).some((g) => {
+          const gt = (g.title || "").toLowerCase();
+          return (
+            gt.includes("صلاة") ||
+            gt.includes("صلوات") ||
+            gt.includes("ربنا") ||
+            gt.includes("الله") ||
+            gt.includes("عبادة") ||
+            g.dailyTargetCount === 5
+          );
         });
-      }
 
-      if (maxDays > 0) {
+      // Gather all unique active dates in this week
+      const activeDays = new Set<string>();
+
+      weekDaysArr.forEach((dateStr) => {
+        // 1. Direct priority completedDates
+        if ((p.completedDates || []).includes(dateStr)) {
+          activeDays.add(dateStr);
+        }
+        // 2. Direct priority dailyCompletions > 0
+        if ((p.dailyCompletions?.[dateStr] || 0) > 0) {
+          activeDays.add(dateStr);
+        }
+        // 3. Goal completedDates or dailyCompletions > 0
+        (p.goals || []).forEach((g) => {
+          if ((g.completedDates || []).includes(dateStr)) {
+            activeDays.add(dateStr);
+          }
+          if ((g.dailyCompletions?.[dateStr] || 0) > 0) {
+            activeDays.add(dateStr);
+          }
+        });
+        // 4. If prayer / spiritual priority, also check schedule slots for prayer activity on this day
+        if (isPrayerOrSpiritual) {
+          Object.values(allSchedules).forEach((wk) => {
+            const daySlots = wk.slots?.[dateStr];
+            if (!daySlots) return;
+            Object.values(daySlots).forEach((slotVal) => {
+              const arr: WeeklyScheduleSlot[] = Array.isArray(slotVal)
+                ? (slotVal as WeeklyScheduleSlot[])
+                : slotVal
+                ? [slotVal as WeeklyScheduleSlot]
+                : [];
+              arr.forEach((s) => {
+                if (s.completed && (s.type === "prayer" || getPrayerIndex(s.title) !== null)) {
+                  activeDays.add(dateStr);
+                }
+              });
+            });
+          });
+        }
+      });
+
+      const daysCompleted = activeDays.size;
+      if (daysCompleted > 0) {
         priorityStats.push({
           id: p.id,
           title: p.title,
           level: p.level,
-          daysCompleted: maxDays,
-          percentage: Math.round((maxDays / 7) * 100),
+          daysCompleted,
+          percentage: Math.round((daysCompleted / 7) * 100),
         });
       }
     });

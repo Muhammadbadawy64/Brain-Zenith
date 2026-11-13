@@ -2649,7 +2649,7 @@ function syncPriorityPrayerToSchedule(
     if (!daySlots) return;
 
     Object.values(daySlots).forEach((sVal) => {
-      const arr: WeeklyScheduleSlot[] = Array.isArray(sVal) ? sVal : sVal ? [sVal as any] : [];
+      const arr: WeeklyScheduleSlot[] = Array.isArray(sVal) ? sVal : sVal ? [sVal as WeeklyScheduleSlot] : [];
       arr.forEach((slot) => {
         const pIdx = getPrayerIndex(slot.title);
         if (pIdx !== null || slot.type === "prayer") {
@@ -2676,7 +2676,7 @@ function syncSchedulePrayerToPriorities(state: BrainState, date: string, week: W
   const prayerSlots: { slot: WeeklyScheduleSlot; pIndex: number }[] = [];
 
   Object.values(daySlots).forEach((sVal) => {
-    const sArr: WeeklyScheduleSlot[] = Array.isArray(sVal) ? sVal : sVal ? [sVal as any] : [];
+    const sArr: WeeklyScheduleSlot[] = Array.isArray(sVal) ? sVal : sVal ? [sVal as WeeklyScheduleSlot] : [];
     sArr.forEach((s) => {
       const idx = getPrayerIndex(s.title);
       if (idx !== null || s.type === "prayer") {
@@ -2688,18 +2688,24 @@ function syncSchedulePrayerToPriorities(state: BrainState, date: string, week: W
   const completedCount = prayerSlots.filter((ps) => ps.slot.completed).length;
 
   state.priorities.forEach((p) => {
-    const pTitle = p.title || "";
+    const pTitle = (p.title || "").toLowerCase();
     const isFivePrayers =
       p.dailyTargetCount === 5 ||
       pTitle.includes("الصلوات") ||
       pTitle.includes("صلوات") ||
-      pTitle.includes("الصلوات الخمس");
+      pTitle.includes("الصلوات الخمس") ||
+      pTitle.includes("صلاة") ||
+      pTitle.includes("ربنا") ||
+      pTitle.includes("الله") ||
+      pTitle.includes("دين") ||
+      pTitle.includes("عبادة");
 
     if (isFivePrayers) {
       if (!p.dailyCompletions) p.dailyCompletions = {};
       if (!p.completedDates) p.completedDates = [];
       p.dailyCompletions[date] = completedCount;
-      if (completedCount >= (p.dailyTargetCount || 5)) {
+      const targetThreshold = Math.min(p.dailyTargetCount || 5, prayerSlots.length > 0 ? prayerSlots.length : 1);
+      if (completedCount >= targetThreshold || completedCount >= 1) {
         if (!p.completedDates.includes(date)) p.completedDates.push(date);
       } else {
         p.completedDates = p.completedDates.filter((d) => d !== date);
@@ -2723,18 +2729,24 @@ function syncSchedulePrayerToPriorities(state: BrainState, date: string, week: W
     }
 
     (p.goals || []).forEach((g) => {
-      const gTitle = g.title || "";
+      const gTitle = (g.title || "").toLowerCase();
       const isGoalFivePrayers =
         g.dailyTargetCount === 5 ||
         gTitle.includes("الصلوات") ||
         gTitle.includes("صلوات") ||
-        gTitle.includes("الصلوات الخمس");
+        gTitle.includes("الصلوات الخمس") ||
+        gTitle.includes("صلاة") ||
+        gTitle.includes("ربنا") ||
+        gTitle.includes("الله") ||
+        gTitle.includes("دين") ||
+        gTitle.includes("عبادة");
 
       if (isGoalFivePrayers) {
         if (!g.dailyCompletions) g.dailyCompletions = {};
         if (!g.completedDates) g.completedDates = [];
         g.dailyCompletions[date] = completedCount;
-        if (completedCount >= (g.dailyTargetCount || 5)) {
+        const targetThreshold = Math.min(g.dailyTargetCount || 5, prayerSlots.length > 0 ? prayerSlots.length : 1);
+        if (completedCount >= targetThreshold || completedCount >= 1) {
           if (!g.completedDates.includes(date)) g.completedDates.push(date);
         } else {
           g.completedDates = g.completedDates.filter((d) => d !== date);
