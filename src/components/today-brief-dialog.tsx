@@ -38,6 +38,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { ARABIC_MONTHS, celebrate } from "@/components/ui-extras";
 import { cn } from "@/lib/utils";
+import { isFixedScheduleSlot } from "@/lib/actions";
 import type { CheckinStatus, PriorityLevel, PriorityTimeBlock, WeeklyScheduleSlot } from "@/lib/types";
 
 const WEEKDAYS = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
@@ -351,11 +352,11 @@ export function TodayBriefDialog({
   }, [state.priorities, now, td]);
 
   const actionableScheduleSlots = useMemo(() => {
-    return todayScheduleSlots.filter((s) => s.slot.type !== "work" && s.slot.type !== "routine");
+    return todayScheduleSlots.filter((s) => !isFixedScheduleSlot(s.slot));
   }, [todayScheduleSlots]);
 
   const fixedScheduleSlots = useMemo(() => {
-    return todayScheduleSlots.filter((s) => s.slot.type === "work" || s.slot.type === "routine");
+    return todayScheduleSlots.filter((s) => isFixedScheduleSlot(s.slot));
   }, [todayScheduleSlots]);
 
   const totalLessons = todayLessons.length;

@@ -78,6 +78,7 @@ import {
   DEFAULT_ROUTINE_RULES,
   uid,
 } from "@/lib/db";
+import { isFixedScheduleSlot } from "@/lib/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -296,12 +297,12 @@ const BLOCK_TYPES: Record<
     border: "border-fuchsia-500/40",
   },
   custom: {
-    label: "مخصص",
+    label: "مهمة عامة / مخصصة",
     icon: Target,
-    defaultColor: "indigo",
-    bg: "bg-indigo-500/20",
-    text: "text-indigo-300",
-    border: "border-indigo-500/40",
+    defaultColor: "violet",
+    bg: "bg-violet-500/20",
+    text: "text-violet-300",
+    border: "border-violet-500/40",
   },
 };
 
@@ -358,7 +359,7 @@ export const OVERDUE_REASONS: Record<
 };
 
 export const isSlotOverdue = (dateStr: string, hour: number, slot: WeeklyScheduleSlot): boolean => {
-  if (slot.type === "work" || slot.type === "routine") return false;
+  if (isFixedScheduleSlot(slot)) return false;
   if (slot.completed || slot.dropped) return false;
 
   const todayStr = today();
@@ -709,14 +710,14 @@ export default function SchedulePage() {
     defaultTimeLabel = "",
     defaultColor?: string
   ) => {
-    const bType = defaultType || "work";
+    const bType = defaultType || "custom";
     const parsed = parseTimeLabelTo24(defaultTimeLabel, hour);
     setEditingSlot({
       date: dateStr,
       hour,
       title: defaultTitle,
       type: bType,
-      color: defaultColor || BLOCK_TYPES[bType]?.defaultColor || "sky",
+      color: defaultColor || BLOCK_TYPES[bType]?.defaultColor || "violet",
       timeLabel: defaultTimeLabel,
       startTime: parsed.start,
       endTime: parsed.end,
@@ -1766,10 +1767,10 @@ export default function SchedulePage() {
       dayCompletedCounts[wd.dateStr] = 0;
       const hourSlots = selectedAnalyticsWeekData.slots?.[wd.dateStr] || {};
       Object.values(hourSlots).forEach((slotVal) => {
-        const arr = Array.isArray(slotVal) ? slotVal : slotVal ? [slotVal as any] : [];
+        const arr: WeeklyScheduleSlot[] = Array.isArray(slotVal) ? slotVal : slotVal ? [slotVal as WeeklyScheduleSlot] : [];
         arr.forEach((s) => {
-          // Work and routine blocks are fixed time anchors, not actionable tasks to check off
-          const isFixed = s.type === "work" || s.type === "routine";
+          // Work shifts (e.g. standard daily job) and routine blocks are fixed time anchors, not actionable tasks to check off
+          const isFixed = isFixedScheduleSlot(s);
           if (isFixed) {
             fixedRoutineSlots++;
             return;

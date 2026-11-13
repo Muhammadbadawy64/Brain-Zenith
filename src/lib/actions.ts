@@ -2635,6 +2635,21 @@ export function getPrayerIndex(title: string): number | null {
 }
 
 /**
+ * Determines whether a schedule slot is a fixed background anchor (routine or work shifts)
+ * vs an actionable task to be performed and checked off.
+ */
+export function isFixedScheduleSlot(slot: { type?: ScheduleBlockType; title?: string }): boolean {
+  if (!slot || !slot.type) return false;
+  if (slot.type === "routine") return true;
+  if (slot.type === "work") {
+    const t = (slot.title || "").trim().toLowerCase();
+    if (!t) return true;
+    return t.includes("دوام") || t.includes("عمل روتيني") || t === "عمل" || t === "شغل";
+  }
+  return false;
+}
+
+/**
  * Two-way sync: Syncs priority prayer completion back to schedule slots
  */
 function syncPriorityPrayerToSchedule(
@@ -3691,8 +3706,7 @@ export function batchRescheduleOverdueSlots(
         if (
           !slot.completed &&
           !slot.dropped &&
-          slot.type !== "work" &&
-          slot.type !== "routine"
+          !isFixedScheduleSlot(slot)
         ) {
           const destArr = getSlotsArray(targetWeek, targetDate, hour);
           destArr.push({
@@ -4192,8 +4206,8 @@ export function autoScheduleWeek(
       let daySlotsCount = 0;
       const daySlots = week.slots?.[dateStr] || {};
       Object.values(daySlots).forEach((sVal) => {
-        const sArr: WeeklyScheduleSlot[] = Array.isArray(sVal) ? sVal : sVal ? [sVal as any] : [];
-        daySlotsCount += sArr.filter((s) => s.type !== "work" && s.type !== "routine").length;
+        const sArr: WeeklyScheduleSlot[] = Array.isArray(sVal) ? sVal : sVal ? [sVal as WeeklyScheduleSlot] : [];
+        daySlotsCount += sArr.filter((s) => !isFixedScheduleSlot(s)).length;
       });
 
       if (i === 6) {

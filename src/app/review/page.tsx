@@ -27,7 +27,7 @@ import {
 import { useBrain } from "@/components/store";
 import { startOfWeek, addDays, today } from "@/lib/db";
 import { weeklyReviewStreak } from "@/lib/derive";
-import { getPrayerIndex } from "@/lib/actions";
+import { getPrayerIndex, isFixedScheduleSlot } from "@/lib/actions";
 import {
   WeeklyReview,
   WeeklyReviewStatsSummary,
@@ -212,7 +212,7 @@ export default function WeeklyReviewPage() {
             ? [slotVal as WeeklyScheduleSlot]
             : [];
           arr.forEach((s: WeeklyScheduleSlot) => {
-            const isFixed = s.type === "work" || s.type === "routine";
+            const isFixed = isFixedScheduleSlot(s);
             if (isFixed) return;
 
             totalScheduledSlots++;
