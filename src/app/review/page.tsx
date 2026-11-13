@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { useMemo, useState } from "react";
+import { motion } from "framer-motion";
 import {
   Trophy,
   AlertTriangle,
@@ -10,28 +10,29 @@ import {
   CalendarCheck,
   Check,
   Flame,
-  RotateCcw,
   Eye,
-  CircleDot,
-  FileText,
   FileDown,
   ClipboardCopy,
   Brain,
-  Plus,
   Trash2,
   Edit3,
   BookText,
   Target,
   Smile,
-  Zap,
   CheckCircle2,
   Calendar,
-  Layers,
+  Compass,
+  Activity,
 } from "lucide-react";
 import { useBrain } from "@/components/store";
 import { startOfWeek, addDays, today } from "@/lib/db";
-import { weeklyReviewStreak, clarityBreakdown } from "@/lib/derive";
-import { CheckinStatus, WeeklyReview } from "@/lib/types";
+import { weeklyReviewStreak } from "@/lib/derive";
+import {
+  WeeklyReview,
+  WeeklyReviewStatsSummary,
+  WeeklyScheduleSlot,
+  PriorityLevel,
+} from "@/lib/types";
 import {
   GlassCard,
   PageHeader,
@@ -53,6 +54,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
+  DialogFooter,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
@@ -63,6 +65,15 @@ const MOOD_OPTIONS: { value: number; emoji: string; label: string; desc: string 
   { value: 2, emoji: "😔", label: "مجهد ومشتت", desc: "احتياج للراحة وإعادة الترتيب" },
   { value: 1, emoji: "😣", label: "تحت ضغط عالي", desc: "مطبات كثيرة وعطلات" },
 ];
+
+const REASON_LABELS: Record<string, string> = {
+  procrastination: "تسويف وتأجيل",
+  low_energy: "طاقة منخفضة وإرهاق",
+  time_underestimated: "سوء تقدير الوقت",
+  emergency: "ظرف طارئ",
+  other: "أسباب أخرى",
+  unspecified: "غير محدد",
+};
 
 export default function WeeklyReviewPage() {
   const { state, actions } = useBrain();
@@ -77,14 +88,52 @@ export default function WeeklyReviewPage() {
   );
   const weekDone = !!thisWeekReview;
 
+  const previousWeekReview = useMemo(() => {
+    return (
+      state.weeklyReviews
+        .filter((r) => r.weekStart < week)
+        .sort((a, b) => b.weekStart.localeCompare(a.weekStart))[0] || null
+    );
+  }, [state.weeklyReviews, week]);
+
   const [isEditing, setIsEditing] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [viewPastReview, setViewPastReview] = useState<WeeklyReview | null>(null);
   const [copied, setCopied] = useState(false);
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
-  const [aiSummary, setAiSummary] = useState<string>("");
 
   const [logModalOpen, setLogModalOpen] = useState(false);
-  const [activeLogTab, setActiveLogTab] = useState<"journals" | "problems" | "goals" | "books">("journals");
+  const [activeLogTab, setActiveLogTab] = useState<"journals" | "problems" | "goals" | "books" | "tasks">("tasks");
+
+  // Review Form State (User's authentic voice)
+  const [wins, setWins] = useState<string[]>(() => thisWeekReview?.wins || state.reviewDraft?.wins || []);
+  const [struggles, setStruggles] = useState<string[]>(() => thisWeekReview?.struggles || state.reviewDraft?.struggles || []);
+  const [lessons, setLessons] = useState<string[]>(() => thisWeekReview?.lessons || state.reviewDraft?.lessons || []);
+  const [selfDiscovery, setSelfDiscovery] = useState<string>(() => thisWeekReview?.selfDiscovery || state.reviewDraft?.self || "");
+  const [nextWeekFocus, setNextWeekFocus] = useState<string>(() => thisWeekReview?.nextWeekFocus || state.reviewDraft?.next || "");
+  const [mood, setMood] = useState<number | undefined>(() => thisWeekReview?.mood ?? state.reviewDraft?.mood);
+  const [aiPerspective, setAiPerspective] = useState<string>(() => thisWeekReview?.aiPerspective || "");
+
+  const [aiSuggestions, setAiSuggestions] = useState<{
+    wins: string[];
+    struggles: string[];
+    lessons: string[];
+    selfDiscovery: string;
+    focus: string;
+  } | null>(null);
+
+  const startEditing = () => {
+    if (thisWeekReview) {
+      setWins(thisWeekReview.wins || []);
+      setStruggles(thisWeekReview.struggles || []);
+      setLessons(thisWeekReview.lessons || []);
+      setSelfDiscovery(thisWeekReview.selfDiscovery || "");
+      setNextWeekFocus(thisWeekReview.nextWeekFocus || "");
+      setMood(thisWeekReview.mood);
+      setAiPerspective(thisWeekReview.aiPerspective || "");
+    }
+    setIsEditing(true);
+  };
 
   const addToWins = (text: string) => {
     const clean = text.trim();
@@ -120,51 +169,139 @@ export default function WeeklyReviewPage() {
     celebrate("message");
   };
 
-  // Review Form State
-  const [wins, setWins] = useState<string[]>([]);
-  const [struggles, setStruggles] = useState<string[]>([]);
-  const [lessons, setLessons] = useState<string[]>([]);
-  const [selfDiscovery, setSelfDiscovery] = useState("");
-  const [nextWeekFocus, setNextWeekFocus] = useState("");
-  const [mood, setMood] = useState<number | undefined>(undefined);
+  // Comprehensive Live Weekly Harvest
+  const weeklyHarvest = useMemo(() => {
+    const weekDaysArr = Array.from({ length: 7 }, (_, i) => addDays(week, i));
+    const weekDateSet = new Set(weekDaysArr);
 
-  // Initialize or reset form from existing review or draft
-  useEffect(() => {
-    if (thisWeekReview && !isEditing) {
-      setWins(thisWeekReview.wins || []);
-      setStruggles(thisWeekReview.struggles || []);
-      setLessons(thisWeekReview.lessons || []);
-      setSelfDiscovery(thisWeekReview.selfDiscovery || "");
-      setNextWeekFocus(thisWeekReview.nextWeekFocus || "");
-      setMood(thisWeekReview.mood);
-    } else if (state.reviewDraft && state.reviewDraft.weekStart === week) {
-      setWins(state.reviewDraft.wins || []);
-      setStruggles(state.reviewDraft.struggles || []);
-      setLessons(state.reviewDraft.lessons || []);
-      setSelfDiscovery(state.reviewDraft.self || "");
-      setNextWeekFocus(state.reviewDraft.next || "");
-      setMood(state.reviewDraft.mood);
-    }
-  }, [thisWeekReview, isEditing, state.reviewDraft, week]);
+    let totalScheduledSlots = 0;
+    let completedSlots = 0;
+    const completedLessons: string[] = [];
+    const completedPassionTasks: string[] = [];
+    const completedOtherTasks: string[] = [];
 
-  // Aggregate live activity from the user's brain for this week
+    const overdueTasks: Array<{
+      id: string;
+      title: string;
+      date: string;
+      reason: string;
+      reasonLabel: string;
+      note?: string;
+    }> = [];
+
+    const reasonCounts: Record<string, number> = {
+      procrastination: 0,
+      low_energy: 0,
+      time_underestimated: 0,
+      emergency: 0,
+      other: 0,
+      unspecified: 0,
+    };
+
+    const allSchedules = state.weeklySchedules || {};
+    Object.values(allSchedules).forEach((wk) => {
+      if (!wk.slots) return;
+      Object.entries(wk.slots).forEach(([dateStr, hourSlots]) => {
+        if (!weekDateSet.has(dateStr)) return;
+
+        Object.values(hourSlots).forEach((slotVal) => {
+          const arr: WeeklyScheduleSlot[] = Array.isArray(slotVal)
+            ? (slotVal as WeeklyScheduleSlot[])
+            : slotVal
+            ? [slotVal as WeeklyScheduleSlot]
+            : [];
+          arr.forEach((s: WeeklyScheduleSlot) => {
+            const isFixed = s.type === "work" || s.type === "routine";
+            if (isFixed) return;
+
+            totalScheduledSlots++;
+            if (s.completed) {
+              completedSlots++;
+              if (s.linkedId || s.type === "study") {
+                completedLessons.push(s.title);
+              } else if (s.type === "passion") {
+                completedPassionTasks.push(s.title);
+              } else {
+                completedOtherTasks.push(s.title);
+              }
+            } else {
+              const reasonKey = s.missedReason || (s.dropped ? "other" : "unspecified");
+              reasonCounts[reasonKey] = (reasonCounts[reasonKey] || 0) + 1;
+              overdueTasks.push({
+                id: s.id,
+                title: s.title,
+                date: dateStr,
+                reason: reasonKey,
+                reasonLabel: REASON_LABELS[reasonKey] || reasonKey,
+                note: s.missedNote,
+              });
+            }
+          });
+        });
+      });
+    });
+
+    // Daily Priorities consistency
+    const priorityStats: Array<{
+      id: string;
+      title: string;
+      level: PriorityLevel;
+      daysCompleted: number;
+      percentage: number;
+    }> = [];
+
+    (state.priorities || []).forEach((p) => {
+      if (p.archived) return;
+      const completedDatesInWeek = (p.completedDates || []).filter((d) => weekDateSet.has(d));
+      let maxDays = completedDatesInWeek.length;
+      if (p.goals && p.goals.length > 0) {
+        p.goals.forEach((g) => {
+          const gCompleted = (g.completedDates || []).filter((d) => weekDateSet.has(d)).length;
+          if (gCompleted > maxDays) maxDays = gCompleted;
+        });
+      }
+
+      if (maxDays > 0) {
+        priorityStats.push({
+          id: p.id,
+          title: p.title,
+          level: p.level,
+          daysCompleted: maxDays,
+          percentage: Math.round((maxDays / 7) * 100),
+        });
+      }
+    });
+
+    priorityStats.sort((a, b) => b.daysCompleted - a.daysCompleted);
+
+    const completionRate = totalScheduledSlots > 0 ? Math.round((completedSlots / totalScheduledSlots) * 100) : 0;
+
+    return {
+      totalScheduledSlots,
+      completedSlots,
+      completionRate,
+      completedLessons: [...new Set(completedLessons)],
+      completedPassionTasks: [...new Set(completedPassionTasks)],
+      completedOtherTasks: [...new Set(completedOtherTasks)],
+      overdueTasks,
+      reasonCounts,
+      priorityStats,
+    };
+  }, [state.weeklySchedules, state.priorities, week]);
+
+  // Aggregate secondary live activity from the user's brain for this week
   const activityData = useMemo(() => {
     const td = today();
     const inRange = (iso?: string) => !!iso && iso.slice(0, 10) >= week && iso.slice(0, 10) <= td;
 
-    // Solved problems
     const solved = state.problems.filter((p) => p.status === "solved" && inRange(p.solvedAt));
-    // Active / solving problems
     const activeProbs = state.problems.filter((p) => p.status === "active" || p.status === "solving");
-    // Journal entries in this week
     const journals = (state.journal || [])
       .filter((j) => j.date >= week && j.date <= weekEnd && j.content.trim())
       .sort((a, b) => b.date.localeCompare(a.date));
-    // Published content
     const published = state.contentItems.filter((c) => c.status === "published" && inRange(c.publishedAt));
-    // Finished books
     const finishedBooks = (state.books ?? []).filter((b) => inRange(b.finishedAt));
-    // Goals checked in as done
+
     const doneGoals: string[] = [];
     for (const g of state.goals) {
       for (const c of g.checkins) {
@@ -187,11 +324,17 @@ export default function WeeklyReviewPage() {
       readBooks: finishedBooks.map((b) => b.title),
       completedGoals: [...new Set(doneGoals)],
       totalActivityCount:
-        solved.length + activeProbs.length + journals.length + published.length + finishedBooks.length + doneGoals.length,
+        solved.length +
+        activeProbs.length +
+        journals.length +
+        published.length +
+        finishedBooks.length +
+        doneGoals.length +
+        weeklyHarvest.completedSlots,
     };
-  }, [state, week, weekEnd]);
+  }, [state, week, weekEnd, weeklyHarvest.completedSlots]);
 
-  // AI-Powered Generation
+  // AI Strategic Advisor Perspective Call
   const generateWithAi = async () => {
     setIsGeneratingAi(true);
     try {
@@ -200,6 +343,18 @@ export default function WeeklyReviewPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           weekLabel,
+          completedScheduleTasks: [
+            ...weeklyHarvest.completedLessons.map((l) => `درس: ${l}`),
+            ...weeklyHarvest.completedPassionTasks.map((p) => `شغف: ${p}`),
+            ...weeklyHarvest.completedOtherTasks.slice(0, 5),
+          ],
+          scheduleCompletionRate: `${weeklyHarvest.completedSlots} من ${weeklyHarvest.totalScheduledSlots} مهمة (${weeklyHarvest.completionRate}%)`,
+          topPriorities: weeklyHarvest.priorityStats.map((p) => `${p.title} (${p.daysCompleted} من 7 أيام)`),
+          overdueTasks: weeklyHarvest.overdueTasks.map((t) => ({
+            title: t.title,
+            reason: t.reasonLabel,
+            note: t.note,
+          })),
           journalSnippets: activityData.journalSnippets,
           solvedProblems: activityData.solvedProblems,
           activeProblems: activityData.activeProblems,
@@ -210,38 +365,47 @@ export default function WeeklyReviewPage() {
       });
 
       const data = await res.json();
-      if (data.summary) setAiSummary(data.summary);
-      if (Array.isArray(data.wins) && data.wins.length > 0) {
-        setWins((prev) => [...new Set([...prev, ...data.wins])]);
-      }
-      if (Array.isArray(data.struggles) && data.struggles.length > 0) {
-        setStruggles((prev) => [...new Set([...prev, ...data.struggles])]);
-      }
-      if (Array.isArray(data.lessons) && data.lessons.length > 0) {
-        setLessons((prev) => [...new Set([...prev, ...data.lessons])]);
-      }
-      if (data.selfDiscovery) setSelfDiscovery(data.selfDiscovery);
-      if (data.suggestedFocus) setNextWeekFocus(data.suggestedFocus);
+      if (data.coachPerspective) setAiPerspective(data.coachPerspective);
+      if (data.suggestedFocus && !nextWeekFocus) setNextWeekFocus(data.suggestedFocus);
       if (data.moodScore && !mood) setMood(data.moodScore);
 
+      setAiSuggestions({
+        wins: Array.isArray(data.suggestedWins) ? data.suggestedWins : [],
+        struggles: Array.isArray(data.suggestedStruggles) ? data.suggestedStruggles : [],
+        lessons: Array.isArray(data.suggestedLessons) ? data.suggestedLessons : [],
+        selfDiscovery: data.suggestedSelfDiscovery || "",
+        focus: data.suggestedFocus || "",
+      });
+
       celebrate("solve");
-    } catch (err: any) {
-      alert("حدث خطأ أثناء التوليد بالذكاء الاصطناعي: " + err.message);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "حدث خطأ غير معروف";
+      alert("حدث خطأ أثناء الاتصال بالمستشار الذكي: " + msg);
     } finally {
       setIsGeneratingAi(false);
     }
   };
 
-  const addSuggestion = (key: "wins" | "struggles", text: string) => {
-    if (key === "wins") {
-      setWins((prev) => (prev.includes(text) ? prev : [...prev, text]));
-    } else {
-      setStruggles((prev) => (prev.includes(text) ? prev : [...prev, text]));
-    }
-    celebrate("message");
-  };
-
   const handleSave = () => {
+    const statsSummary: WeeklyReviewStatsSummary = {
+      completedSlotsCount: weeklyHarvest.completedSlots,
+      totalSlotsCount: weeklyHarvest.totalScheduledSlots,
+      completedLessonsCount: weeklyHarvest.completedLessons.length,
+      completedLessonsTitles: weeklyHarvest.completedLessons,
+      topPriorities: weeklyHarvest.priorityStats.slice(0, 4).map((p) => ({
+        title: p.title,
+        daysCompleted: p.daysCompleted,
+      })),
+      overdueTasksCount: weeklyHarvest.overdueTasks.length,
+      overdueReasonsBreakdown: weeklyHarvest.reasonCounts,
+      overdueTasksDetails: weeklyHarvest.overdueTasks.map((t) => ({
+        title: t.title,
+        reason: t.reasonLabel,
+        note: t.note,
+        date: t.date,
+      })),
+    };
+
     actions.addWeeklyReview({
       weekStart: week,
       wins,
@@ -250,6 +414,8 @@ export default function WeeklyReviewPage() {
       selfDiscovery,
       nextWeekFocus: nextWeekFocus.trim(),
       mood,
+      statsSummary,
+      aiPerspective: aiPerspective || undefined,
     });
     setIsEditing(false);
     celebrate("solve");
@@ -271,21 +437,23 @@ export default function WeeklyReviewPage() {
       selfDiscovery,
       nextWeekFocus,
       mood,
+      aiPerspective,
     };
     const moodObj = r.mood ? MOOD_OPTIONS.find((m) => m.value === r.mood) : null;
     const L: string[] = [
       `# مراجعة أسبوع: ${weekLabel}`,
       moodObj ? `المزاج العام: ${moodObj.emoji} ${moodObj.label}` : "",
+      `حصاد الجدول: ${weeklyHarvest.completedSlots} من ${weeklyHarvest.totalScheduledSlots} مهمة (${weeklyHarvest.completionRate}%)`,
       "",
     ];
-    if (aiSummary) L.push(`> ${aiSummary}`, "");
-    if (r.wins?.length) L.push("## 🏆 الانتصارات والإنجازات", ...r.wins.map((w) => `- ${w}`), "");
+    if (r.aiPerspective) L.push(`> 🤖 رأي وتقييم المستشار الذكي:\n> ${r.aiPerspective}`, "");
+    if (r.wins?.length) L.push("## 🏆 الانتصارات والإنجازات الشخصية", ...r.wins.map((w) => `- ${w}`), "");
     if (r.struggles?.length) L.push("## ⚡ المطبات والتحديات", ...r.struggles.map((s) => `- ${s}`), "");
     if (r.lessons?.length) L.push("## 💎 الدروس المستفادة", ...r.lessons.map((l) => `- ${l}`), "");
     if (r.selfDiscovery) L.push("## 💡 اكتشاف عن نفسي", r.selfDiscovery, "");
     if (r.nextWeekFocus) L.push("## 🎯 بوصلة الأسبوع القادم", r.nextWeekFocus, "");
     return L.filter(Boolean).join("\n");
-  }, [thisWeekReview, wins, struggles, lessons, selfDiscovery, nextWeekFocus, mood, weekLabel, aiSummary]);
+  }, [thisWeekReview, wins, struggles, lessons, selfDiscovery, nextWeekFocus, mood, weekLabel, aiPerspective, weeklyHarvest]);
 
   const copyReport = async () => {
     try {
@@ -336,102 +504,154 @@ export default function WeeklyReviewPage() {
         }
       />
 
-      {/* Live Weekly Activity Snapshot */}
-      <div className="flex flex-col gap-2.5">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-bold text-zinc-400">حصاد نشاطك الفعلي هذا الأسبوع:</span>
+      {/* Closing the Loop: Previous Week's Compass Reminder */}
+      {previousWeekReview?.nextWeekFocus && (
+        <div className="rounded-2xl border border-fuchsia-500/30 bg-fuchsia-950/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md shadow-fuchsia-950/30">
+          <div className="flex items-start gap-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-fuchsia-500/20 text-fuchsia-300">
+              <Compass className="size-5" />
+            </span>
+            <div>
+              <span className="text-[0.62rem] font-bold text-fuchsia-300/80 uppercase">
+                إغلاق دائرة الأسبوع السابق ({fmtDay(previousWeekReview.weekStart)})
+              </span>
+              <div className="text-sm font-black text-white">بوصلتك التي حددتها في مراجعة الأسبوع الماضي:</div>
+              <p className="text-xs text-fuchsia-200 mt-0.5 font-bold">&quot;{previousWeekReview.nextWeekFocus}&quot;</p>
+            </div>
+          </div>
+          <Badge variant="outline" className="self-start sm:self-auto border-fuchsia-400/30 bg-fuchsia-500/15 text-fuchsia-200 text-xs">
+            بوصلة الأسبوع السابق 🎯
+          </Badge>
+        </div>
+      )}
+
+      {/* 1. Live Weekly Automatic Harvest Dashboard */}
+      <GlassCard className="flex flex-col gap-3.5 p-4 border-violet-500/25 bg-violet-950/15">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/5 pb-2.5">
+          <div className="flex items-center gap-2">
+            <Activity className="size-4 text-violet-400" />
+            <span className="text-xs font-black text-zinc-100">حصاد الأسبوع الحي (مسجل تلقائياً في مراجعتك):</span>
+          </div>
           <Button
             size="sm"
-            variant="outline"
+            variant="ghost"
             onClick={() => {
-              setActiveLogTab("journals");
+              setActiveLogTab("tasks");
               setLogModalOpen(true);
             }}
-            className="h-7 gap-1.5 border-violet-500/30 bg-violet-500/10 text-xs font-bold text-violet-300 hover:bg-violet-500/20"
+            className="h-7 text-xs font-bold text-violet-300 hover:bg-violet-500/15 gap-1.5"
           >
             <BookText className="size-3.5" />
-            <span>فتح سجل أحداث الأسبوع التفصيلي ({activityData.totalActivityCount})</span>
+            <span>عرض السجل المفصل ({activityData.totalActivityCount})</span>
           </Button>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <GlassCard
-            onClick={() => {
-              setActiveLogTab("problems");
-              setLogModalOpen(true);
-            }}
-            className="group flex flex-col gap-1 p-3.5 cursor-pointer transition hover:border-emerald-500/40 hover:bg-emerald-500/[0.04]"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[0.7rem] font-medium text-zinc-400 group-hover:text-emerald-300 transition">مشاكل تم حلها</span>
-              <Eye className="size-3 text-zinc-600 group-hover:text-emerald-400 transition" />
-            </div>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-xl font-black text-emerald-300 tabular-nums">
-                {activityData.solvedProblems.length}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {/* Pillar 1: Schedule Tasks */}
+          <div className="rounded-xl border border-emerald-500/20 bg-emerald-950/20 p-3 flex flex-col justify-between gap-2">
+            <div>
+              <div className="flex items-center justify-between text-xs text-emerald-300 font-bold mb-1">
+                <span>🎯 مهام ودروس الجدول</span>
+                <span className="font-mono">{weeklyHarvest.completionRate}%</span>
+              </div>
+              <div className="text-lg font-black text-white font-mono">
+                {weeklyHarvest.completedSlots} من {weeklyHarvest.totalScheduledSlots}
+              </div>
+              <span className="text-[0.62rem] text-zinc-400 block mt-0.5">
+                {weeklyHarvest.completedLessons.length > 0
+                  ? `أتممت ${weeklyHarvest.completedLessons.length} دروس كورس بنجاح`
+                  : "مهام مجدولة قابلة للإنجاز"}
               </span>
-              <span className="text-[0.65rem] text-zinc-500">مشكلة</span>
             </div>
-          </GlassCard>
 
-          <GlassCard
-            onClick={() => {
-              setActiveLogTab("journals");
-              setLogModalOpen(true);
-            }}
-            className="group flex flex-col gap-1 p-3.5 cursor-pointer transition hover:border-violet-500/40 hover:bg-violet-500/[0.04]"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[0.7rem] font-medium text-zinc-400 group-hover:text-violet-300 transition">يوميات هذا الأسبوع</span>
-              <Eye className="size-3 text-zinc-600 group-hover:text-violet-400 transition" />
-            </div>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-xl font-black text-violet-300 tabular-nums">
-                {activityData.journalSnippets.length}
-              </span>
-              <span className="text-[0.65rem] text-zinc-500">تدوينة</span>
-            </div>
-          </GlassCard>
+            {weeklyHarvest.completedLessons.length > 0 && (
+              <div className="flex flex-wrap gap-1 pt-1 border-t border-white/5">
+                {weeklyHarvest.completedLessons.slice(0, 2).map((lessonTitle) => (
+                  <button
+                    key={lessonTitle}
+                    type="button"
+                    onClick={() => addToWins(`إتمام درس: ${lessonTitle}`)}
+                    className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[0.6rem] font-bold text-emerald-200 hover:bg-emerald-500/20 transition truncate max-w-full"
+                    title={`انقر للإضافة إلى الانتصارات الشخصية`}
+                  >
+                    <span>+ {lessonTitle}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
 
-          <GlassCard
-            onClick={() => {
-              setActiveLogTab("goals");
-              setLogModalOpen(true);
-            }}
-            className="group flex flex-col gap-1 p-3.5 cursor-pointer transition hover:border-cyan-500/40 hover:bg-cyan-500/[0.04]"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[0.7rem] font-medium text-zinc-400 group-hover:text-cyan-300 transition">أهداف تم إنجازها</span>
-              <Eye className="size-3 text-zinc-600 group-hover:text-cyan-400 transition" />
-            </div>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-xl font-black text-cyan-300 tabular-nums">
-                {activityData.completedGoals.length}
+          {/* Pillar 2: Priorities Consistency */}
+          <div className="rounded-xl border border-amber-500/20 bg-amber-950/20 p-3 flex flex-col justify-between gap-2">
+            <div>
+              <div className="flex items-center justify-between text-xs text-amber-300 font-bold mb-1">
+                <span>🔥 ثبات الأولويات اليومية</span>
+                <span className="font-mono">{weeklyHarvest.priorityStats.length} أولويات</span>
+              </div>
+              <div className="text-lg font-black text-white font-mono">
+                {weeklyHarvest.priorityStats[0]
+                  ? `${weeklyHarvest.priorityStats[0].daysCompleted} من 7 أيام`
+                  : "0 أيام"}
+              </div>
+              <span className="text-[0.62rem] text-zinc-400 block mt-0.5 truncate">
+                {weeklyHarvest.priorityStats[0]
+                  ? `أعلى استمرارية: ${weeklyHarvest.priorityStats[0].title}`
+                  : "لم تسجل أولويات بعد"}
               </span>
-              <span className="text-[0.65rem] text-zinc-500">هدف</span>
             </div>
-          </GlassCard>
 
-          <GlassCard
-            onClick={() => {
-              setActiveLogTab("books");
-              setLogModalOpen(true);
-            }}
-            className="group flex flex-col gap-1 p-3.5 cursor-pointer transition hover:border-amber-500/40 hover:bg-amber-500/[0.04]"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[0.7rem] font-medium text-zinc-400 group-hover:text-amber-300 transition">محتوى وقراءات</span>
-              <Eye className="size-3 text-zinc-600 group-hover:text-amber-400 transition" />
-            </div>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-xl font-black text-amber-300 tabular-nums">
-                {activityData.publishedContent.length + activityData.readBooks.length}
+            {weeklyHarvest.priorityStats.length > 0 && (
+              <div className="flex flex-wrap gap-1 pt-1 border-t border-white/5">
+                {weeklyHarvest.priorityStats.slice(0, 2).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => addToWins(`التزام أولوية (${p.title}) لـ ${p.daysCompleted} أيام`)}
+                    className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[0.6rem] font-bold text-amber-200 hover:bg-amber-500/20 transition truncate max-w-full"
+                    title="انقر للإضافة إلى الانتصارات الشخصية"
+                  >
+                    <span>+ {p.title} ({p.daysCompleted}أيام)</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Pillar 3: Overdue & Struggles Radar */}
+          <div className="rounded-xl border border-rose-500/20 bg-rose-950/20 p-3 flex flex-col justify-between gap-2">
+            <div>
+              <div className="flex items-center justify-between text-xs text-rose-300 font-bold mb-1">
+                <span>🔍 رادار المهام المتعثرة</span>
+                <span className="font-mono">{weeklyHarvest.overdueTasks.length} مهمة</span>
+              </div>
+              <div className="text-lg font-black text-white font-mono">
+                {weeklyHarvest.overdueTasks.length} تعثرت / سقطت
+              </div>
+              <span className="text-[0.62rem] text-zinc-400 block mt-0.5">
+                {weeklyHarvest.reasonCounts.procrastination > 0
+                  ? `بينها ${weeklyHarvest.reasonCounts.procrastination} بتسويف، و ${weeklyHarvest.reasonCounts.low_energy} بإرهاق`
+                  : "فرصة لفهم أسباب السقوط وضبط الأسبوع القادم"}
               </span>
-              <span className="text-[0.65rem] text-zinc-500">عنصر</span>
             </div>
-          </GlassCard>
+
+            {weeklyHarvest.overdueTasks.length > 0 && (
+              <div className="flex flex-wrap gap-1 pt-1 border-t border-white/5">
+                {weeklyHarvest.overdueTasks.slice(0, 2).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => addToStruggles(`تعثر في (${t.title}) بسبب: ${t.reasonLabel}`)}
+                    className="inline-flex items-center gap-1 rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-[0.6rem] font-bold text-rose-200 hover:bg-rose-500/20 transition truncate max-w-full"
+                    title="انقر للإضافة إلى التحديات والمطبات"
+                  >
+                    <span>+ {t.title} ({t.reasonLabel})</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      </GlassCard>
 
       {/* Case 1: Completed Review Showcase */}
       {weekDone && !isEditing ? (
@@ -443,59 +663,71 @@ export default function WeeklyReviewPage() {
               </span>
               <div>
                 <div className="flex items-center gap-2">
-                  <h2 className="text-lg font-black text-white">مراجعة هذا الأسبوع مكتملة ✓</h2>
+                  <h2 className="text-lg font-black text-white">مراجعة هذا الأسبوع مكتملة وموثقة ✓</h2>
                   {thisWeekReview.mood && (
                     <span className="text-lg" title={MOOD_OPTIONS.find((m) => m.value === thisWeekReview.mood)?.label}>
                       {MOOD_OPTIONS.find((m) => m.value === thisWeekReview.mood)?.emoji}
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-zinc-400">
-                  {weekLabel} · تم حفظها وتثبيت بوصلتها في لوحة التحكم
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  حفظت بتاريخ {fmtDate(thisWeekReview.createdAt)} · وثقت حصادك الاستراتيجي بنجاح.
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-2">
               <Button
-                size="sm"
                 variant="outline"
-                onClick={() => setIsEditing(true)}
-                className="gap-1.5 border-white/10 text-xs font-bold hover:bg-white/10"
+                size="sm"
+                onClick={copyReport}
+                className="gap-1.5 border-white/10 text-xs"
+              >
+                {copied ? <Check className="size-3.5 text-emerald-400" /> : <ClipboardCopy className="size-3.5" />}
+                <span>{copied ? "تم النسخ!" : "نسخ المراجعة"}</span>
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={downloadReport}
+                className="gap-1.5 border-white/10 text-xs"
+              >
+                <FileDown className="size-3.5" />
+                <span>تصدير MD</span>
+              </Button>
+              <Button
+                size="sm"
+                onClick={startEditing}
+                className="gap-1.5 bg-fuchsia-600 hover:bg-fuchsia-500 text-white text-xs font-bold"
               >
                 <Edit3 className="size-3.5" />
                 <span>تعديل المراجعة</span>
               </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={copyReport}
-                className="gap-1.5 border-white/10 text-xs font-bold hover:bg-white/10"
-              >
-                <ClipboardCopy className="size-3.5" />
-                <span>{copied ? "تم النسخ" : "نسخ ملخص"}</span>
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={downloadReport}
-                className="gap-1.5 border-white/10 text-xs font-bold hover:bg-white/10"
-              >
-                <FileDown className="size-3.5" />
-                <span>تصدير .md</span>
-              </Button>
             </div>
           </div>
 
-          {/* Active Compass Banner */}
+          {/* AI Coach Perspective Showcase if saved */}
+          {thisWeekReview.aiPerspective && (
+            <div className="rounded-xl border border-purple-500/30 bg-purple-950/20 p-4 space-y-1">
+              <span className="text-xs font-black text-purple-300 flex items-center gap-1.5">
+                <Brain className="size-4 text-purple-400" />
+                <span>🤖 رأي وتقييم المستشار الذكي للأسبوع:</span>
+              </span>
+              <p className="text-xs text-zinc-200 leading-relaxed font-sans pt-1">
+                {thisWeekReview.aiPerspective}
+              </p>
+            </div>
+          )}
+
+          {/* Highlighted Compass */}
           {thisWeekReview.nextWeekFocus && (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-fuchsia-500/30 bg-fuchsia-500/10 p-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-fuchsia-500/40 bg-gradient-to-r from-fuchsia-500/15 via-violet-500/10 to-transparent p-4">
               <div className="flex items-center gap-3">
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-fuchsia-500/20 text-fuchsia-300">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brain-gradient text-white shadow-md">
                   <Target className="size-5" />
                 </span>
                 <div>
-                  <span className="text-[0.68rem] font-bold uppercase tracking-wider text-fuchsia-300">
+                  <span className="text-[0.65rem] font-bold text-fuchsia-300 uppercase tracking-wider">
                     بوصلة الأسبوع القادم (The One Thing)
                   </span>
                   <div className="text-base font-black text-white">
@@ -513,12 +745,15 @@ export default function WeeklyReviewPage() {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {/* Wins */}
             <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4">
-              <div className="mb-2 flex items-center gap-2 text-sm font-black text-emerald-300">
-                <Trophy className="size-4" />
-                <span>الانتصارات والإنجازات ({thisWeekReview.wins.length})</span>
+              <div className="mb-2 flex items-center justify-between text-sm font-black text-emerald-300">
+                <div className="flex items-center gap-2">
+                  <Trophy className="size-4" />
+                  <span>الانتصارات الشخصية ({thisWeekReview.wins.length})</span>
+                </div>
+                <span className="text-[0.62rem] font-normal text-emerald-400/80">✍️ بقلمك</span>
               </div>
               {thisWeekReview.wins.length === 0 ? (
-                <p className="text-xs text-zinc-500">لم تسجل انتصارات محددة.</p>
+                <p className="text-xs text-zinc-500">لم تسجل انتصارات إضافية (تم توثيق إنجازات الجدول بالأعلى تلقائياً).</p>
               ) : (
                 <ul className="flex flex-col gap-1.5">
                   {thisWeekReview.wins.map((w, i) => (
@@ -533,9 +768,12 @@ export default function WeeklyReviewPage() {
 
             {/* Struggles */}
             <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
-              <div className="mb-2 flex items-center gap-2 text-sm font-black text-amber-300">
-                <AlertTriangle className="size-4" />
-                <span>المطبات والتحديات ({thisWeekReview.struggles.length})</span>
+              <div className="mb-2 flex items-center justify-between text-sm font-black text-amber-300">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="size-4" />
+                  <span>المطبات والتحديات ({thisWeekReview.struggles.length})</span>
+                </div>
+                <span className="text-[0.62rem] font-normal text-amber-400/80">✍️ بقلمك</span>
               </div>
               {thisWeekReview.struggles.length === 0 ? (
                 <p className="text-xs text-zinc-500">أسبوع سلس بدون مطبات بارزة.</p>
@@ -553,9 +791,12 @@ export default function WeeklyReviewPage() {
 
             {/* Lessons */}
             <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/5 p-4">
-              <div className="mb-2 flex items-center gap-2 text-sm font-black text-cyan-300">
-                <GraduationCap className="size-4" />
-                <span>الدروس المستفادة ({thisWeekReview.lessons.length})</span>
+              <div className="mb-2 flex items-center justify-between text-sm font-black text-cyan-300">
+                <div className="flex items-center gap-2">
+                  <GraduationCap className="size-4" />
+                  <span>الدروس والحكم المستفادة ({thisWeekReview.lessons.length})</span>
+                </div>
+                <span className="text-[0.62rem] font-normal text-cyan-400/80">✍️ بقلمك</span>
               </div>
               {thisWeekReview.lessons.length === 0 ? (
                 <p className="text-xs text-zinc-500">لا توجد دروس مدونة.</p>
@@ -573,9 +814,12 @@ export default function WeeklyReviewPage() {
 
             {/* Self Discovery */}
             <div className="rounded-xl border border-violet-500/20 bg-violet-500/5 p-4">
-              <div className="mb-2 flex items-center gap-2 text-sm font-black text-violet-300">
-                <Sparkles className="size-4" />
-                <span>اكتشاف عن نفسك</span>
+              <div className="mb-2 flex items-center justify-between text-sm font-black text-violet-300">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="size-4" />
+                  <span>اكتشاف عن نفسك</span>
+                </div>
+                <span className="text-[0.62rem] font-normal text-violet-400/80">✍️ بقلمك</span>
               </div>
               {thisWeekReview.selfDiscovery ? (
                 <p className="text-xs leading-relaxed text-zinc-200">
@@ -590,8 +834,8 @@ export default function WeeklyReviewPage() {
       ) : (
         /* Case 2: Unified Review Editor */
         <div className="flex flex-col gap-5">
-          {/* AI Generation Banner */}
-          <GlassCard className="relative overflow-hidden border-fuchsia-500/30 bg-gradient-to-r from-fuchsia-500/10 via-violet-500/10 to-transparent p-5">
+          {/* AI Advisor Perspective Card */}
+          <GlassCard className="relative overflow-hidden border-purple-500/30 bg-gradient-to-r from-purple-500/10 via-violet-500/10 to-transparent p-5">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-start gap-3">
                 <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brain-gradient text-white shadow-lg">
@@ -599,11 +843,11 @@ export default function WeeklyReviewPage() {
                 </span>
                 <div>
                   <div className="text-sm font-black text-white">
-                    توليد المراجعة بالذكاء الاصطناعي بنقرة واحدة ✨
+                    استشارة المستشار الذكي للأسبوع 🤖
                   </div>
                   <p className="mt-0.5 text-xs text-zinc-300 leading-relaxed max-w-lg">
-                    الـ AI هيفحص يوميات الأسبوع، والمشاكل اللي حليتها، وأهدافك، ويكتبلك مسودة
-                    المراجعة تلقائياً عشان تراجعها وتعدلها في ثواني!
+                    يحلل أرقام أسبوعك، المهام المنجزة، والأسباب الموثقة لتعثر المهام ليقدم لك
+                    تقييماً محايداً ونصائح استراتيجية كمرآة، بدون أن يكتب نيابة عنك.
                   </p>
                 </div>
               </div>
@@ -618,18 +862,53 @@ export default function WeeklyReviewPage() {
                 ) : (
                   <Sparkles className="size-4 text-white" />
                 )}
-                <span>{isGeneratingAi ? "جاري التوليد والتحليل..." : "ولّد المراجعة بالـ AI"}</span>
+                <span>{isGeneratingAi ? "جاري قراءة وتحليل الأسبوع..." : "💡 استشارة المستشار الذكي"}</span>
               </GradientButton>
             </div>
 
-            {aiSummary && (
+            {aiPerspective && (
               <motion.div
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-3 text-xs leading-relaxed text-zinc-200"
+                className="mt-4 rounded-xl border border-purple-500/30 bg-purple-950/30 p-3.5 text-xs leading-relaxed text-zinc-200 space-y-2"
               >
-                <span className="font-bold text-fuchsia-300">ملخص الـ AI للأسبوع: </span>
-                {aiSummary}
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-purple-300 flex items-center gap-1.5">
+                    <Brain className="size-3.5 text-purple-400" />
+                    <span>🤖 رأي وتقييم المستشار الذكي:</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setAiPerspective("")}
+                    className="text-[0.62rem] text-zinc-400 hover:text-white"
+                  >
+                    إغلاق
+                  </button>
+                </div>
+                <p className="text-zinc-200">{aiPerspective}</p>
+
+                {aiSuggestions && (
+                  <div className="pt-2 border-t border-white/5 flex flex-wrap gap-2 text-[0.65rem]">
+                    {aiSuggestions.focus && (
+                      <button
+                        type="button"
+                        onClick={() => setNextWeekFocus(aiSuggestions.focus)}
+                        className="rounded-md border border-fuchsia-500/30 bg-fuchsia-500/10 px-2 py-0.5 font-bold text-fuchsia-200 hover:bg-fuchsia-500/20"
+                      >
+                        🎯 اعتماد مقترح البوصلة: &quot;{aiSuggestions.focus}&quot;
+                      </button>
+                    )}
+                    {aiSuggestions.lessons.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => addToLessons(aiSuggestions.lessons[0])}
+                        className="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 font-bold text-cyan-200 hover:bg-cyan-500/20"
+                      >
+                        💎 اقتباس الدرس: &quot;{aiSuggestions.lessons[0]}&quot;
+                      </button>
+                    )}
+                  </div>
+                )}
               </motion.div>
             )}
           </GlassCard>
@@ -668,29 +947,40 @@ export default function WeeklyReviewPage() {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {/* Wins */}
             <GlassCard className="flex flex-col gap-3 p-5 border-emerald-500/20">
-              <SectionLabel className="text-emerald-300">
-                <Trophy className="size-4" />
-                <span>الانتصارات والإنجازات (Wins)</span>
-              </SectionLabel>
-              <p className="text-xs text-zinc-400">
-                اكتب أي إنجاز حتى لو صغير، أو اضغط على اقتراحات السيستم:
+              <div className="flex items-center justify-between">
+                <SectionLabel className="text-emerald-300">
+                  <Trophy className="size-4" />
+                  <span>الانتصارات الشخصية (Wins)</span>
+                </SectionLabel>
+                <span className="text-[0.62rem] text-emerald-400/80 font-mono">✍️ بقلمك</span>
+              </div>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                مهام الجدول ودروسك مسجلة تلقائياً بالأعلى. هنا مساحتك لتدوين أي انتصار معنوي أو شخصي:
               </p>
 
-              {/* Suggestions */}
-              {activityData.solvedProblems.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {activityData.solvedProblems.map((prob) => (
-                    <button
-                      key={prob}
-                      type="button"
-                      onClick={() => addSuggestion("wins", `حل مشكلة: ${prob}`)}
-                      className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[0.65rem] font-bold text-emerald-300 transition hover:bg-emerald-500/20"
-                    >
-                      <span>+ حليت: {prob}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
+              {/* Quick Add Buttons from harvest */}
+              <div className="flex flex-wrap gap-1.5">
+                {weeklyHarvest.completedLessons.slice(0, 3).map((l) => (
+                  <button
+                    key={l}
+                    type="button"
+                    onClick={() => addToWins(`درس: ${l}`)}
+                    className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[0.62rem] font-bold text-emerald-300 hover:bg-emerald-500/20 transition"
+                  >
+                    <span>+ درس: {l}</span>
+                  </button>
+                ))}
+                {activityData.solvedProblems.slice(0, 2).map((prob) => (
+                  <button
+                    key={prob}
+                    type="button"
+                    onClick={() => addToWins(`حل مشكلة: ${prob}`)}
+                    className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[0.62rem] font-bold text-emerald-300 hover:bg-emerald-500/20 transition"
+                  >
+                    <span>+ حليت: {prob}</span>
+                  </button>
+                ))}
+              </div>
 
               <TagInput
                 value={wins}
@@ -701,29 +991,30 @@ export default function WeeklyReviewPage() {
 
             {/* Struggles */}
             <GlassCard className="flex flex-col gap-3 p-5 border-amber-500/20">
-              <SectionLabel className="text-amber-300">
-                <AlertTriangle className="size-4" />
-                <span>المطبات والتحديات (Struggles)</span>
-              </SectionLabel>
-              <p className="text-xs text-zinc-400">
-                إيه اللي عرقلك أو أخد من طاقتك؟ عشان تتفاداه الأسبوع الجاي:
+              <div className="flex items-center justify-between">
+                <SectionLabel className="text-amber-300">
+                  <AlertTriangle className="size-4" />
+                  <span>المطبات والتحديات (Struggles)</span>
+                </SectionLabel>
+                <span className="text-[0.62rem] text-amber-400/80 font-mono">✍️ بقلمك</span>
+              </div>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                إيه اللي عرقلك أو أخد من طاقتك؟ انقر لإضافة أسباب التعثر المسجلة في الجدول:
               </p>
 
-              {/* Suggestions */}
-              {activityData.activeProblems.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {activityData.activeProblems.slice(0, 3).map((prob) => (
-                    <button
-                      key={prob}
-                      type="button"
-                      onClick={() => addSuggestion("struggles", `معطل في: ${prob}`)}
-                      className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[0.65rem] font-bold text-amber-300 transition hover:bg-amber-500/20"
-                    >
-                      <span>+ عطلة: {prob}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
+              {/* Quick Add Buttons from Overdue Radar */}
+              <div className="flex flex-wrap gap-1.5">
+                {weeklyHarvest.overdueTasks.slice(0, 3).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => addToStruggles(`تعثرت في (${t.title}) بسبب: ${t.reasonLabel}`)}
+                    className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[0.62rem] font-bold text-amber-300 hover:bg-amber-500/20 transition truncate max-w-full"
+                  >
+                    <span>+ {t.title} ({t.reasonLabel})</span>
+                  </button>
+                ))}
+              </div>
 
               <TagInput
                 value={struggles}
@@ -737,13 +1028,32 @@ export default function WeeklyReviewPage() {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {/* Lessons */}
             <GlassCard className="flex flex-col gap-3 p-5 border-cyan-500/20">
-              <SectionLabel className="text-cyan-300">
-                <GraduationCap className="size-4" />
-                <span>الدروس والحكم المستفادة (Lessons)</span>
-              </SectionLabel>
-              <p className="text-xs text-zinc-400">
-                الدرس اللي اتعلمته بيفضل في رصيدك ومش هيضيع منك:
+              <div className="flex items-center justify-between">
+                <SectionLabel className="text-cyan-300">
+                  <GraduationCap className="size-4" />
+                  <span>الدروس والحكم المستفادة (Lessons)</span>
+                </SectionLabel>
+                <span className="text-[0.62rem] text-cyan-400/80 font-mono">✍️ بقلمك</span>
+              </div>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                الدرس اللي اتعلمته من أخطاء أو نجاحات الأسبوع بيفضل في رصيدك ومش هيضيع منك:
               </p>
+
+              {aiSuggestions?.lessons && aiSuggestions.lessons.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {aiSuggestions.lessons.map((lsn, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => addToLessons(lsn)}
+                      className="inline-flex items-center gap-1 rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[0.6rem] font-bold text-cyan-200 hover:bg-cyan-500/20 transition text-right"
+                    >
+                      <span>💡 {lsn}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
               <TagInput
                 value={lessons}
                 onChange={setLessons}
@@ -753,18 +1063,21 @@ export default function WeeklyReviewPage() {
 
             {/* Self Discovery */}
             <GlassCard className="flex flex-col gap-3 p-5 border-violet-500/20">
-              <SectionLabel className="text-violet-300">
-                <Sparkles className="size-4" />
-                <span>اكتشاف عن نفسك (Self-Discovery)</span>
-              </SectionLabel>
-              <p className="text-xs text-zinc-400">
-                اكتشفت إيه عن طاقتك، تركيزك، أو أسلوب تفكيرك؟
+              <div className="flex items-center justify-between">
+                <SectionLabel className="text-violet-300">
+                  <Sparkles className="size-4" />
+                  <span>اكتشاف عن نفسك (Self-Discovery)</span>
+                </SectionLabel>
+                <span className="text-[0.62rem] text-violet-400/80 font-mono">✍️ بقلمك</span>
+              </div>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                اكتشفت إيه عن طاقتك، تركيزك، أو أسلوب تفكيرك بعد الشغل أو في الصباح؟
               </p>
               <Textarea
                 rows={3}
                 value={selfDiscovery}
                 onChange={(e) => setSelfDiscovery(e.target.value)}
-                placeholder="مثلاً: بكون في قمة طاقتي في ساعات الصباح الباكر، أو بزهق بسرعة لما المهام تطول عن ساعة..."
+                placeholder="مثلاً: بكون في قمة طاقتي في الصباح، أو رجوعي من الشغل تعبان بيتطلب تفعيل وضع الحد الأدنى بدلاً من وضع مهام صعبة..."
                 className="text-xs leading-relaxed"
               />
             </GlassCard>
@@ -783,7 +1096,7 @@ export default function WeeklyReviewPage() {
             <Input
               value={nextWeekFocus}
               onChange={(e) => setNextWeekFocus(e.target.value)}
-              placeholder="مثلاً: إطلاق النسخة الأولى من المشروع / إنهاء دورة التصميم بالكامل"
+              placeholder="مثلاً: إنهاء كورس كذا / إطلاق أول فيديو / ضبط الروتين المسائي بعد الدوام"
               className="text-sm font-bold border-fuchsia-500/40 bg-fuchsia-500/10 text-white placeholder:text-zinc-500 focus:border-fuchsia-400"
             />
           </GlassCard>
@@ -804,11 +1117,11 @@ export default function WeeklyReviewPage() {
             <div className="ms-auto flex items-center gap-2">
               <GradientButton
                 onClick={handleSave}
-                disabled={!nextWeekFocus.trim() && wins.length === 0}
+                disabled={!nextWeekFocus.trim() && wins.length === 0 && weeklyHarvest.completedSlots === 0}
                 className="gap-2 font-bold px-6 py-2.5 shadow-xl"
               >
                 <Check className="size-4" />
-                <span>حفظ المراجعة الأسبوعية وتثبيت البوصلة ✓</span>
+                <span>حفظ المراجعة وتثبيت البوصلة في المركز ✓</span>
               </GradientButton>
             </div>
           </div>
@@ -821,7 +1134,7 @@ export default function WeeklyReviewPage() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Calendar className="size-4 text-zinc-400" />
-              <h3 className="text-sm font-black text-zinc-200">أرشيف المراجعات السابقة</h3>
+              <h3 className="text-sm font-black text-zinc-200">سجل وأرشيف المراجعات الأسبوعية</h3>
               <span className="font-feature-latin text-xs text-zinc-500 font-mono">
                 ({pastReviews.length})
               </span>
@@ -835,9 +1148,10 @@ export default function WeeklyReviewPage() {
               return (
                 <GlassCard
                   key={r.id}
+                  onClick={() => setViewPastReview(r)}
                   className={cn(
-                    "flex flex-col justify-between gap-3 p-4 transition",
-                    isThisWeek ? "border-emerald-500/40 bg-emerald-500/[0.04]" : "hover:border-white/20"
+                    "flex flex-col justify-between gap-3 p-4 transition cursor-pointer group",
+                    isThisWeek ? "border-emerald-500/40 bg-emerald-500/[0.04]" : "hover:border-violet-500/40 hover:bg-white/[0.04]"
                   )}
                 >
                   <div className="flex flex-col gap-2">
@@ -854,18 +1168,31 @@ export default function WeeklyReviewPage() {
                       </p>
                     )}
 
-                    <div className="flex flex-wrap gap-1 text-[0.62rem] text-zinc-400">
-                      <span className="rounded bg-white/5 px-1.5 py-0.5">
-                        {r.wins?.length || 0} انتصار
-                      </span>
-                      <span className="rounded bg-white/5 px-1.5 py-0.5">
-                        {r.lessons?.length || 0} درس
-                      </span>
-                    </div>
+                    {r.statsSummary ? (
+                      <div className="flex flex-wrap gap-1 text-[0.62rem] text-zinc-300 font-mono">
+                        <span className="rounded bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 text-emerald-300">
+                          ✓ {r.statsSummary.completedSlotsCount} مهمة
+                        </span>
+                        {r.statsSummary.completedLessonsCount > 0 && (
+                          <span className="rounded bg-sky-500/10 border border-sky-500/20 px-1.5 py-0.5 text-sky-300">
+                            📚 {r.statsSummary.completedLessonsCount} دروس
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap gap-1 text-[0.62rem] text-zinc-400">
+                        <span className="rounded bg-white/5 px-1.5 py-0.5">
+                          {r.wins?.length || 0} انتصار
+                        </span>
+                        <span className="rounded bg-white/5 px-1.5 py-0.5">
+                          {r.lessons?.length || 0} درس
+                        </span>
+                      </div>
+                    )}
 
-                    {r.selfDiscovery && (
-                      <p className="line-clamp-2 text-[0.68rem] text-zinc-400">
-                        💡 {r.selfDiscovery}
+                    {r.lessons && r.lessons.length > 0 && (
+                      <p className="line-clamp-2 text-[0.65rem] text-cyan-300/80">
+                        💎 {r.lessons[0]}
                       </p>
                     )}
                   </div>
@@ -874,14 +1201,24 @@ export default function WeeklyReviewPage() {
                     <span className="text-[0.62rem] text-zinc-500 font-mono">
                       {fmtDate(r.createdAt)}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteTargetId(r.id)}
-                      className="text-zinc-600 transition hover:text-rose-400"
-                      title="حذف هذه المراجعة"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={() => setViewPastReview(r)}
+                        className="text-zinc-400 transition hover:text-white"
+                        title="عرض المراجعة كاملة"
+                      >
+                        <Eye className="size-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTargetId(r.id)}
+                        className="text-zinc-600 transition hover:text-rose-400"
+                        title="حذف هذه المراجعة"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </GlassCard>
               );
@@ -889,6 +1226,151 @@ export default function WeeklyReviewPage() {
           </div>
         </div>
       )}
+
+      {/* View Past Review Full Details Dialog */}
+      <Dialog open={!!viewPastReview} onOpenChange={(o) => !o && setViewPastReview(null)}>
+        <DialogContent className="max-w-2xl bg-[#0e0d16] border-white/10 text-right max-h-[88vh] overflow-y-auto" dir="rtl">
+          {viewPastReview && (
+            <>
+              <DialogHeader>
+                <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
+                  <div>
+                    <DialogTitle className="text-base font-black text-white">
+                      مراجعة أسبوع: {fmtDay(viewPastReview.weekStart)} – {fmtDay(addDays(viewPastReview.weekStart, 6))}
+                    </DialogTitle>
+                    <DialogDescription className="text-xs text-zinc-400 font-mono">
+                      حفظت بتاريخ: {fmtDate(viewPastReview.createdAt)}
+                    </DialogDescription>
+                  </div>
+                  {viewPastReview.mood && (
+                    <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/5 border border-white/10">
+                      <span className="text-lg">{MOOD_OPTIONS.find((m) => m.value === viewPastReview.mood)?.emoji}</span>
+                      <span className="text-xs font-bold text-zinc-200">
+                        {MOOD_OPTIONS.find((m) => m.value === viewPastReview.mood)?.label}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </DialogHeader>
+
+              <div className="flex flex-col gap-4 py-2">
+                {/* Stats Summary if present */}
+                {viewPastReview.statsSummary && (
+                  <div className="rounded-xl border border-emerald-500/20 bg-emerald-950/20 p-3 space-y-1.5">
+                    <span className="text-xs font-black text-emerald-300">📊 الحصاد الرقمي للأسبوع:</span>
+                    <div className="flex flex-wrap gap-2 text-xs text-zinc-200 font-mono">
+                      <span className="bg-white/5 px-2 py-0.5 rounded">
+                        المهام المنجزة: {viewPastReview.statsSummary.completedSlotsCount} من {viewPastReview.statsSummary.totalSlotsCount}
+                      </span>
+                      {viewPastReview.statsSummary.completedLessonsCount > 0 && (
+                        <span className="bg-sky-500/10 px-2 py-0.5 rounded text-sky-200">
+                          الدروس: {viewPastReview.statsSummary.completedLessonsCount}
+                        </span>
+                      )}
+                      {viewPastReview.statsSummary.overdueTasksCount > 0 && (
+                        <span className="bg-rose-500/10 px-2 py-0.5 rounded text-rose-200">
+                          مهام تعثرت: {viewPastReview.statsSummary.overdueTasksCount}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* AI Perspective if present */}
+                {viewPastReview.aiPerspective && (
+                  <div className="rounded-xl border border-purple-500/25 bg-purple-950/20 p-3.5 space-y-1">
+                    <span className="text-xs font-black text-purple-300 flex items-center gap-1.5">
+                      <Brain className="size-3.5 text-purple-400" />
+                      <span>🤖 تقييم ورأي المستشار الذكي للأسبوع:</span>
+                    </span>
+                    <p className="text-xs text-zinc-200 leading-relaxed font-sans pt-1">
+                      {viewPastReview.aiPerspective}
+                    </p>
+                  </div>
+                )}
+
+                {/* Compass */}
+                {viewPastReview.nextWeekFocus && (
+                  <div className="rounded-xl border border-fuchsia-500/30 bg-fuchsia-950/25 p-3">
+                    <span className="text-[0.62rem] font-bold text-fuchsia-300 uppercase block mb-0.5">
+                      بوصلة الأسبوع الجديد
+                    </span>
+                    <div className="text-sm font-black text-white">
+                      🎯 {viewPastReview.nextWeekFocus}
+                    </div>
+                  </div>
+                )}
+
+                {/* Wins */}
+                {viewPastReview.wins?.length > 0 && (
+                  <div className="rounded-xl border border-emerald-500/20 bg-white/[0.02] p-3 space-y-1.5">
+                    <span className="text-xs font-black text-emerald-300">🏆 الانتصارات الشخصية:</span>
+                    <ul className="flex flex-col gap-1 text-xs text-zinc-200">
+                      {viewPastReview.wins.map((w, i) => (
+                        <li key={i} className="flex items-start gap-1.5">
+                          <span className="text-emerald-400">✓</span>
+                          <span>{w}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {/* Struggles */}
+                {viewPastReview.struggles?.length > 0 && (
+                  <div className="rounded-xl border border-amber-500/20 bg-white/[0.02] p-3 space-y-1.5">
+                    <span className="text-xs font-black text-amber-300">⚡ المطبات والعقبات:</span>
+                    <ul className="flex flex-col gap-1 text-xs text-zinc-300">
+                      {viewPastReview.struggles.map((s, i) => (
+                        <li key={i} className="flex items-start gap-1.5">
+                          <span className="text-amber-400">•</span>
+                          <span>{s}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {/* Lessons */}
+                {viewPastReview.lessons?.length > 0 && (
+                  <div className="rounded-xl border border-cyan-500/20 bg-white/[0.02] p-3 space-y-1.5">
+                    <span className="text-xs font-black text-cyan-300">💎 الدروس المستفادة:</span>
+                    <ul className="flex flex-col gap-1 text-xs text-zinc-200">
+                      {viewPastReview.lessons.map((l, i) => (
+                        <li key={i} className="flex items-start gap-1.5">
+                          <span className="text-cyan-400">💎</span>
+                          <span>{l}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {/* Self Discovery */}
+                {viewPastReview.selfDiscovery && (
+                  <div className="rounded-xl border border-violet-500/20 bg-white/[0.02] p-3 space-y-1">
+                    <span className="text-xs font-black text-violet-300">💡 اكتشاف عن نفسي:</span>
+                    <p className="text-xs text-zinc-200 leading-relaxed">
+                      {viewPastReview.selfDiscovery}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              <DialogFooter className="flex items-center justify-between border-t border-white/10 pt-3">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setViewPastReview(null)}
+                  className="text-xs"
+                >
+                  إغلاق
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Delete Review Confirm Dialog */}
       <ConfirmDialog
@@ -901,99 +1383,118 @@ export default function WeeklyReviewPage() {
         onConfirm={confirmDelete}
       />
 
-      {/* Weekly Activity Log Modal */}
+      {/* Detailed Activity Modal */}
       <Dialog open={logModalOpen} onOpenChange={setLogModalOpen}>
-        <DialogContent className="max-w-2xl max-h-[85vh] overflow-hidden flex flex-col p-0 border border-white/10 bg-[#0d0d12] shadow-2xl">
-          <DialogHeader className="p-5 border-b border-white/5 pb-4">
-            <div className="flex items-center gap-2.5">
-              <span className="grid size-9 place-items-center rounded-xl bg-violet-500/15 text-violet-400">
-                <BookText className="size-5" />
-              </span>
-              <div>
-                <DialogTitle className="text-base font-black text-white">
-                  سجل أحداث وحصاد الأسبوع 📜
-                </DialogTitle>
-                <DialogDescription className="text-xs text-zinc-400">
-                  استعرض كل ما أنجزته وسجلته في الأيام الماضية ({weekLabel}) واقتبس منه لمراجعتك.
-                </DialogDescription>
-              </div>
-            </div>
+        <DialogContent className="max-w-2xl bg-[#0e0d16] border-white/10 text-right max-h-[85vh] overflow-y-auto" dir="rtl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-black text-white">
+              سجل أحداث وحصاد الأسبوع التفصيلي
+            </DialogTitle>
+            <DialogDescription className="text-xs text-zinc-400">
+              جميع التدوينات والمهام والمشاكل التي وثقتها خلال هذا الأسبوع.
+            </DialogDescription>
           </DialogHeader>
 
-          {/* Navigation Tabs */}
-          <div className="flex items-center gap-1.5 border-b border-white/5 px-5 pt-2 overflow-x-auto text-xs">
-            <button
-              type="button"
+          {/* Tabs */}
+          <div className="flex flex-wrap gap-1.5 border-b border-white/10 pb-2.5">
+            <Button
+              size="sm"
+              variant={activeLogTab === "tasks" ? "default" : "outline"}
+              onClick={() => setActiveLogTab("tasks")}
+              className="h-7 text-xs font-bold gap-1"
+            >
+              <span>مهام الجدول</span>
+              <span className="font-feature-latin text-[0.62rem] font-mono">({weeklyHarvest.completedSlots})</span>
+            </Button>
+            <Button
+              size="sm"
+              variant={activeLogTab === "journals" ? "default" : "outline"}
               onClick={() => setActiveLogTab("journals")}
-              className={cn(
-                "flex items-center gap-1.5 border-b-2 px-3 py-2 font-bold transition",
-                activeLogTab === "journals"
-                  ? "border-violet-500 text-violet-300"
-                  : "border-transparent text-zinc-400 hover:text-zinc-200"
-              )}
+              className="h-7 text-xs font-bold gap-1"
             >
               <span>اليوميات</span>
-              <span className="rounded-full bg-white/10 px-1.5 text-[0.65rem] tabular-nums">
-                {activityData.journalList.length}
-              </span>
-            </button>
-
-            <button
-              type="button"
+              <span className="font-feature-latin text-[0.62rem] font-mono">({activityData.journalList.length})</span>
+            </Button>
+            <Button
+              size="sm"
+              variant={activeLogTab === "problems" ? "default" : "outline"}
               onClick={() => setActiveLogTab("problems")}
-              className={cn(
-                "flex items-center gap-1.5 border-b-2 px-3 py-2 font-bold transition",
-                activeLogTab === "problems"
-                  ? "border-emerald-500 text-emerald-300"
-                  : "border-transparent text-zinc-400 hover:text-zinc-200"
-              )}
+              className="h-7 text-xs font-bold gap-1"
             >
               <span>المشاكل</span>
-              <span className="rounded-full bg-white/10 px-1.5 text-[0.65rem] tabular-nums">
-                {activityData.solvedList.length + activityData.activeList.length}
-              </span>
-            </button>
-
-            <button
-              type="button"
+              <span className="font-feature-latin text-[0.62rem] font-mono">({activityData.solvedList.length + activityData.activeList.length})</span>
+            </Button>
+            <Button
+              size="sm"
+              variant={activeLogTab === "goals" ? "default" : "outline"}
               onClick={() => setActiveLogTab("goals")}
-              className={cn(
-                "flex items-center gap-1.5 border-b-2 px-3 py-2 font-bold transition",
-                activeLogTab === "goals"
-                  ? "border-cyan-500 text-cyan-300"
-                  : "border-transparent text-zinc-400 hover:text-zinc-200"
-              )}
+              className="h-7 text-xs font-bold gap-1"
             >
-              <span>الأهداف المنجزة</span>
-              <span className="rounded-full bg-white/10 px-1.5 text-[0.65rem] tabular-nums">
-                {activityData.completedGoals.length}
-              </span>
-            </button>
-
-            <button
-              type="button"
+              <span>الأهداف</span>
+              <span className="font-feature-latin text-[0.62rem] font-mono">({activityData.completedGoals.length})</span>
+            </Button>
+            <Button
+              size="sm"
+              variant={activeLogTab === "books" ? "default" : "outline"}
               onClick={() => setActiveLogTab("books")}
-              className={cn(
-                "flex items-center gap-1.5 border-b-2 px-3 py-2 font-bold transition",
-                activeLogTab === "books"
-                  ? "border-amber-500 text-amber-300"
-                  : "border-transparent text-zinc-400 hover:text-zinc-200"
-              )}
+              className="h-7 text-xs font-bold gap-1"
             >
-              <span>الكتب والمحتوى</span>
-              <span className="rounded-full bg-white/10 px-1.5 text-[0.65rem] tabular-nums">
-                {activityData.readBooksList.length + activityData.publishedList.length}
-              </span>
-            </button>
+              <span>محتوى وقراءات</span>
+              <span className="font-feature-latin text-[0.62rem] font-mono">({activityData.readBooksList.length + activityData.publishedList.length})</span>
+            </Button>
           </div>
 
-          {/* Tab Content */}
-          <div className="flex-1 overflow-y-auto p-5 space-y-3 thin-scrollbar">
+          <div className="flex flex-col gap-2.5 py-2">
+            {activeLogTab === "tasks" && (
+              <div className="space-y-3">
+                {weeklyHarvest.completedLessons.length > 0 && (
+                  <div className="space-y-1.5">
+                    <span className="text-xs font-bold text-sky-400">الدروس المنجزة:</span>
+                    {weeklyHarvest.completedLessons.map((l, i) => (
+                      <div key={i} className="flex items-center justify-between p-2 rounded-lg bg-sky-950/20 border border-sky-500/20 text-xs text-zinc-200">
+                        <span>📚 {l}</span>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => addToWins(`إتمام درس: ${l}`)}
+                          className="h-6 text-[0.62rem] text-sky-300 hover:bg-sky-500/10"
+                        >
+                          + أضف للانتصارات
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {weeklyHarvest.overdueTasks.length > 0 && (
+                  <div className="space-y-1.5 pt-2">
+                    <span className="text-xs font-bold text-rose-400">المهام المتعثرة وأسبابها:</span>
+                    {weeklyHarvest.overdueTasks.map((t) => (
+                      <div key={t.id} className="flex items-center justify-between p-2 rounded-lg bg-rose-950/20 border border-rose-500/20 text-xs text-zinc-200">
+                        <div>
+                          <span className="font-bold text-white">{t.title}</span>
+                          <span className="block text-[0.65rem] text-rose-300">السبب: {t.reasonLabel} {t.note ? `(${t.note})` : ""}</span>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => addToStruggles(`تعثر في (${t.title}) بسبب: ${t.reasonLabel}`)}
+                          className="h-6 text-[0.62rem] text-rose-300 hover:bg-rose-500/10"
+                        >
+                          + أضف للمطبات
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {activeLogTab === "journals" && (
               <>
                 {activityData.journalList.length === 0 ? (
                   <div className="text-center py-8 text-xs text-zinc-500">
-                    لم تسجل تدوينات يومية في هذا الأسبوع بعد.
+                    لم تدون يوميات في هذا الأسبوع بعد.
                   </div>
                 ) : (
                   activityData.journalList.map((j) => (

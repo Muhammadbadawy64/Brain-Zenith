@@ -300,6 +300,17 @@ export interface FocusItem {
   dismissed?: boolean;
 }
 
+export interface WeeklyReviewStatsSummary {
+  completedSlotsCount: number;
+  totalSlotsCount: number;
+  completedLessonsCount: number;
+  completedLessonsTitles: string[];
+  topPriorities: { title: string; daysCompleted: number }[];
+  overdueTasksCount: number;
+  overdueReasonsBreakdown?: Record<string, number>;
+  overdueTasksDetails?: { title: string; reason: string; note?: string; date: string }[];
+}
+
 export interface WeeklyReview {
   id: string;
   weekStart: string;
@@ -310,6 +321,8 @@ export interface WeeklyReview {
   nextWeekFocus: string;
   mood?: number;
   goalsCheckIn?: GoalReviewCheckin[];
+  statsSummary?: WeeklyReviewStatsSummary;
+  aiPerspective?: string;
   createdAt: string;
 }
 

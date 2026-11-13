@@ -51,6 +51,7 @@ WeeklyReviewDraft,
   RoutineRule,
   AutoScheduleOptions,
   OverdueReason,
+  WeeklyReviewStatsSummary,
 } from "@/lib/types";
 import { clarityScore, intersectionLabel, intersectionSuggestion } from "@/lib/derive";
 
@@ -1137,6 +1138,8 @@ export function addWeeklyReview(
     nextWeekFocus: string;
     mood?: number;
     goalsCheckIn?: GoalReviewCheckin[];
+    statsSummary?: WeeklyReviewStatsSummary;
+    aiPerspective?: string;
   }
 ): R {
   const state = clone(s);
@@ -1151,6 +1154,8 @@ export function addWeeklyReview(
     nextWeekFocus: input.nextWeekFocus,
     mood: input.mood,
     goalsCheckIn: input.goalsCheckIn,
+    statsSummary: input.statsSummary,
+    aiPerspective: input.aiPerspective,
     createdAt: nowIso(),
   };
 
