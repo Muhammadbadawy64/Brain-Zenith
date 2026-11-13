@@ -118,6 +118,37 @@ const getDayRange = (start: number, end: number): number[] => {
     return res;
   }
 };
+
+const addMinutesToTime = (timeStr: string, minutesToAdd: number): string => {
+  if (!timeStr) return "";
+  const parts = timeStr.split(":");
+  let h = parseInt(parts[0], 10);
+  let m = parseInt(parts[1] || "0", 10);
+  if (isNaN(h)) h = 0;
+  if (isNaN(m)) m = 0;
+  const totalM = (h * 60 + m + minutesToAdd) % (24 * 60);
+  const newH = Math.floor(totalM / 60);
+  const newM = totalM % 60;
+  return `${String(newH).padStart(2, "0")}:${String(newM).padStart(2, "0")}`;
+};
+
+const getDurationMinutes = (start?: string, end?: string): number | null => {
+  if (!start || !end || start === end) return null;
+  const [sh, sm] = start.split(":").map(Number);
+  const [eh, em] = end.split(":").map(Number);
+  if (isNaN(sh) || isNaN(sm) || isNaN(eh) || isNaN(em)) return null;
+  let diff = eh * 60 + em - (sh * 60 + sm);
+  if (diff < 0) diff += 24 * 60;
+  return diff;
+};
+
+const formatMinutesArabic = (totalM: number): string => {
+  if (totalM < 60) return `${totalM} دقيقة`;
+  const h = Math.floor(totalM / 60);
+  const m = totalM % 60;
+  if (m === 0) return `${h} ${h === 1 ? "ساعة" : h === 2 ? "ساعتان" : h <= 10 ? "ساعات" : "ساعة"}`;
+  return `${h}س و ${m}د`;
+};
 const ROLE_COLOR_PALETTE = [
   { key: "fuchsia", label: "فوشيا", bg: "bg-fuchsia-500", text: "text-fuchsia-300", border: "border-fuchsia-500/50", lightBg: "bg-fuchsia-500/15" },
   { key: "sky", label: "سماوي", bg: "bg-sky-500", text: "text-sky-300", border: "border-sky-500/50", lightBg: "bg-sky-500/15" },
@@ -632,6 +663,14 @@ export default function SchedulePage() {
   const [repeatRangeEnd, setRepeatRangeEnd] = useState<number>(5);
   const [repeatSelectMode, setRepeatSelectMode] = useState<"range" | "individual">("range");
   const [repeatRangeStep, setRepeatRangeStep] = useState<"start" | "end">("end");
+
+  // Linked Resource Picker Modal (Life Goals, Passion Courses, Problems)
+  const [resourcePickerOpen, setResourcePickerOpen] = useState(false);
+  const [resourcePickerTab, setResourcePickerTab] = useState<"self" | "passion" | "problems">("self");
+  const [resourceSearch, setResourceSearch] = useState("");
+
+  // Sub-Modal for Repeat Configuration
+  const [repeatModalOpen, setRepeatModalOpen] = useState(false);
 
   // Collapsible 24-Hour Schedule (TickTick style: 12 AM - 7 AM sleep / early hours)
   const [showEarlyHours, setShowEarlyHours] = useState<boolean>(() => {
@@ -1502,6 +1541,38 @@ export default function SchedulePage() {
     );
     return scheduledLessonsForActiveDate.filter((l) => !linkedCourseIds.has(l.courseId));
   }, [scheduledLessonsForActiveDate, passionRoleItems]);
+
+  // Filtered lists for Resource Picker Modal
+  const filteredSelfGoals = useMemo(() => {
+    if (!resourceSearch.trim()) return selfAndLifeRoleGoals;
+    const q = resourceSearch.toLowerCase().trim();
+    return selfAndLifeRoleGoals.filter(
+      (g) => g.goal.toLowerCase().includes(q) || g.roleName.toLowerCase().includes(q)
+    );
+  }, [selfAndLifeRoleGoals, resourceSearch]);
+
+  const filteredPassionRoles = useMemo(() => {
+    if (!resourceSearch.trim()) return passionRoleItems;
+    const q = resourceSearch.toLowerCase().trim();
+    return passionRoleItems.filter(
+      (r) =>
+        r.roleName.toLowerCase().includes(q) ||
+        r.goal.toLowerCase().includes(q) ||
+        Boolean(r.course?.title && r.course.title.toLowerCase().includes(q)) ||
+        r.uncompletedLessons.some((l) => l.title.toLowerCase().includes(q))
+    );
+  }, [passionRoleItems, resourceSearch]);
+
+  const filteredProblems = useMemo(() => {
+    if (!resourceSearch.trim()) return focusProblems;
+    const q = resourceSearch.toLowerCase().trim();
+    return focusProblems.filter(
+      (p) =>
+        p.title.toLowerCase().includes(q) ||
+        Boolean(p.area && p.area.toLowerCase().includes(q)) ||
+        Boolean(p.personalStory && p.personalStory.toLowerCase().includes(q))
+    );
+  }, [focusProblems, resourceSearch]);
 
   // Unslotted Study Lessons across week dates
   const unslottedLessonsByDate = useMemo(() => {
@@ -4250,477 +4321,135 @@ export default function SchedulePage() {
                 />
               </div>
 
-              {/* Row 1.5: Section 1 - Self Care & Life Role Goals */}
-              {selfAndLifeRoleGoals.length > 0 && (
-                <div className="rounded-xl border border-purple-500/25 bg-gradient-to-r from-purple-950/30 via-[#13111f] to-purple-950/20 p-2.5 flex flex-col gap-1.5 shadow-sm">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[0.68rem] font-bold text-purple-200 flex items-center gap-1.5">
-                      <Target className="size-3.5 text-purple-400 shrink-0" />
-                      <span>أهداف أدوارك تجاه نفسك والحياة ({selfAndLifeRoleGoals.length}):</span>
+                            {/* Row 1.2: Linked Resource Card / Connect Button */}
+              {editingSlot.linkedId ? (
+                <div className="flex items-center justify-between p-2 rounded-xl bg-violet-950/25 border border-violet-500/30 gap-2">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <span className="size-6 rounded-lg bg-violet-600/30 border border-violet-500/40 flex items-center justify-center text-violet-300 text-xs shrink-0">
+                      🔗
                     </span>
-                    <span className="text-[0.58rem] text-purple-300/70 font-mono">
-                      (اضغط لتعبئة الهدف الحياتي)
-                    </span>
+                    <div className="flex flex-col min-w-0">
+                      <span className="text-[0.6rem] text-violet-300/80 font-medium">مرتبط بمصدر خارجي:</span>
+                      <span className="text-xs text-white font-bold truncate">
+                        {(() => {
+                          const linkedLesson = (state.lessons || []).find((l) => l.id === editingSlot.linkedId);
+                          const linkedCourse = linkedLesson ? (state.courses || []).find((c) => c.id === linkedLesson.courseId) : null;
+                          const linkedProblem = (state.problems || []).find((p) => p.id === editingSlot.linkedId);
+                          if (linkedLesson) return `[${linkedCourse?.title || "كورس"}] ${linkedLesson.title}`;
+                          if (linkedProblem) return `مشكلة: ${linkedProblem.title}`;
+                          return editingSlot.title;
+                        })()}
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto thin-scrollbar pt-0.5">
-                    {selfAndLifeRoleGoals.map((g) => {
-                      const isCurrent = editingSlot.title.trim() === g.goal;
-                      return (
-                        <button
-                          key={g.id}
-                          type="button"
-                          onClick={() => {
-                            setEditingSlot({
-                              ...editingSlot,
-                              title: g.goal,
-                              type: g.type,
-                              color: g.color,
-                            });
-                            toast.success(`تم اختيار: "${g.goal}"`);
-                          }}
-                          className={cn(
-                            "text-[0.65rem] px-2 py-1 rounded-lg border transition flex items-center gap-1.5 text-right cursor-pointer",
-                            isCurrent
-                              ? "bg-purple-600 border-purple-400 text-white font-bold shadow-md shadow-purple-900/40 ring-1 ring-purple-300"
-                              : "bg-white/[0.04] border-white/10 hover:border-purple-400/50 hover:bg-purple-500/10 text-zinc-200"
-                          )}
-                          title={`${g.categoryLabel} - ${g.roleName}: ${g.goal}`}
-                        >
-                          <span className="text-purple-300 text-[0.6rem] font-medium shrink-0">[{g.roleName}]</span>
-                          <span className="truncate max-w-[170px] sm:max-w-[220px] font-bold">{g.goal}</span>
-                          {g.isPlanned && <Check className="size-2.5 text-emerald-400 shrink-0 stroke-[3]" />}
-                        </button>
-                      );
-                    })}
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResourceSearch("");
+                        setResourcePickerOpen(true);
+                      }}
+                      className="text-[0.62rem] font-bold px-2 py-1 rounded-md bg-white/5 hover:bg-white/10 text-zinc-300 hover:text-white border border-white/10 transition cursor-pointer"
+                    >
+                      تغيير
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingSlot({ ...editingSlot, linkedId: undefined })}
+                      className="text-[0.62rem] font-bold px-2 py-1 rounded-md bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/20 transition cursor-pointer"
+                    >
+                      فك الربط ✕
+                    </button>
                   </div>
                 </div>
-              )}
-
-              {/* Row 1.6: Section 2 - Passion Roles & Study Courses Integration */}
-              {passionRoleItems.length > 0 && (
-                <div className="rounded-xl border border-sky-500/25 bg-gradient-to-r from-sky-950/30 via-[#11131f] to-purple-950/20 p-2.5 flex flex-col gap-2 shadow-sm">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[0.68rem] font-bold text-sky-200 flex items-center gap-1.5">
-                      <Flame className="size-3.5 text-amber-400 shrink-0" />
-                      <span>أدوارك تجاه شغفك ومسارات التعلّم ({passionRoleItems.length}):</span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResourceSearch("");
+                    setResourcePickerOpen(true);
+                  }}
+                  className="flex items-center justify-between w-full p-2.5 rounded-xl border border-violet-500/25 bg-gradient-to-r from-violet-950/25 via-[#12101e] to-violet-950/20 hover:bg-violet-950/35 hover:border-violet-500/40 text-violet-200 transition cursor-pointer text-right group"
+                >
+                  <span className="flex items-center gap-2 text-xs font-bold">
+                    <span className="size-6 rounded-lg bg-violet-600/30 border border-violet-500/30 flex items-center justify-center text-violet-300 group-hover:scale-105 transition-transform">
+                      <Sparkles className="size-3.5 text-amber-300" />
                     </span>
-                    <span className="text-[0.58rem] text-sky-300/70 font-mono">
-                      (اضغط لاستعراض الدروس وتسكينها)
-                    </span>
-                  </div>
-
-                  <div className="flex flex-col gap-2 max-h-60 overflow-y-auto thin-scrollbar pr-0.5">
-                    {passionRoleItems.map((r) => {
-                      const colorMeta = ROLE_COLOR_PALETTE.find((c) => c.key === r.color) || ROLE_COLOR_PALETTE[0];
-                      const isExpanded = expandedSlotPassionRoleId === r.id;
-                      const hasLinkedCourse = r.linkedType === "course" && !!r.linkedId;
-                      const isCurrentRole = editingSlot.title.trim() === r.goal || editingSlot.title.trim() === r.roleName;
-
-                      return (
-                        <div
-                          key={r.id}
-                          className={cn(
-                            "rounded-xl border transition p-2 flex flex-col gap-1.5",
-                            isExpanded
-                              ? "border-sky-400/50 bg-sky-950/20 ring-1 ring-sky-400/20"
-                              : "border-white/10 bg-black/40 hover:border-white/20"
-                          )}
-                        >
-                          {/* Role Header Row */}
-                          <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                              <span className={cn("size-2 rounded-full shrink-0 shadow-sm", colorMeta.bg)} />
-                              <span className="font-bold text-xs text-white truncate" title={r.roleName}>
-                                {r.roleName}
-                              </span>
-                              {hasLinkedCourse && (
-                                <span className="text-[0.6rem] font-mono font-bold text-sky-300 bg-sky-500/15 border border-sky-500/30 px-1.5 py-0.2 rounded shrink-0">
-                                  📚 {r.uncompletedLessons.length} متبقي
-                                </span>
-                              )}
-                              {r.linkedType === "problem" && (
-                                <span className="text-[0.6rem] text-rose-300 bg-rose-500/15 border border-rose-500/30 px-1.5 py-0.2 rounded shrink-0">
-                                  🧩 مسألة
-                                </span>
-                              )}
-                              {r.linkedType === "goal" && (
-                                <span className="text-[0.6rem] text-purple-300 bg-purple-500/15 border border-purple-500/30 px-1.5 py-0.2 rounded shrink-0">
-                                  🎯 هدف
-                                </span>
-                              )}
-                            </div>
-
-                            <div className="flex items-center gap-1 shrink-0">
-                              {/* If linked to course, Toggle Lessons Button */}
-                              {hasLinkedCourse && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setExpandedSlotPassionRoleId(isExpanded ? null : r.id)
-                                  }
-                                  className={cn(
-                                    "text-[0.62rem] font-bold px-2 py-0.5 rounded-md border flex items-center gap-1 transition cursor-pointer",
-                                    isExpanded
-                                      ? "bg-sky-500 text-black border-sky-400 shadow-sm"
-                                      : "bg-sky-500/15 border-sky-500/30 text-sky-200 hover:bg-sky-500/25"
-                                  )}
-                                  title="استعراض وتسكين دروس هذا الكورس"
-                                >
-                                  <BookOpen className="size-3" />
-                                  <span>الدروس ({r.uncompletedLessons.length})</span>
-                                  <ChevronDown className={cn("size-3 transition-transform", isExpanded && "rotate-180")} />
-                                </button>
-                              )}
-
-                              {/* Quick General Goal Button */}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const defTitle = r.goal || `تطوير شغف: ${r.roleName}`;
-                                  setEditingSlot({
-                                    ...editingSlot,
-                                    title: defTitle,
-                                    type: "passion",
-                                    color: r.color,
-                                  });
-                                  toast.success(`تم اختيار: "${defTitle}"`);
-                                }}
-                                className={cn(
-                                  "text-[0.6rem] font-bold px-1.5 py-0.5 rounded border transition cursor-pointer",
-                                  isCurrentRole
-                                    ? "bg-amber-500 text-black border-amber-400"
-                                    : "bg-white/5 border-white/10 text-zinc-300 hover:text-white hover:bg-white/10"
-                                )}
-                                title="تعبئة الهدف العام لهذا الشغف"
-                              >
-                                {r.goal ? r.goal : "هدف عام ⚡"}
-                              </button>
-                            </div>
-                          </div>
-
-                          {/* Sub-Roles Chips (if compound role) */}
-                          {r.hasSubRoles && r.subRoles && r.subRoles.length > 0 && (
-                            <div className="flex flex-wrap gap-1 pt-1 border-t border-white/5">
-                              {r.subRoles.map((sr) => {
-                                const srHasCourse = sr.linkedType === "course" && sr.linkedId;
-                                const isSubCurrent = editingSlot.title.trim() === (sr.goal || sr.title);
-
-                                return (
-                                  <button
-                                    key={sr.id}
-                                    type="button"
-                                    onClick={() => {
-                                      if (srHasCourse) {
-                                        setExpandedSlotPassionRoleId(isExpanded ? null : r.id);
-                                      } else {
-                                        const subTitle = sr.goal ? `${r.roleName}: ${sr.goal}` : `${r.roleName} - ${sr.title}`;
-                                        setEditingSlot({
-                                          ...editingSlot,
-                                          title: subTitle,
-                                          type: "passion",
-                                          color: r.color,
-                                          linkedId: sr.linkedId,
-                                        });
-                                        toast.success(`تم اختيار: "${sr.title}"`);
-                                      }
-                                    }}
-                                    className={cn(
-                                      "text-[0.62rem] px-2 py-0.5 rounded-md border transition flex items-center gap-1 cursor-pointer",
-                                      isSubCurrent
-                                        ? "bg-fuchsia-600 border-fuchsia-400 text-white font-bold"
-                                        : "bg-white/[0.03] border-white/10 text-zinc-300 hover:text-white hover:bg-white/10"
-                                    )}
-                                  >
-                                    <span>🌿 {sr.title}</span>
-                                    {sr.goal && <span className="text-zinc-400 text-[0.55rem]">({sr.goal})</span>}
-                                    {srHasCourse && <span className="text-sky-300 text-[0.55rem]">📚</span>}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          )}
-
-                          {/* Expanded Lessons List for Main Course */}
-                          {isExpanded && hasLinkedCourse && (
-                            <div className="flex flex-col gap-1.5 p-2 rounded-lg bg-black/60 border border-sky-500/20 mt-1 animate-in fade-in slide-in-from-top-1 duration-150">
-                              <div className="flex items-center justify-between text-[0.62rem] pb-1 border-b border-white/10">
-                                <span className="text-sky-200 font-bold flex items-center gap-1">
-                                  <span>📖 دروس كورس: {r.course?.title || r.linkedTitle}</span>
-                                </span>
-                                <span className="text-zinc-400 font-mono">
-                                  {r.uncompletedLessons.length} درس متاح للجدولة
-                                </span>
-                              </div>
-
-                              {r.uncompletedLessons.length === 0 ? (
-                                <p className="text-[0.65rem] text-emerald-400 py-2 text-center font-bold">
-                                  🎉 جميع دروس هذا الكورس مكتملة! أحسنت!
-                                </p>
-                              ) : (
-                                <div className="flex flex-col gap-1 max-h-36 overflow-y-auto thin-scrollbar pr-0.5">
-                                    {r.uncompletedLessons.map((l) => {
-                                      const isAlreadySlotted = slottedLessonIdsInWeek.has(l.id) && !(editingSlot?.slotId && editingSlot?.linkedId === l.id);
-                                      const isScheduledToday = l.scheduledDate === editingSlot.date;
-                                      const isLessonSelected = editingSlot.title.includes(l.title);
-
-                                      return (
-                                        <div
-                                          key={l.id}
-                                          className={cn(
-                                            "flex items-center justify-between gap-1.5 p-1.5 rounded-lg border text-xs transition",
-                                            isAlreadySlotted
-                                              ? "border-emerald-500/30 bg-emerald-950/20 opacity-80"
-                                              : isScheduledToday
-                                              ? "border-amber-500/40 bg-amber-500/10"
-                                              : "border-white/5 bg-white/[0.02] hover:bg-white/[0.04]"
-                                          )}
-                                        >
-                                          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                                            <span className="size-4.5 rounded text-[0.58rem] font-mono font-bold bg-white/5 text-zinc-400 flex items-center justify-center shrink-0 border border-white/10">
-                                              {l.order || "•"}
-                                            </span>
-                                            <span className="text-[0.68rem] text-zinc-100 font-bold truncate" title={l.title}>
-                                              {l.title}
-                                            </span>
-                                            {isAlreadySlotted ? (
-                                              <span className="text-[0.55rem] font-bold text-emerald-300 bg-emerald-500/20 border border-emerald-500/40 px-1 py-0.2 rounded shrink-0">
-                                                ✔️ مجدول بالجدول
-                                              </span>
-                                            ) : isScheduledToday ? (
-                                              <span className="text-[0.55rem] font-bold text-amber-300 bg-amber-500/20 border border-amber-500/40 px-1 py-0.2 rounded shrink-0">
-                                                📅 مجدول لليوم
-                                              </span>
-                                            ) : null}
-                                          </div>
-
-                                          {isAlreadySlotted ? (
-                                            <button
-                                              type="button"
-                                              disabled
-                                              className="h-6 px-2 text-[0.62rem] font-bold rounded flex items-center gap-1 bg-emerald-950/40 text-emerald-400 border border-emerald-500/30 opacity-60 cursor-not-allowed shrink-0"
-                                              title="هذا الدرس مجدول بالفعل في الجدول الأسبوعي لتفادي التكرار"
-                                            >
-                                              <Check className="size-2.5 stroke-[3]" />
-                                              <span>مجدول ✔️</span>
-                                            </button>
-                                          ) : (
-                                            <button
-                                              type="button"
-                                              onClick={() => {
-                                                const coursePrefix = r.course ? `[${r.course.title}] ` : "";
-                                                setEditingSlot({
-                                                  ...editingSlot,
-                                                  title: `${coursePrefix}${l.title}`,
-                                                  type: "study",
-                                                  color: r.color || r.course?.color || "violet",
-                                                  linkedId: l.id,
-                                                  notes: editingSlot.notes || `كورس: ${r.course?.title || ""}`,
-                                                });
-                                                toast.success(`تم اختيار الدرس: "${l.title}"`);
-                                              }}
-                                              className={cn(
-                                                "h-6 px-2 text-[0.62rem] font-bold rounded flex items-center gap-1 transition shrink-0 cursor-pointer",
-                                                isLessonSelected
-                                                  ? "bg-emerald-500 text-black border border-emerald-400"
-                                                  : "bg-sky-600 hover:bg-sky-500 text-white"
-                                              )}
-                                            >
-                                              {isLessonSelected ? (
-                                                <>
-                                                  <Check className="size-2.5 stroke-[3]" />
-                                                  <span>محدد</span>
-                                                </>
-                                              ) : (
-                                                <>
-                                                  <Plus className="size-2.5" />
-                                                  <span>اختيار</span>
-                                                </>
-                                              )}
-                                            </button>
-                                          )}
-                                        </div>
-                                      );
-                                    })}
-                                </div>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Row 1.7: Unlinked Scheduled Lessons Fallback (Only if there are lessons scheduled for today from other courses) */}
-              {unlinkedScheduledLessonsForActiveDate.length > 0 && (
-                <div className="rounded-xl border border-violet-500/25 bg-gradient-to-r from-violet-950/30 via-[#13111f] to-violet-950/20 p-2.5 flex flex-col gap-1.5 shadow-sm">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[0.68rem] font-bold text-violet-200 flex items-center gap-1.5">
-                      <GraduationCap className="size-3.5 text-violet-400 shrink-0" />
-                      <span>دروس أخرى مجدولة لهذا اليوم بالمخطط ({unlinkedScheduledLessonsForActiveDate.length}):</span>
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto thin-scrollbar pt-0.5">
-                    {unlinkedScheduledLessonsForActiveDate.map((l) => {
-                      const course = (state.courses || []).find((c) => c.id === l.courseId);
-                      const isCurrent = editingSlot.title.trim().includes(l.title);
-
-                      return (
-                        <button
-                          key={l.id}
-                          type="button"
-                          onClick={() => {
-                            const coursePrefix = course ? `[${course.title}] ` : "";
-                            setEditingSlot({
-                              ...editingSlot,
-                              title: `${coursePrefix}${l.title}`,
-                              type: "study",
-                              color: course?.color || "violet",
-                              linkedId: l.id,
-                              notes: editingSlot.notes || `كورس: ${course?.title || ""}`,
-                            });
-                            toast.success(`تم اختيار الدرس: "${l.title}"`);
-                          }}
-                          className={cn(
-                            "text-[0.65rem] px-2 py-1 rounded-lg border transition flex items-center gap-1.5 text-right cursor-pointer",
-                            isCurrent
-                              ? "bg-violet-600 border-violet-400 text-white font-bold shadow-md shadow-violet-900/40 ring-1 ring-violet-300"
-                              : "bg-white/[0.04] border-white/10 hover:border-violet-400/50 hover:bg-violet-500/10 text-zinc-200"
-                          )}
-                        >
-                          <span className="text-violet-300">📖</span>
-                          {course && <span className="text-zinc-400 text-[0.6rem]">[{course.title}]</span>}
-                          <span className="truncate max-w-[160px] font-bold">{l.title}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Row 1.7: Quick-Pick from Active Problems in Solving Focus */}
-              {focusProblems.length > 0 && (
-                <div className="rounded-xl border border-rose-500/25 bg-gradient-to-r from-rose-950/30 via-[#13111f] to-rose-950/20 p-2.5 flex flex-col gap-1.5 shadow-sm">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[0.68rem] font-bold text-rose-200 flex items-center gap-1.5">
-                      <Puzzle className="size-3.5 text-rose-400 shrink-0" />
-                      <span>مشاكل قيد الحل والتركيز ({focusProblems.length}):</span>
-                    </span>
-                    <span className="text-[0.58rem] text-rose-300/70 font-mono">
-                      (جلسة حل مشكلة 🧩)
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto thin-scrollbar pt-0.5">
-                    {focusProblems.map((p) => {
-                      const isCurrent = editingSlot.title.trim() === p.title;
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => {
-                            setEditingSlot({
-                              ...editingSlot,
-                              title: p.title,
-                              type: "problem",
-                              color: "rose",
-                              linkedId: p.id,
-                              notes: p.personalStory?.trim() ? `مشكلة: ${p.personalStory.trim()}` : (p.area ? `المجال: ${p.area}` : editingSlot.notes),
-                            });
-                            toast.success(`تم اختيار المشكلة: "${p.title}"`);
-                          }}
-                          className={cn(
-                            "text-[0.65rem] px-2 py-1 rounded-lg border transition flex items-center gap-1.5 text-right cursor-pointer",
-                            isCurrent
-                              ? "bg-rose-600 border-rose-400 text-white font-bold shadow-md shadow-rose-900/40 ring-1 ring-rose-300"
-                              : "bg-white/[0.04] border-white/10 hover:border-rose-400/50 hover:bg-rose-500/10 text-zinc-200"
-                          )}
-                        >
-                          <span className="text-rose-400">🧩</span>
-                          <span className="truncate max-w-[170px] font-bold">{p.title}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                    <span>ربط المهمة بهدف حياتي أو كورس أو مشكلة</span>
+                  </span>
+                  <span className="text-[0.62rem] font-mono font-medium text-violet-300/80 bg-violet-500/10 border border-violet-500/20 px-2 py-0.5 rounded-md group-hover:bg-violet-500/20 group-hover:text-white transition">
+                    اختيار من أهدافك ↗
+                  </span>
+                </button>
               )}
 
               {/* Row 2: Unified Day & Time Panel */}
               <div className="rounded-xl border border-white/10 bg-white/[0.02] p-2.5 flex flex-col gap-2">
-                {/* Day selector */}
-                <div className="flex items-center justify-between gap-2">
-                  <Label className="text-xs text-zinc-400 shrink-0 flex items-center gap-1">
-                    <Calendar className="size-3 text-zinc-400" />
-                    <span>اليوم:</span>
-                  </Label>
-                  <Select
-                    value={editingSlot.date}
-                    onValueChange={(val) => {
-                      if (val) setEditingSlot({ ...editingSlot, date: val });
-                    }}
-                  >
-                    <SelectTrigger className="h-7.5 bg-black/40 border-white/10 text-xs flex-1">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="bg-[#12111d] border-white/10 text-right">
-                      {weekDays.map((wd) => (
-                        <SelectItem key={wd.dateStr} value={wd.dateStr} className="text-xs">
-                          {wd.name} ({wd.dateStr}) {wd.isToday ? "· اليوم" : ""}
-                        </SelectItem>
-                      ))}
-                      {!weekDays.some((wd) => wd.dateStr === editingSlot.date) && (
-                        <SelectItem value={editingSlot.date} className="text-xs text-amber-300">
-                          {editingSlot.date} (تاريخ محدد)
-                        </SelectItem>
+                {/* Day selector & reschedule shortcuts (when editing existing slot) */}
+                {editingSlot.slotId ? (
+                  <div className="flex flex-col gap-1.5 pb-1 border-b border-white/5">
+                    <div className="flex items-center justify-between gap-2">
+                      <Label className="text-xs text-zinc-400 shrink-0 flex items-center gap-1">
+                        <Calendar className="size-3 text-zinc-400" />
+                        <span>اليوم:</span>
+                      </Label>
+                      <Select
+                        value={editingSlot.date}
+                        onValueChange={(val) => {
+                          if (val) setEditingSlot({ ...editingSlot, date: val });
+                        }}
+                      >
+                        <SelectTrigger className="h-7.5 bg-black/40 border-white/10 text-xs flex-1">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="bg-[#12111d] border-white/10 text-right">
+                          {weekDays.map((wd) => (
+                            <SelectItem key={wd.dateStr} value={wd.dateStr} className="text-xs">
+                              {wd.name} ({wd.dateStr}) {wd.isToday ? "· اليوم" : ""}
+                            </SelectItem>
+                          ))}
+                          {!weekDays.some((wd) => wd.dateStr === editingSlot.date) && (
+                            <SelectItem value={editingSlot.date} className="text-xs text-amber-300">
+                              {editingSlot.date} (تاريخ محدد)
+                            </SelectItem>
+                          )}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      {editingSlot.date !== today() && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingSlot({ ...editingSlot, date: today() })}
+                          className="text-[0.62rem] px-2 py-0.5 rounded-md border border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 font-bold flex items-center gap-1 transition cursor-pointer"
+                        >
+                          <Zap className="size-2.5" />
+                          <span>⚡ نقل إلى اليوم ({today()})</span>
+                        </button>
                       )}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {/* Quick 1-tap reschedule shortcuts */}
-                {editingSlot.slotId && (
-                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                    {editingSlot.date !== today() && (
                       <button
                         type="button"
-                        onClick={() => setEditingSlot({ ...editingSlot, date: today() })}
-                        className="text-[0.62rem] px-2 py-0.5 rounded-md border border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 font-bold flex items-center gap-1 transition"
+                        onClick={() => setEditingSlot({ ...editingSlot, date: addDays(editingSlot.date, 1) })}
+                        className="text-[0.62rem] px-2 py-0.5 rounded-md border border-violet-500/40 bg-violet-500/15 text-violet-300 hover:bg-violet-500/25 font-bold flex items-center gap-1 transition cursor-pointer"
                       >
-                        <Zap className="size-2.5" />
-                        <span>⚡ نقل إلى اليوم ({today()})</span>
+                        <span>➡️ ترحيل إلى الغد</span>
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setEditingSlot({ ...editingSlot, date: addDays(editingSlot.date, 1) })}
-                      className="text-[0.62rem] px-2 py-0.5 rounded-md border border-violet-500/40 bg-violet-500/15 text-violet-300 hover:bg-violet-500/25 font-bold flex items-center gap-1 transition"
-                    >
-                      <span>➡️ ترحيل إلى الغد</span>
-                    </button>
-                    {editingSlot.originalDate && editingSlot.originalDate !== editingSlot.date && (
-                      <button
-                        type="button"
-                        onClick={() => setEditingSlot({ ...editingSlot, date: editingSlot.originalDate! })}
-                        className="text-[0.6rem] px-2 py-0.5 rounded-md border border-white/10 bg-white/5 text-zinc-400 hover:text-white transition"
-                      >
-                        إلغاء النقل
-                      </button>
-                    )}
+                      {editingSlot.originalDate && editingSlot.originalDate !== editingSlot.date && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingSlot({ ...editingSlot, date: editingSlot.originalDate! })}
+                          className="text-[0.6rem] px-2 py-0.5 rounded-md border border-white/10 bg-white/5 text-zinc-400 hover:text-white transition cursor-pointer"
+                        >
+                          إلغاء النقل
+                        </button>
+                      )}
+                    </div>
                   </div>
-                )}
+                ) : null}
 
-                {/* Relocation indicator banner */}
-                {editingSlot.slotId && editingSlot.originalDate && editingSlot.originalDate !== editingSlot.date && (
-                  <div className="flex items-center gap-1.5 text-[0.62rem] text-amber-300 bg-amber-500/10 border border-amber-500/20 px-2 py-1 rounded-md">
-                    <RotateCcw className="size-3 text-amber-400 shrink-0" />
-                    <span>
-                      سيتم نقل المهمة من <strong>{editingSlot.originalDate}</strong> إلى <strong>{editingSlot.date}</strong> عند الحفظ
-                    </span>
-                  </div>
-                )}
-
-                {/* Time Picker (From & To) */}
-                <div className="grid grid-cols-2 gap-2 pt-1 border-t border-white/5">
+                {/* Time Picker Inputs */}
+                <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
                     <Label className="text-[0.68rem] text-zinc-300 font-bold flex items-center gap-1">
                       <Clock className="size-3 text-amber-400" />
@@ -4749,7 +4478,7 @@ export default function SchedulePage() {
                         <button
                           type="button"
                           onClick={() => setEditingSlot({ ...editingSlot, endTime: "" })}
-                          className="text-[0.58rem] text-zinc-500 hover:text-rose-400"
+                          className="text-[0.58rem] text-zinc-500 hover:text-rose-400 cursor-pointer"
                         >
                           إلغاء
                         </button>
@@ -4764,9 +4493,52 @@ export default function SchedulePage() {
                   </div>
                 </div>
 
-                {/* Live Preview of formatted time */}
+                {/* Quick Duration Chips */}
+                <div className="flex flex-col gap-1 pt-1.5 border-t border-white/5">
+                  <span className="text-[0.6rem] text-zinc-400 font-medium">تحديد المدة بنقرة واحدة:</span>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {[
+                      { label: "15 د", mins: 15 },
+                      { label: "30 د", mins: 30 },
+                      { label: "45 د", mins: 45 },
+                      { label: "1 س", mins: 60 },
+                      { label: "1.5 س", mins: 90 },
+                      { label: "2 س", mins: 120 },
+                      { label: "3 س", mins: 180 },
+                    ].map((dur) => {
+                      const currentDur = getDurationMinutes(editingSlot.startTime, editingSlot.endTime);
+                      const isActive = currentDur === dur.mins;
+                      return (
+                        <button
+                          key={dur.mins}
+                          type="button"
+                          onClick={() => {
+                            const baseStart =
+                              editingSlot.startTime || `${String(editingSlot.hour).padStart(2, "0")}:00`;
+                            const newEnd = addMinutesToTime(baseStart, dur.mins);
+                            setEditingSlot({
+                              ...editingSlot,
+                              startTime: baseStart,
+                              endTime: newEnd,
+                            });
+                          }}
+                          className={cn(
+                            "px-2 py-0.5 rounded-md text-[0.62rem] font-mono font-medium border transition cursor-pointer",
+                            isActive
+                              ? "bg-amber-500 text-black border-amber-400 font-bold shadow-sm"
+                              : "bg-white/5 border-white/10 text-zinc-400 hover:text-white hover:bg-white/10"
+                          )}
+                        >
+                          {dur.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Live Formatted Time Preview */}
                 {editingSlot.startTime && (
-                  <div className="flex items-center justify-between text-[0.62rem] text-amber-300 font-mono bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
+                  <div className="flex items-center justify-between text-[0.62rem] text-amber-300 font-mono bg-amber-500/10 px-2 py-1 rounded border border-amber-500/20">
                     <span className="flex items-center gap-1">
                       <span>🕒 التوقيت المعتمد:</span>
                       <strong>
@@ -4776,356 +4548,135 @@ export default function SchedulePage() {
                           : ""}
                       </strong>
                     </span>
-                    <span className="text-zinc-500 text-[0.55rem]">
-                      (ساعة {formatHour(editingSlot.hour)})
-                    </span>
+                    {getDurationMinutes(editingSlot.startTime, editingSlot.endTime) ? (
+                      <span className="text-amber-200/90 font-bold">
+                        ⏱️ {formatMinutesArabic(getDurationMinutes(editingSlot.startTime, editingSlot.endTime)!)}
+                      </span>
+                    ) : (
+                      <span className="text-zinc-500 text-[0.55rem]">(ساعة {formatHour(editingSlot.hour)})</span>
+                    )}
                   </div>
                 )}
               </div>
 
-              {/* Row 3: Type & Color (compact side-by-side) */}
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-1">
-                  <Label className="text-[0.68rem] text-zinc-400">النوع</Label>
-                  <Select
-                    value={editingSlot.type}
-                    onValueChange={(val) => {
-                      if (!val) return;
-                      const blockType = val as ScheduleBlockType;
-                      setEditingSlot({
-                        ...editingSlot,
-                        type: blockType,
-                        color: BLOCK_TYPES[blockType]?.defaultColor || "violet",
-                      });
-                    }}
-                  >
-                    <SelectTrigger className="h-7.5 bg-black/40 border-white/10 text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="bg-[#12111d] border-white/10 text-right">
-                      {Object.entries(BLOCK_TYPES).map(([k, meta]) => (
-                        <SelectItem key={k} value={k} className="text-xs">
-                          {meta.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-1">
-                  <Label className="text-[0.68rem] text-zinc-400">اللون</Label>
-                  <Select
-                    value={editingSlot.color}
-                    onValueChange={(val) => {
-                      if (val) setEditingSlot({ ...editingSlot, color: val });
-                    }}
-                  >
-                    <SelectTrigger className="h-7.5 bg-black/40 border-white/10 text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="bg-[#12111d] border-white/10 text-right">
-                      <SelectItem value="emerald" className="text-emerald-300 text-xs">زمردي (أخضر)</SelectItem>
-                      <SelectItem value="sky" className="text-sky-300 text-xs">سماوي (أزرق)</SelectItem>
-                      <SelectItem value="violet" className="text-violet-300 text-xs">بنفسجي</SelectItem>
-                      <SelectItem value="amber" className="text-amber-300 text-xs">عسلي (برتقالي)</SelectItem>
-                      <SelectItem value="fuchsia" className="text-fuchsia-300 text-xs">فوشيا</SelectItem>
-                      <SelectItem value="rose" className="text-rose-300 text-xs">وردي / أحمر</SelectItem>
-                      <SelectItem value="teal" className="text-teal-300 text-xs">تيل (مائي)</SelectItem>
-                      <SelectItem value="indigo" className="text-indigo-300 text-xs">نيلي (داكن)</SelectItem>
-                    </SelectContent>
-                  </Select>
+              {/* Row 3: Visual Block Type Picker (Grid of Icons) */}
+              <div className="space-y-1.5">
+                <Label className="text-xs text-zinc-300 font-bold flex items-center justify-between">
+                  <span>نوع النشاط</span>
+                  <span className="text-[0.62rem] text-zinc-400 font-normal">
+                    {BLOCK_TYPES[editingSlot.type]?.label}
+                  </span>
+                </Label>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {Object.entries(BLOCK_TYPES).map(([k, meta]) => {
+                    const isSelected = editingSlot.type === k;
+                    const IconComponent = meta.icon;
+                    return (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => {
+                          setEditingSlot({
+                            ...editingSlot,
+                            type: k as ScheduleBlockType,
+                            color: BLOCK_TYPES[k as ScheduleBlockType]?.defaultColor || editingSlot.color,
+                          });
+                        }}
+                        className={cn(
+                          "flex flex-col items-center justify-center py-2 px-1 rounded-xl border text-center transition cursor-pointer gap-1",
+                          isSelected
+                            ? `${meta.bg} ${meta.border} ${meta.text} font-bold ring-1 ring-violet-500/50 shadow-sm`
+                            : "bg-black/30 border-white/10 text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04]"
+                        )}
+                      >
+                        <IconComponent className="size-3.5" />
+                        <span className="text-[0.65rem] truncate max-w-full">
+                          {meta.label.split("/")[0].trim()}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              {/* Row 5: Repeat days selector (only when adding new task) */}
-              {!editingSlot.slotId && (
-                <div className="rounded-xl border border-white/10 bg-white/[0.02] p-2.5 flex flex-col gap-2">
-                  <label className="flex items-center justify-between cursor-pointer select-none">
-                    <span className="flex items-center gap-2 text-xs font-bold text-zinc-200">
-                      <Repeat className="size-3.5 text-violet-400" />
-                      <span>تكرار هذا النشاط في أيام الأسبوع</span>
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={editingSlot.repeatEnabled}
-                      onChange={(e) => {
-                        const checked = e.target.checked;
-                        setEditingSlot({
-                          ...editingSlot,
-                          repeatEnabled: checked,
-                          repeatDays: checked ? [0, 1, 2, 3, 4, 5, 6] : [],
-                        });
-                        if (checked) {
-                          setRepeatRangeStart(0);
-                          setRepeatRangeEnd(5);
-                          setRepeatSelectMode("range");
-                          setRepeatRangeStep("end");
-                        }
-                      }}
-                      className="rounded border-white/20 bg-black/40 size-4 text-violet-500 cursor-pointer accent-violet-600"
-                    />
-                  </label>
-
-                  {editingSlot.repeatEnabled && (
-                    <div className="flex flex-col gap-2.5 pt-2 border-t border-white/5 animate-in fade-in slide-in-from-top-1 duration-150">
-                      {/* Presets header */}
-                      <div className="flex flex-col gap-1.5">
-                        <div className="flex items-center justify-between gap-1 text-[0.65rem]">
-                          <span className="text-zinc-300 font-bold flex items-center gap-1">
-                            <Sparkles className="size-3 text-amber-400" />
-                            <span>قوالب تكرار سريعة:</span>
-                          </span>
-                          <span className="text-[0.6rem] text-violet-300/80 font-mono font-medium">
-                            {editingSlot.repeatDays.length === 7
-                              ? "كل الأسبوع (7 أيام)"
-                              : editingSlot.repeatDays.length > 0
-                              ? `${editingSlot.repeatDays.length} أيام مختارة`
-                              : "لم يتم اختيار أيام"}
-                          </span>
-                        </div>
-
-                        {/* Preset buttons */}
-                        <div className="flex flex-wrap items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRepeatRangeStart(0);
-                              setRepeatRangeEnd(5);
-                              setEditingSlot({ ...editingSlot, repeatDays: [0, 1, 2, 3, 4, 5] });
-                            }}
-                            className={cn(
-                              "px-2 py-1 rounded-md text-[0.62rem] font-medium border transition cursor-pointer",
-                              editingSlot.repeatDays.length === 6 && !editingSlot.repeatDays.includes(6)
-                                ? "bg-violet-600 text-white border-violet-400 shadow-sm"
-                                : "bg-white/5 text-zinc-400 border-white/10 hover:text-white hover:bg-white/10"
-                            )}
-                          >
-                            السبت - الخميس (6 أيام)
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRepeatRangeStart(1);
-                              setRepeatRangeEnd(4);
-                              setEditingSlot({ ...editingSlot, repeatDays: [1, 2, 3, 4] });
-                            }}
-                            className={cn(
-                              "px-2 py-1 rounded-md text-[0.62rem] font-medium border transition cursor-pointer",
-                              editingSlot.repeatDays.length === 4 &&
-                                [1, 2, 3, 4].every((d) => editingSlot.repeatDays.includes(d))
-                                ? "bg-violet-600 text-white border-violet-400 shadow-sm"
-                                : "bg-white/5 text-zinc-400 border-white/10 hover:text-white hover:bg-white/10"
-                            )}
-                          >
-                            الأحد - الأربعاء (4 أيام)
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRepeatRangeStart(1);
-                              setRepeatRangeEnd(5);
-                              setEditingSlot({ ...editingSlot, repeatDays: [1, 2, 3, 4, 5] });
-                            }}
-                            className={cn(
-                              "px-2 py-1 rounded-md text-[0.62rem] font-medium border transition cursor-pointer",
-                              editingSlot.repeatDays.length === 5 &&
-                                !editingSlot.repeatDays.includes(0) &&
-                                !editingSlot.repeatDays.includes(6)
-                                ? "bg-violet-600 text-white border-violet-400 shadow-sm"
-                                : "bg-white/5 text-zinc-400 border-white/10 hover:text-white hover:bg-white/10"
-                            )}
-                          >
-                            الأحد - الخميس (5 أيام)
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRepeatRangeStart(0);
-                              setRepeatRangeEnd(6);
-                              setEditingSlot({ ...editingSlot, repeatDays: [0, 1, 2, 3, 4, 5, 6] });
-                            }}
-                            className={cn(
-                              "px-2 py-1 rounded-md text-[0.62rem] font-medium border transition cursor-pointer",
-                              editingSlot.repeatDays.length === 7
-                                ? "bg-violet-600 text-white border-violet-400 shadow-sm"
-                                : "bg-white/5 text-zinc-400 border-white/10 hover:text-white hover:bg-white/10"
-                            )}
-                          >
-                            كل الأيام (7)
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingSlot({ ...editingSlot, repeatDays: [0, 6] });
-                            }}
-                            className={cn(
-                              "px-2 py-1 rounded-md text-[0.62rem] font-medium border transition cursor-pointer",
-                              editingSlot.repeatDays.length === 2 &&
-                                editingSlot.repeatDays.includes(0) &&
-                                editingSlot.repeatDays.includes(6)
-                                ? "bg-violet-600 text-white border-violet-400 shadow-sm"
-                                : "bg-white/5 text-zinc-400 border-white/10 hover:text-white hover:bg-white/10"
-                            )}
-                          >
-                            عطلة الأسبوع (جمعة وسبت)
-                          </button>
-
-                          {editingSlot.repeatDays.length > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => setEditingSlot({ ...editingSlot, repeatDays: [] })}
-                              className="px-2 py-1 rounded-md text-[0.62rem] font-medium border border-rose-500/20 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 cursor-pointer"
-                            >
-                              مسح
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Mode switcher: Range vs Individual */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 p-1.5 rounded-lg bg-black/40 border border-white/5">
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => setRepeatSelectMode("range")}
-                            className={cn(
-                              "px-2 py-0.5 rounded text-[0.62rem] font-medium transition cursor-pointer",
-                              repeatSelectMode === "range"
-                                ? "bg-violet-600 text-white shadow-sm"
-                                : "text-zinc-400 hover:text-white"
-                            )}
-                          >
-                            نطاق متصل (من .. إلى)
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setRepeatSelectMode("individual")}
-                            className={cn(
-                              "px-2 py-0.5 rounded text-[0.62rem] font-medium transition cursor-pointer",
-                              repeatSelectMode === "individual"
-                                ? "bg-violet-600 text-white shadow-sm"
-                                : "text-zinc-400 hover:text-white"
-                            )}
-                          >
-                            أيام فردية (تحديد حر)
-                          </button>
-                        </div>
-
-                        {repeatSelectMode === "range" && (
-                          <div className="flex items-center gap-1.5 text-[0.62rem]">
-                            <span className="text-zinc-500">من:</span>
-                            <select
-                              value={repeatRangeStart}
-                              onChange={(e) => {
-                                const newStart = parseInt(e.target.value, 10);
-                                setRepeatRangeStart(newStart);
-                                const range = getDayRange(newStart, repeatRangeEnd);
-                                setEditingSlot({ ...editingSlot, repeatDays: range });
-                              }}
-                              className="bg-black/60 border border-white/15 rounded px-1.5 py-0.5 text-zinc-200 text-[0.62rem] cursor-pointer"
-                            >
-                              {DAY_NAMES.map((name, idx) => (
-                                <option key={idx} value={idx}>
-                                  {name}
-                                </option>
-                              ))}
-                            </select>
-
-                            <span className="text-zinc-500">إلى:</span>
-                            <select
-                              value={repeatRangeEnd}
-                              onChange={(e) => {
-                                const newEnd = parseInt(e.target.value, 10);
-                                setRepeatRangeEnd(newEnd);
-                                const range = getDayRange(repeatRangeStart, newEnd);
-                                setEditingSlot({ ...editingSlot, repeatDays: range });
-                              }}
-                              className="bg-black/60 border border-white/15 rounded px-1.5 py-0.5 text-zinc-200 text-[0.62rem] cursor-pointer"
-                            >
-                              {DAY_NAMES.map((name, idx) => (
-                                <option key={idx} value={idx}>
-                                  {name}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
+              {/* Row 4: Visual Color Swatches */}
+              <div className="space-y-1.5">
+                <Label className="text-xs text-zinc-300 font-bold flex items-center justify-between">
+                  <span>لون التمييز</span>
+                  <span className="text-[0.62rem] text-zinc-400 font-normal">
+                    {ROLE_COLOR_PALETTE.find((c) => c.key === editingSlot.color)?.label || editingSlot.color}
+                  </span>
+                </Label>
+                <div className="flex items-center justify-between gap-1 p-2 rounded-xl bg-black/40 border border-white/5">
+                  {ROLE_COLOR_PALETTE.map((c) => {
+                    const isSelected = editingSlot.color === c.key;
+                    return (
+                      <button
+                        key={c.key}
+                        type="button"
+                        onClick={() => setEditingSlot({ ...editingSlot, color: c.key })}
+                        title={c.label}
+                        className={cn(
+                          "size-7 rounded-full transition-all flex items-center justify-center cursor-pointer relative",
+                          c.bg,
+                          isSelected
+                            ? "scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#0f0e17] shadow-lg shadow-white/20"
+                            : "opacity-70 hover:opacity-100 hover:scale-105"
                         )}
-                      </div>
+                      >
+                        {isSelected && <Check className="size-3.5 text-white stroke-[3]" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-                      {/* 7 Days interactive buttons */}
-                      <div className="grid grid-cols-7 gap-1">
-                        {weekDays.map((wd, idx) => {
-                          const isSelected = editingSlot.repeatDays.includes(idx);
-                          return (
-                            <button
-                              key={wd.dateStr}
-                              type="button"
-                              onClick={() => {
-                                if (repeatSelectMode === "range") {
-                                  if (repeatRangeStep === "start") {
-                                    setRepeatRangeStart(idx);
-                                    setRepeatRangeStep("end");
-                                    setEditingSlot({
-                                      ...editingSlot,
-                                      repeatDays: [idx],
-                                    });
-                                  } else {
-                                    setRepeatRangeEnd(idx);
-                                    setRepeatRangeStep("start");
-                                    const range = getDayRange(repeatRangeStart, idx);
-                                    setEditingSlot({
-                                      ...editingSlot,
-                                      repeatDays: range,
-                                    });
-                                  }
-                                } else {
-                                  const newDays = isSelected
-                                    ? editingSlot.repeatDays.filter((d) => d !== idx)
-                                    : [...editingSlot.repeatDays, idx].sort((a, b) => a - b);
-                                  setEditingSlot({
-                                    ...editingSlot,
-                                    repeatDays: newDays,
-                                  });
-                                }
-                              }}
-                              className={cn(
-                                "flex flex-col items-center justify-center py-1.5 rounded-lg border text-center transition cursor-pointer relative",
-                                isSelected
-                                  ? "bg-violet-600/30 border-violet-400 text-violet-200 font-bold shadow-sm ring-1 ring-violet-500/40"
-                                  : "bg-black/30 border-white/10 text-zinc-500 hover:text-zinc-300 hover:border-white/20"
-                              )}
-                            >
-                              <span className="text-[0.65rem]">{wd.name}</span>
-                              <span className="text-[0.55rem] font-mono opacity-70">{wd.dayNum}</span>
-                              {repeatSelectMode === "range" && isSelected && (idx === repeatRangeStart || idx === repeatRangeEnd) && (
-                                <span className="absolute -top-1 -right-1 size-2 rounded-full bg-violet-400 ring-2 ring-black" />
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {repeatSelectMode === "range" && (
-                        <p className="text-[0.6rem] text-zinc-400 text-center">
-                          {repeatRangeStep === "start"
-                            ? "انقر على يوم لتحديده كيوم بداية النطاق"
-                            : `تم اختيار ${DAY_NAMES[repeatRangeStart]}، الآن انقر على يوم النهاية لتحديد كل الأيام بينهما`}
-                        </p>
+              {/* Row 5: Compact Repeat Trigger Card (only when adding new task) */}
+              {!editingSlot.slotId && (
+                <div className="rounded-xl border border-white/10 bg-white/[0.02] p-2.5 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <div
+                      className={cn(
+                        "size-7 rounded-lg flex items-center justify-center border shrink-0",
+                        editingSlot.repeatEnabled
+                          ? "bg-violet-600/30 border-violet-400 text-violet-300 shadow-sm"
+                          : "bg-white/5 border-white/10 text-zinc-400"
                       )}
-
-                      {editingSlot.repeatDays.length === 0 && (
-                        <p className="text-[0.62rem] text-rose-300 font-medium">يرجى تحديد يوم واحد على الأقل للتكرار.</p>
-                      )}
+                    >
+                      <Repeat className="size-3.5" />
                     </div>
-                  )}
+                    <div className="flex flex-col min-w-0">
+                      <span className="text-xs font-bold text-white">تكرار النشاط في أيام الأسبوع</span>
+                      <span className="text-[0.62rem] text-zinc-400 truncate">
+                        {editingSlot.repeatEnabled
+                          ? editingSlot.repeatDays.length === 7
+                            ? "مكرر طوال الأسبوع (7 أيام)"
+                            : `مكرر في ${editingSlot.repeatDays.length} أيام (${editingSlot.repeatDays
+                                .map((d) => DAY_NAMES[d])
+                                .join("، ")})`
+                          : "غير مكرر (اليوم الحالي فقط)"}
+                      </span>
+                    </div>
+                  </div>
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setRepeatModalOpen(true)}
+                    className={cn(
+                      "text-xs h-7.5 px-3 rounded-lg border transition cursor-pointer font-bold shrink-0",
+                      editingSlot.repeatEnabled
+                        ? "bg-violet-600 text-white border-violet-400 shadow-sm hover:bg-violet-500"
+                        : "bg-white/5 border-white/10 text-zinc-300 hover:text-white hover:bg-white/10"
+                    )}
+                  >
+                    {editingSlot.repeatEnabled ? "تعديل الأيام ⚙️" : "تفعيل التكرار 🔁"}
+                  </Button>
                 </div>
               )}
 
-              {/* Row 6: Notes (Compact single line) */}
+{/* Row 6: Notes (Compact single line) */}
               <Input
                 value={editingSlot.notes}
                 onChange={(e) => setEditingSlot({ ...editingSlot, notes: e.target.value })}
@@ -5168,6 +4719,610 @@ export default function SchedulePage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* 4. Independent Resource Picker Modal (Life Goals, Passion Courses, Problems) */}
+      <Dialog open={resourcePickerOpen} onOpenChange={setResourcePickerOpen}>
+        <DialogContent className="max-w-2xl bg-[#0e0d16] border-white/10 text-right p-0 max-h-[88vh] flex flex-col overflow-hidden shadow-2xl" dir="rtl">
+          <DialogHeader className="p-4 pb-3 border-b border-white/10 shrink-0">
+            <div className="flex items-center justify-between gap-2">
+              <DialogTitle className="text-base font-black text-white flex items-center gap-2">
+                <Sparkles className="size-4.5 text-violet-400" />
+                <span>ربط المهمة بهدف أو كورس أو مشكلة</span>
+              </DialogTitle>
+            </div>
+            <DialogDescription className="text-xs text-zinc-400 mt-1">
+              اختر مصدراً لملء اسم المهمة ونوعها ولونها ورابطها بضغطة واحدة دون كتابة يدوية.
+            </DialogDescription>
+
+            {/* Search Input */}
+            <div className="relative mt-2.5">
+              <Search className="absolute right-2.5 top-1/2 -translate-y-1/2 size-3.5 text-zinc-400" />
+              <Input
+                value={resourceSearch}
+                onChange={(e) => setResourceSearch(e.target.value)}
+                placeholder="بحث في الأهداف، أسماء الكورسات، الدروس، المشاكل..."
+                className="h-8 pr-8 bg-black/40 border-white/10 text-xs text-white placeholder:text-zinc-500"
+              />
+              {resourceSearch && (
+                <button
+                  type="button"
+                  onClick={() => setResourceSearch("")}
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white text-xs cursor-pointer"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+
+            {/* Tabs Switcher */}
+            <div className="flex items-center gap-1.5 pt-2.5">
+              <button
+                type="button"
+                onClick={() => setResourcePickerTab("self")}
+                className={cn(
+                  "px-3 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer",
+                  resourcePickerTab === "self"
+                    ? "bg-purple-600 text-white shadow-md shadow-purple-900/40"
+                    : "bg-white/5 text-zinc-400 hover:text-white hover:bg-white/10"
+                )}
+              >
+                <Target className="size-3" />
+                <span>أهداف الحياة والنفس ({filteredSelfGoals.length})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setResourcePickerTab("passion")}
+                className={cn(
+                  "px-3 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer",
+                  resourcePickerTab === "passion"
+                    ? "bg-amber-600 text-white shadow-md shadow-amber-900/40"
+                    : "bg-white/5 text-zinc-400 hover:text-white hover:bg-white/10"
+                )}
+              >
+                <BookOpen className="size-3" />
+                <span>الشغف والكورسات ({filteredPassionRoles.length})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setResourcePickerTab("problems")}
+                className={cn(
+                  "px-3 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer",
+                  resourcePickerTab === "problems"
+                    ? "bg-rose-600 text-white shadow-md shadow-rose-900/40"
+                    : "bg-white/5 text-zinc-400 hover:text-white hover:bg-white/10"
+                )}
+              >
+                <Puzzle className="size-3" />
+                <span>المشاكل قيد التركيز ({filteredProblems.length})</span>
+              </button>
+            </div>
+          </DialogHeader>
+
+          {/* Tab Content Scrolling Body */}
+          <div className="flex-1 overflow-y-auto thin-scrollbar p-4 space-y-3">
+            {/* Tab 1: Self & Life Role Goals */}
+            {resourcePickerTab === "self" && (
+              <div className="space-y-2">
+                {filteredSelfGoals.length === 0 ? (
+                  <p className="text-xs text-zinc-500 text-center py-8">
+                    {resourceSearch ? "لا توجد أهداف تطابق بحثك" : "لا توجد أهداف مسجلة لهذا الأسبوع في أدوار الحياة والنفس"}
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {filteredSelfGoals.map((g) => (
+                      <button
+                        key={g.id}
+                        type="button"
+                        onClick={() => {
+                          if (editingSlot) {
+                            setEditingSlot({
+                              ...editingSlot,
+                              title: g.goal,
+                              type: g.type,
+                              color: g.color,
+                            });
+                          }
+                          setResourcePickerOpen(false);
+                          toast.success(`تم اختيار: "${g.goal}"`);
+                        }}
+                        className="p-3 rounded-xl border border-white/10 bg-white/[0.02] hover:bg-purple-950/20 hover:border-purple-500/40 text-right transition flex flex-col gap-1.5 cursor-pointer group"
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[0.65rem] font-bold text-purple-300 bg-purple-500/15 border border-purple-500/30 px-2 py-0.5 rounded-md">
+                            {g.roleName}
+                          </span>
+                          <span className="text-[0.6rem] text-zinc-500 group-hover:text-purple-300 transition">
+                            اختر هذا الهدف ↵
+                          </span>
+                        </div>
+                        <p className="text-xs text-zinc-200 font-bold leading-relaxed line-clamp-2">
+                          {g.goal}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Tab 2: Passion Roles & Courses & Lessons */}
+            {resourcePickerTab === "passion" && (
+              <div className="space-y-3">
+                {filteredPassionRoles.length === 0 ? (
+                  <p className="text-xs text-zinc-500 text-center py-8">
+                    {resourceSearch ? "لا توجد كورسات أو أدوار شغف تطابق بحثك" : "لا توجد أدوار شغف مسجلة لهذا الأسبوع"}
+                  </p>
+                ) : (
+                  filteredPassionRoles.map((r) => {
+                    const colorMeta =
+                      ROLE_COLOR_PALETTE.find((c) => c.key === r.color) || ROLE_COLOR_PALETTE[0];
+                    const hasLinkedCourse = Boolean(r.course && r.uncompletedLessons.length > 0);
+
+                    return (
+                      <div
+                        key={r.id}
+                        className="rounded-xl border border-white/10 bg-white/[0.02] p-3 flex flex-col gap-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-center gap-2">
+                            <span className={cn("size-2.5 rounded-full shrink-0", colorMeta.bg)} />
+                            <span className="font-bold text-sm text-white">{r.roleName}</span>
+                            {r.course && (
+                              <span className="text-[0.65rem] font-mono font-bold text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-md">
+                                📚 كورس: {r.course.title} ({r.uncompletedLessons.length} درس متبقي)
+                              </span>
+                            )}
+                          </div>
+
+                          {r.goal && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (editingSlot) {
+                                  setEditingSlot({
+                                    ...editingSlot,
+                                    title: r.goal,
+                                    type: "passion",
+                                    color: r.color,
+                                  });
+                                }
+                                setResourcePickerOpen(false);
+                                toast.success(`تم اختيار: "${r.goal}"`);
+                              }}
+                              className="text-[0.62rem] font-bold px-2.5 py-1 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20 transition cursor-pointer"
+                            >
+                              اختيار الهدف العام للشغف 🎯
+                            </button>
+                          )}
+                        </div>
+
+                        {/* If course with lessons, list them */}
+                        {hasLinkedCourse && (
+                          <div className="space-y-1.5 pt-1 border-t border-white/5">
+                            <span className="text-[0.65rem] font-bold text-zinc-400">دروس الكورس المتبقية:</span>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto thin-scrollbar">
+                              {r.uncompletedLessons.map((l) => (
+                                <button
+                                  key={l.id}
+                                  type="button"
+                                  onClick={() => {
+                                    if (editingSlot) {
+                                      const coursePrefix = r.course ? `[${r.course.title}] ` : "";
+                                      setEditingSlot({
+                                        ...editingSlot,
+                                        title: `${coursePrefix}${l.title}`,
+                                        type: "study",
+                                        color: r.color || r.course?.color || "violet",
+                                        linkedId: l.id,
+                                        notes: editingSlot.notes || `كورس: ${r.course?.title || ""}`,
+                                      });
+                                    }
+                                    setResourcePickerOpen(false);
+                                    toast.success(`تم اختيار الدرس: "${l.title}"`);
+                                  }}
+                                  className="p-2 rounded-lg border border-white/5 bg-black/40 hover:bg-sky-950/30 hover:border-sky-500/40 text-right transition flex items-center justify-between gap-1.5 cursor-pointer group"
+                                >
+                                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                    <span className="size-4.5 rounded bg-white/5 border border-white/10 text-[0.6rem] font-mono flex items-center justify-center text-zinc-400 shrink-0">
+                                      {l.order || "•"}
+                                    </span>
+                                    <span className="text-xs text-zinc-200 font-bold truncate">
+                                      {l.title}
+                                    </span>
+                                  </div>
+                                  <span className="text-[0.6rem] text-sky-400 shrink-0 opacity-0 group-hover:opacity-100 transition">
+                                    تسكين الدرس ↵
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
+            {/* Tab 3: Solving Focus Problems */}
+            {resourcePickerTab === "problems" && (
+              <div className="space-y-2">
+                {filteredProblems.length === 0 ? (
+                  <p className="text-xs text-zinc-500 text-center py-8">
+                    {resourceSearch ? "لا توجد مشاكل تطابق بحثك" : "لا توجد مشاكل قيد الحل والتركيز"}
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {filteredProblems.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => {
+                          if (editingSlot) {
+                            setEditingSlot({
+                              ...editingSlot,
+                              title: p.title,
+                              type: "problem",
+                              color: "rose",
+                              linkedId: p.id,
+                              notes: p.personalStory?.trim()
+                                ? `مشكلة: ${p.personalStory.trim()}`
+                                : p.area
+                                ? `المجال: ${p.area}`
+                                : editingSlot.notes,
+                            });
+                          }
+                          setResourcePickerOpen(false);
+                          toast.success(`تم اختيار المشكلة: "${p.title}"`);
+                        }}
+                        className="p-3 rounded-xl border border-white/10 bg-white/[0.02] hover:bg-rose-950/20 hover:border-rose-500/40 text-right transition flex flex-col gap-1.5 cursor-pointer group"
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[0.65rem] font-bold text-rose-300 bg-rose-500/15 border border-rose-500/30 px-2 py-0.5 rounded-md">
+                            {p.area || "مشكلة قيد الحل"}
+                          </span>
+                          <span className="text-[0.6rem] text-zinc-500 group-hover:text-rose-300 transition">
+                            اختر المشكلة ↵
+                          </span>
+                        </div>
+                        <p className="text-xs text-zinc-200 font-bold leading-relaxed line-clamp-2">
+                          {p.title}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="p-3 border-t border-white/10 bg-[#0c0b14] shrink-0 flex items-center justify-end">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setResourcePickerOpen(false)}
+              className="text-xs h-8 hover:bg-white/5"
+            >
+              إغلاق
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 5. Sub-Dialog for Repeat Days Configuration */}
+      <Dialog open={repeatModalOpen} onOpenChange={setRepeatModalOpen}>
+        <DialogContent className="max-w-md bg-[#0f0e17] border-white/10 text-right p-4 max-h-[85vh] flex flex-col gap-3 shadow-2xl" dir="rtl">
+          <DialogHeader className="pb-2 border-b border-white/10 shrink-0">
+            <DialogTitle className="text-base font-black text-white flex items-center gap-2">
+              <Repeat className="size-4 text-violet-400" />
+              <span>تكرار المهمة في أيام الأسبوع</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-zinc-400">
+              حدد الأيام التي ترغب في تثبيت هذا النشاط فيها بصورة متكررة في جدولك.
+            </DialogDescription>
+          </DialogHeader>
+
+          {editingSlot && (
+            <div className="flex flex-col gap-3">
+              {/* Enable / Disable Checkbox */}
+              <label className="flex items-center justify-between p-2.5 rounded-xl border border-white/10 bg-white/[0.02] cursor-pointer select-none">
+                <span className="text-xs font-bold text-zinc-200">
+                  تفعيل تكرار هذا النشاط في الأسبوع
+                </span>
+                <input
+                  type="checkbox"
+                  checked={editingSlot.repeatEnabled}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setEditingSlot({
+                      ...editingSlot,
+                      repeatEnabled: checked,
+                      repeatDays: checked ? [0, 1, 2, 3, 4, 5] : [],
+                    });
+                  }}
+                  className="rounded border-white/20 bg-black/40 size-4 text-violet-500 cursor-pointer accent-violet-600"
+                />
+              </label>
+
+              {editingSlot.repeatEnabled && (
+                <div className="flex flex-col gap-2.5 pt-1">
+                  {/* Presets header */}
+                  <div className="flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between gap-1 text-[0.65rem]">
+                      <span className="text-zinc-300 font-bold flex items-center gap-1">
+                        <Sparkles className="size-3 text-amber-400" />
+                        <span>قوالب تكرار سريعة:</span>
+                      </span>
+                      <span className="text-[0.6rem] text-violet-300/80 font-mono font-medium">
+                        {editingSlot.repeatDays.length === 7
+                          ? "كل الأسبوع (7 أيام)"
+                          : editingSlot.repeatDays.length > 0
+                          ? `${editingSlot.repeatDays.length} أيام مختارة`
+                          : "لم يتم اختيار أيام"}
+                      </span>
+                    </div>
+
+                    {/* Preset buttons */}
+                    <div className="flex flex-wrap items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRepeatRangeStart(0);
+                          setRepeatRangeEnd(5);
+                          setEditingSlot({ ...editingSlot, repeatDays: [0, 1, 2, 3, 4, 5] });
+                        }}
+                        className={cn(
+                          "px-2 py-1 rounded-md text-[0.62rem] font-medium border transition cursor-pointer",
+                          editingSlot.repeatDays.length === 6 && !editingSlot.repeatDays.includes(6)
+                            ? "bg-violet-600 text-white border-violet-400 shadow-sm"
+                            : "bg-white/5 text-zinc-400 border-white/10 hover:text-white hover:bg-white/10"
+                        )}
+                      >
+                        السبت - الخميس (6 أيام)
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRepeatRangeStart(1);
+                          setRepeatRangeEnd(4);
+                          setEditingSlot({ ...editingSlot, repeatDays: [1, 2, 3, 4] });
+                        }}
+                        className={cn(
+                          "px-2 py-1 rounded-md text-[0.62rem] font-medium border transition cursor-pointer",
+                          editingSlot.repeatDays.length === 4 &&
+                            [1, 2, 3, 4].every((d) => editingSlot.repeatDays.includes(d))
+                            ? "bg-violet-600 text-white border-violet-400 shadow-sm"
+                            : "bg-white/5 text-zinc-400 border-white/10 hover:text-white hover:bg-white/10"
+                        )}
+                      >
+                        الأحد - الأربعاء (4 أيام)
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRepeatRangeStart(1);
+                          setRepeatRangeEnd(5);
+                          setEditingSlot({ ...editingSlot, repeatDays: [1, 2, 3, 4, 5] });
+                        }}
+                        className={cn(
+                          "px-2 py-1 rounded-md text-[0.62rem] font-medium border transition cursor-pointer",
+                          editingSlot.repeatDays.length === 5 &&
+                            !editingSlot.repeatDays.includes(0) &&
+                            !editingSlot.repeatDays.includes(6)
+                            ? "bg-violet-600 text-white border-violet-400 shadow-sm"
+                            : "bg-white/5 text-zinc-400 border-white/10 hover:text-white hover:bg-white/10"
+                        )}
+                      >
+                        الأحد - الخميس (5 أيام)
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRepeatRangeStart(0);
+                          setRepeatRangeEnd(6);
+                          setEditingSlot({ ...editingSlot, repeatDays: [0, 1, 2, 3, 4, 5, 6] });
+                        }}
+                        className={cn(
+                          "px-2 py-1 rounded-md text-[0.62rem] font-medium border transition cursor-pointer",
+                          editingSlot.repeatDays.length === 7
+                            ? "bg-violet-600 text-white border-violet-400 shadow-sm"
+                            : "bg-white/5 text-zinc-400 border-white/10 hover:text-white hover:bg-white/10"
+                        )}
+                      >
+                        كل الأيام (7)
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingSlot({ ...editingSlot, repeatDays: [0, 6] });
+                        }}
+                        className={cn(
+                          "px-2 py-1 rounded-md text-[0.62rem] font-medium border transition cursor-pointer",
+                          editingSlot.repeatDays.length === 2 &&
+                            editingSlot.repeatDays.includes(0) &&
+                            editingSlot.repeatDays.includes(6)
+                            ? "bg-violet-600 text-white border-violet-400 shadow-sm"
+                            : "bg-white/5 text-zinc-400 border-white/10 hover:text-white hover:bg-white/10"
+                        )}
+                      >
+                        عطلة الأسبوع (جمعة وسبت)
+                      </button>
+
+                      {editingSlot.repeatDays.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingSlot({ ...editingSlot, repeatDays: [] })}
+                          className="px-2 py-1 rounded-md text-[0.62rem] font-medium border border-rose-500/20 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                        >
+                          مسح
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Mode switcher: Range vs Individual */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 p-1.5 rounded-lg bg-black/40 border border-white/5">
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setRepeatSelectMode("range")}
+                        className={cn(
+                          "px-2 py-0.5 rounded text-[0.62rem] font-medium transition cursor-pointer",
+                          repeatSelectMode === "range"
+                            ? "bg-violet-600 text-white shadow-sm"
+                            : "text-zinc-400 hover:text-white"
+                        )}
+                      >
+                        نطاق متصل (من .. إلى)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRepeatSelectMode("individual")}
+                        className={cn(
+                          "px-2 py-0.5 rounded text-[0.62rem] font-medium transition cursor-pointer",
+                          repeatSelectMode === "individual"
+                            ? "bg-violet-600 text-white shadow-sm"
+                            : "text-zinc-400 hover:text-white"
+                        )}
+                      >
+                        أيام فردية (تحديد حر)
+                      </button>
+                    </div>
+
+                    {repeatSelectMode === "range" && (
+                      <div className="flex items-center gap-1.5 text-[0.62rem]">
+                        <span className="text-zinc-500">من:</span>
+                        <select
+                          value={repeatRangeStart}
+                          onChange={(e) => {
+                            const newStart = parseInt(e.target.value, 10);
+                            setRepeatRangeStart(newStart);
+                            const range = getDayRange(newStart, repeatRangeEnd);
+                            setEditingSlot({ ...editingSlot, repeatDays: range });
+                          }}
+                          className="bg-black/60 border border-white/15 rounded px-1.5 py-0.5 text-zinc-200 text-[0.62rem] cursor-pointer"
+                        >
+                          {DAY_NAMES.map((name, idx) => (
+                            <option key={idx} value={idx}>
+                              {name}
+                            </option>
+                          ))}
+                        </select>
+
+                        <span className="text-zinc-500">إلى:</span>
+                        <select
+                          value={repeatRangeEnd}
+                          onChange={(e) => {
+                            const newEnd = parseInt(e.target.value, 10);
+                            setRepeatRangeEnd(newEnd);
+                            const range = getDayRange(repeatRangeStart, newEnd);
+                            setEditingSlot({ ...editingSlot, repeatDays: range });
+                          }}
+                          className="bg-black/60 border border-white/15 rounded px-1.5 py-0.5 text-zinc-200 text-[0.62rem] cursor-pointer"
+                        >
+                          {DAY_NAMES.map((name, idx) => (
+                            <option key={idx} value={idx}>
+                              {name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 7 Days interactive buttons */}
+                  <div className="grid grid-cols-7 gap-1">
+                    {weekDays.map((wd, idx) => {
+                      const isSelected = editingSlot.repeatDays.includes(idx);
+                      return (
+                        <button
+                          key={wd.dateStr}
+                          type="button"
+                          onClick={() => {
+                            if (repeatSelectMode === "range") {
+                              if (repeatRangeStep === "start") {
+                                setRepeatRangeStart(idx);
+                                setRepeatRangeStep("end");
+                                setEditingSlot({
+                                  ...editingSlot,
+                                  repeatDays: [idx],
+                                });
+                              } else {
+                                setRepeatRangeEnd(idx);
+                                setRepeatRangeStep("start");
+                                const range = getDayRange(repeatRangeStart, idx);
+                                setEditingSlot({
+                                  ...editingSlot,
+                                  repeatDays: range,
+                                });
+                              }
+                            } else {
+                              const newDays = isSelected
+                                ? editingSlot.repeatDays.filter((d) => d !== idx)
+                                : [...editingSlot.repeatDays, idx].sort((a, b) => a - b);
+                              setEditingSlot({
+                                ...editingSlot,
+                                repeatDays: newDays,
+                              });
+                            }
+                          }}
+                          className={cn(
+                            "flex flex-col items-center justify-center py-1.5 rounded-lg border text-center transition cursor-pointer relative",
+                            isSelected
+                              ? "bg-violet-600/30 border-violet-400 text-violet-200 font-bold shadow-sm ring-1 ring-violet-500/40"
+                              : "bg-black/30 border-white/10 text-zinc-500 hover:text-zinc-300 hover:border-white/20"
+                          )}
+                        >
+                          <span className="text-[0.65rem]">{wd.name}</span>
+                          <span className="text-[0.55rem] font-mono opacity-70">{wd.dayNum}</span>
+                          {repeatSelectMode === "range" &&
+                            isSelected &&
+                            (idx === repeatRangeStart || idx === repeatRangeEnd) && (
+                              <span className="absolute -top-1 -right-1 size-2 rounded-full bg-violet-400 ring-2 ring-black" />
+                            )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {repeatSelectMode === "range" && (
+                    <p className="text-[0.6rem] text-zinc-400 text-center">
+                      {repeatRangeStep === "start"
+                        ? "انقر على يوم لتحديده كيوم بداية النطاق"
+                        : `تم اختيار ${DAY_NAMES[repeatRangeStart]}، الآن انقر على يوم النهاية لتحديد كل الأيام بينهما`}
+                    </p>
+                  )}
+
+                  {editingSlot.repeatDays.length === 0 && (
+                    <p className="text-[0.62rem] text-rose-300 font-medium text-center">
+                      يرجى تحديد يوم واحد على الأقل للتكرار.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          <DialogFooter className="pt-2 border-t border-white/10 shrink-0 flex items-center justify-end">
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setRepeatModalOpen(false)}
+              className="bg-violet-600 hover:bg-violet-500 text-white font-bold text-xs h-8 px-4"
+            >
+              تم واعتماد التكرار
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
 
       {/* Batch Rename Confirmation Dialog for identical recurring tasks */}
       <Dialog
