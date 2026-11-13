@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { toast } from "sonner";
 import { motion } from "framer-motion";
 import {
@@ -80,6 +80,28 @@ export default function PersonaPage() {
   const [newStepAction, setNewStepAction] = useState("");
   const [newStepDay, setNewStepDay] = useState("");
   const [showAddStepModal, setShowAddStepModal] = useState(false);
+
+  const [currentText, setCurrentText] = useState(() => state.user.currentPersona.text || "");
+  const [targetText, setTargetText] = useState(() => state.user.targetPersona.text || "");
+
+  // Debounced auto-save for persona text to prevent input scrambling/cursor jumps on space
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (currentText !== state.user.currentPersona.text) {
+        actions.updatePersona("current", { text: currentText });
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [currentText, state.user.currentPersona.text, actions]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (targetText !== state.user.targetPersona.text) {
+        actions.updatePersona("target", { text: targetText });
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [targetText, state.user.targetPersona.text, actions]);
 
 
   const gap = useMemo(() => personaGapTraits(state), [state]);
@@ -194,8 +216,13 @@ export default function PersonaPage() {
                   <Textarea
                     rows={3}
                     placeholder="اكتب وصف صادق لنفسك دلوقتي"
-                    value={state.user.currentPersona.text}
-                    onChange={(e) => actions.updatePersona("current", { text: e.target.value })}
+                    value={currentText}
+                    onChange={(e) => setCurrentText(e.target.value)}
+                    onBlur={() => {
+                      if (currentText !== state.user.currentPersona.text) {
+                        actions.updatePersona("current", { text: currentText });
+                      }
+                    }}
                   />
                   <TagInput
                     value={state.user.currentPersona.traits}
@@ -222,8 +249,13 @@ export default function PersonaPage() {
                   <Textarea
                     rows={3}
                     placeholder="اكتب النسخة اللي بتشوفها لنفسك بعد سنة"
-                    value={state.user.targetPersona.text}
-                    onChange={(e) => actions.updatePersona("target", { text: e.target.value })}
+                    value={targetText}
+                    onChange={(e) => setTargetText(e.target.value)}
+                    onBlur={() => {
+                      if (targetText !== state.user.targetPersona.text) {
+                        actions.updatePersona("target", { text: targetText });
+                      }
+                    }}
                   />
                   <TagInput
                     value={state.user.targetPersona.traits}

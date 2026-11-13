@@ -105,6 +105,19 @@ import { cn } from "@/lib/utils";
 
 const DAY_NAMES = ["السبت", "الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة"];
 const currentMonth = () => today().slice(0, 7);
+
+const getDayRange = (start: number, end: number): number[] => {
+  if (start <= end) {
+    const res: number[] = [];
+    for (let i = start; i <= end; i++) res.push(i);
+    return res;
+  } else {
+    const res: number[] = [];
+    for (let i = start; i <= 6; i++) res.push(i);
+    for (let i = 0; i <= end; i++) res.push(i);
+    return res;
+  }
+};
 const ROLE_COLOR_PALETTE = [
   { key: "fuchsia", label: "فوشيا", bg: "bg-fuchsia-500", text: "text-fuchsia-300", border: "border-fuchsia-500/50", lightBg: "bg-fuchsia-500/15" },
   { key: "sky", label: "سماوي", bg: "bg-sky-500", text: "text-sky-300", border: "border-sky-500/50", lightBg: "bg-sky-500/15" },
@@ -440,24 +453,8 @@ export default function SchedulePage() {
   const getSpannedSlotContinuation = (dateStr: string, hour: number): WeeklyScheduleSlot[] => {
     const continuations: WeeklyScheduleSlot[] = [];
 
-    // 1. Same-day earlier slots spanning into this hour
-    for (let h = 0; h < hour; h++) {
-      const earlierSlots = getSlotsAt(dateStr, h);
-      for (const s of earlierSlots) {
-        // If it crosses midnight (e.g. starts 23, ends 1), on the same day it spans through midnight
-        if (s.endHour !== undefined && s.endHour <= s.hour) {
-          continuations.push(s);
-        } else {
-          const dur = s.durationHours || (s.endHour && s.endHour > h ? s.endHour - h : 1);
-          const endH = s.endHour || (dur > 1 ? h + dur : undefined);
-          if (endH && endH > hour) {
-            continuations.push(s);
-          }
-        }
-      }
-    }
-
-    // 2. Previous day slots spanning past midnight into today (e.g. 11 PM to 1 AM)
+    // Only cross-midnight tasks from previous day spanning past midnight into today (e.g. 11 PM to 1 AM)
+    // Note: Same-day tasks only appear in their starting hour slot with their duration badge to prevent duplicate clutter
     const prevDateStr = addDays(dateStr, -1);
     for (let h = 0; h < 24; h++) {
       const prevSlots = getSlotsAt(prevDateStr, h, true);
@@ -630,6 +627,12 @@ export default function SchedulePage() {
   // Slot Modal: Expanded Passion Role for inline course lessons
   const [expandedSlotPassionRoleId, setExpandedSlotPassionRoleId] = useState<string | null>(null);
 
+  // Repeat Days Range Selection state
+  const [repeatRangeStart, setRepeatRangeStart] = useState<number>(0);
+  const [repeatRangeEnd, setRepeatRangeEnd] = useState<number>(5);
+  const [repeatSelectMode, setRepeatSelectMode] = useState<"range" | "individual">("range");
+  const [repeatRangeStep, setRepeatRangeStep] = useState<"start" | "end">("end");
+
   // Collapsible 24-Hour Schedule (TickTick style: 12 AM - 7 AM sleep / early hours)
   const [showEarlyHours, setShowEarlyHours] = useState<boolean>(() => {
     try {
@@ -712,6 +715,10 @@ export default function SchedulePage() {
   ) => {
     const bType = defaultType || "custom";
     const parsed = parseTimeLabelTo24(defaultTimeLabel, hour);
+    setRepeatRangeStart(0);
+    setRepeatRangeEnd(5);
+    setRepeatSelectMode("range");
+    setRepeatRangeStep("end");
     setEditingSlot({
       date: dateStr,
       hour,
@@ -4848,43 +4855,208 @@ export default function SchedulePage() {
                           repeatEnabled: checked,
                           repeatDays: checked ? [0, 1, 2, 3, 4, 5, 6] : [],
                         });
+                        if (checked) {
+                          setRepeatRangeStart(0);
+                          setRepeatRangeEnd(5);
+                          setRepeatSelectMode("range");
+                          setRepeatRangeStep("end");
+                        }
                       }}
                       className="rounded border-white/20 bg-black/40 size-4 text-violet-500 cursor-pointer accent-violet-600"
                     />
                   </label>
 
                   {editingSlot.repeatEnabled && (
-                    <div className="flex flex-col gap-2 pt-2 border-t border-white/5 animate-in fade-in slide-in-from-top-1 duration-150">
-                      <div className="flex items-center justify-between gap-1 text-[0.62rem]">
-                        <span className="text-zinc-400 font-medium">حدد أيام التكرار:</span>
-                        <div className="flex items-center gap-1">
+                    <div className="flex flex-col gap-2.5 pt-2 border-t border-white/5 animate-in fade-in slide-in-from-top-1 duration-150">
+                      {/* Presets header */}
+                      <div className="flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between gap-1 text-[0.65rem]">
+                          <span className="text-zinc-300 font-bold flex items-center gap-1">
+                            <Sparkles className="size-3 text-amber-400" />
+                            <span>قوالب تكرار سريعة:</span>
+                          </span>
+                          <span className="text-[0.6rem] text-violet-300/80 font-mono font-medium">
+                            {editingSlot.repeatDays.length === 7
+                              ? "كل الأسبوع (7 أيام)"
+                              : editingSlot.repeatDays.length > 0
+                              ? `${editingSlot.repeatDays.length} أيام مختارة`
+                              : "لم يتم اختيار أيام"}
+                          </span>
+                        </div>
+
+                        {/* Preset buttons */}
+                        <div className="flex flex-wrap items-center gap-1">
                           <button
                             type="button"
-                            onClick={() => setEditingSlot({ ...editingSlot, repeatDays: [0, 1, 2, 3, 4, 5, 6] })}
+                            onClick={() => {
+                              setRepeatRangeStart(0);
+                              setRepeatRangeEnd(5);
+                              setEditingSlot({ ...editingSlot, repeatDays: [0, 1, 2, 3, 4, 5] });
+                            }}
                             className={cn(
-                              "px-2 py-0.5 rounded border transition font-bold cursor-pointer",
+                              "px-2 py-1 rounded-md text-[0.62rem] font-medium border transition cursor-pointer",
+                              editingSlot.repeatDays.length === 6 && !editingSlot.repeatDays.includes(6)
+                                ? "bg-violet-600 text-white border-violet-400 shadow-sm"
+                                : "bg-white/5 text-zinc-400 border-white/10 hover:text-white hover:bg-white/10"
+                            )}
+                          >
+                            السبت - الخميس (6 أيام)
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRepeatRangeStart(1);
+                              setRepeatRangeEnd(4);
+                              setEditingSlot({ ...editingSlot, repeatDays: [1, 2, 3, 4] });
+                            }}
+                            className={cn(
+                              "px-2 py-1 rounded-md text-[0.62rem] font-medium border transition cursor-pointer",
+                              editingSlot.repeatDays.length === 4 &&
+                                [1, 2, 3, 4].every((d) => editingSlot.repeatDays.includes(d))
+                                ? "bg-violet-600 text-white border-violet-400 shadow-sm"
+                                : "bg-white/5 text-zinc-400 border-white/10 hover:text-white hover:bg-white/10"
+                            )}
+                          >
+                            الأحد - الأربعاء (4 أيام)
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRepeatRangeStart(1);
+                              setRepeatRangeEnd(5);
+                              setEditingSlot({ ...editingSlot, repeatDays: [1, 2, 3, 4, 5] });
+                            }}
+                            className={cn(
+                              "px-2 py-1 rounded-md text-[0.62rem] font-medium border transition cursor-pointer",
+                              editingSlot.repeatDays.length === 5 &&
+                                !editingSlot.repeatDays.includes(0) &&
+                                !editingSlot.repeatDays.includes(6)
+                                ? "bg-violet-600 text-white border-violet-400 shadow-sm"
+                                : "bg-white/5 text-zinc-400 border-white/10 hover:text-white hover:bg-white/10"
+                            )}
+                          >
+                            الأحد - الخميس (5 أيام)
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRepeatRangeStart(0);
+                              setRepeatRangeEnd(6);
+                              setEditingSlot({ ...editingSlot, repeatDays: [0, 1, 2, 3, 4, 5, 6] });
+                            }}
+                            className={cn(
+                              "px-2 py-1 rounded-md text-[0.62rem] font-medium border transition cursor-pointer",
                               editingSlot.repeatDays.length === 7
                                 ? "bg-violet-600 text-white border-violet-400 shadow-sm"
-                                : "bg-white/5 text-zinc-400 border-white/10 hover:text-white"
+                                : "bg-white/5 text-zinc-400 border-white/10 hover:text-white hover:bg-white/10"
                             )}
                           >
                             كل الأيام (7)
                           </button>
+
                           <button
                             type="button"
-                            onClick={() => setEditingSlot({ ...editingSlot, repeatDays: [1, 2, 3, 4, 5] })}
+                            onClick={() => {
+                              setEditingSlot({ ...editingSlot, repeatDays: [0, 6] });
+                            }}
                             className={cn(
-                              "px-2 py-0.5 rounded border transition font-bold cursor-pointer",
-                              editingSlot.repeatDays.length === 5 && !editingSlot.repeatDays.includes(0) && !editingSlot.repeatDays.includes(6)
+                              "px-2 py-1 rounded-md text-[0.62rem] font-medium border transition cursor-pointer",
+                              editingSlot.repeatDays.length === 2 &&
+                                editingSlot.repeatDays.includes(0) &&
+                                editingSlot.repeatDays.includes(6)
                                 ? "bg-violet-600 text-white border-violet-400 shadow-sm"
-                                : "bg-white/5 text-zinc-400 border-white/10 hover:text-white"
+                                : "bg-white/5 text-zinc-400 border-white/10 hover:text-white hover:bg-white/10"
                             )}
                           >
-                            أيام العمل (أحد - خميس)
+                            عطلة الأسبوع (جمعة وسبت)
                           </button>
+
+                          {editingSlot.repeatDays.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingSlot({ ...editingSlot, repeatDays: [] })}
+                              className="px-2 py-1 rounded-md text-[0.62rem] font-medium border border-rose-500/20 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                            >
+                              مسح
+                            </button>
+                          )}
                         </div>
                       </div>
 
+                      {/* Mode switcher: Range vs Individual */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 p-1.5 rounded-lg bg-black/40 border border-white/5">
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setRepeatSelectMode("range")}
+                            className={cn(
+                              "px-2 py-0.5 rounded text-[0.62rem] font-medium transition cursor-pointer",
+                              repeatSelectMode === "range"
+                                ? "bg-violet-600 text-white shadow-sm"
+                                : "text-zinc-400 hover:text-white"
+                            )}
+                          >
+                            نطاق متصل (من .. إلى)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRepeatSelectMode("individual")}
+                            className={cn(
+                              "px-2 py-0.5 rounded text-[0.62rem] font-medium transition cursor-pointer",
+                              repeatSelectMode === "individual"
+                                ? "bg-violet-600 text-white shadow-sm"
+                                : "text-zinc-400 hover:text-white"
+                            )}
+                          >
+                            أيام فردية (تحديد حر)
+                          </button>
+                        </div>
+
+                        {repeatSelectMode === "range" && (
+                          <div className="flex items-center gap-1.5 text-[0.62rem]">
+                            <span className="text-zinc-500">من:</span>
+                            <select
+                              value={repeatRangeStart}
+                              onChange={(e) => {
+                                const newStart = parseInt(e.target.value, 10);
+                                setRepeatRangeStart(newStart);
+                                const range = getDayRange(newStart, repeatRangeEnd);
+                                setEditingSlot({ ...editingSlot, repeatDays: range });
+                              }}
+                              className="bg-black/60 border border-white/15 rounded px-1.5 py-0.5 text-zinc-200 text-[0.62rem] cursor-pointer"
+                            >
+                              {DAY_NAMES.map((name, idx) => (
+                                <option key={idx} value={idx}>
+                                  {name}
+                                </option>
+                              ))}
+                            </select>
+
+                            <span className="text-zinc-500">إلى:</span>
+                            <select
+                              value={repeatRangeEnd}
+                              onChange={(e) => {
+                                const newEnd = parseInt(e.target.value, 10);
+                                setRepeatRangeEnd(newEnd);
+                                const range = getDayRange(repeatRangeStart, newEnd);
+                                setEditingSlot({ ...editingSlot, repeatDays: range });
+                              }}
+                              className="bg-black/60 border border-white/15 rounded px-1.5 py-0.5 text-zinc-200 text-[0.62rem] cursor-pointer"
+                            >
+                              {DAY_NAMES.map((name, idx) => (
+                                <option key={idx} value={idx}>
+                                  {name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* 7 Days interactive buttons */}
                       <div className="grid grid-cols-7 gap-1">
                         {weekDays.map((wd, idx) => {
                           const isSelected = editingSlot.repeatDays.includes(idx);
@@ -4893,16 +5065,35 @@ export default function SchedulePage() {
                               key={wd.dateStr}
                               type="button"
                               onClick={() => {
-                                const newDays = isSelected
-                                  ? editingSlot.repeatDays.filter((d) => d !== idx)
-                                  : [...editingSlot.repeatDays, idx].sort((a, b) => a - b);
-                                setEditingSlot({
-                                  ...editingSlot,
-                                  repeatDays: newDays,
-                                });
+                                if (repeatSelectMode === "range") {
+                                  if (repeatRangeStep === "start") {
+                                    setRepeatRangeStart(idx);
+                                    setRepeatRangeStep("end");
+                                    setEditingSlot({
+                                      ...editingSlot,
+                                      repeatDays: [idx],
+                                    });
+                                  } else {
+                                    setRepeatRangeEnd(idx);
+                                    setRepeatRangeStep("start");
+                                    const range = getDayRange(repeatRangeStart, idx);
+                                    setEditingSlot({
+                                      ...editingSlot,
+                                      repeatDays: range,
+                                    });
+                                  }
+                                } else {
+                                  const newDays = isSelected
+                                    ? editingSlot.repeatDays.filter((d) => d !== idx)
+                                    : [...editingSlot.repeatDays, idx].sort((a, b) => a - b);
+                                  setEditingSlot({
+                                    ...editingSlot,
+                                    repeatDays: newDays,
+                                  });
+                                }
                               }}
                               className={cn(
-                                "flex flex-col items-center justify-center py-1.5 rounded-lg border text-center transition cursor-pointer",
+                                "flex flex-col items-center justify-center py-1.5 rounded-lg border text-center transition cursor-pointer relative",
                                 isSelected
                                   ? "bg-violet-600/30 border-violet-400 text-violet-200 font-bold shadow-sm ring-1 ring-violet-500/40"
                                   : "bg-black/30 border-white/10 text-zinc-500 hover:text-zinc-300 hover:border-white/20"
@@ -4910,10 +5101,21 @@ export default function SchedulePage() {
                             >
                               <span className="text-[0.65rem]">{wd.name}</span>
                               <span className="text-[0.55rem] font-mono opacity-70">{wd.dayNum}</span>
+                              {repeatSelectMode === "range" && isSelected && (idx === repeatRangeStart || idx === repeatRangeEnd) && (
+                                <span className="absolute -top-1 -right-1 size-2 rounded-full bg-violet-400 ring-2 ring-black" />
+                              )}
                             </button>
                           );
                         })}
                       </div>
+
+                      {repeatSelectMode === "range" && (
+                        <p className="text-[0.6rem] text-zinc-400 text-center">
+                          {repeatRangeStep === "start"
+                            ? "انقر على يوم لتحديده كيوم بداية النطاق"
+                            : `تم اختيار ${DAY_NAMES[repeatRangeStart]}، الآن انقر على يوم النهاية لتحديد كل الأيام بينهما`}
+                        </p>
+                      )}
 
                       {editingSlot.repeatDays.length === 0 && (
                         <p className="text-[0.62rem] text-rose-300 font-medium">يرجى تحديد يوم واحد على الأقل للتكرار.</p>

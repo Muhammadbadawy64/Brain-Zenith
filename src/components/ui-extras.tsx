@@ -370,21 +370,22 @@ export function TagInput({
             <motion.div
               key={tag}
               layout
+              className="max-w-full"
               initial={{ opacity: 0, scale: 0.8 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.8 }}
             >
-              <Badge variant="secondary" className="gap-1 py-1 px-2.5 text-xs bg-white/10 text-zinc-200 border border-white/10">
-                {tag}
+              <div className="inline-flex items-start gap-1.5 py-1.5 px-3 rounded-xl text-xs bg-white/10 text-zinc-200 border border-white/10 max-w-full whitespace-normal break-words leading-relaxed">
+                <span className="flex-1 break-words">{tag}</span>
                 <button
                   type="button"
                   aria-label={`حذف ${tag}`}
-                  className="text-zinc-500 hover:text-rose-400 ms-1"
+                  className="text-zinc-500 hover:text-rose-400 ms-1 shrink-0 mt-0.5 cursor-pointer"
                   onClick={() => onChange(value.filter((t) => t !== tag))}
                 >
                   ✕
                 </button>
-              </Badge>
+              </div>
             </motion.div>
           ))}
         </AnimatePresence>

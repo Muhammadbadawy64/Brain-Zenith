@@ -187,8 +187,8 @@ export function IdeaBankModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-3rem)] max-w-2xl gap-2 overflow-hidden">
-        <DialogHeader>
+      <DialogContent className="max-h-[90vh] h-[90vh] max-w-2xl flex flex-col gap-3 overflow-hidden p-4 sm:p-6 bg-[#0e0d15] border-white/10">
+        <DialogHeader className="shrink-0">
           <DialogTitle className="flex items-center gap-2 text-lg font-bold">
             <Lightbulb className="size-5 text-amber-300" />
             بنك الأفكار
@@ -202,7 +202,7 @@ export function IdeaBankModal({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex gap-1 rounded-xl bg-white/[0.03] p-1">
+        <div className="shrink-0 flex gap-1 rounded-xl bg-white/[0.03] p-1">
           {(
             [
               ["bank", "البنك"],
@@ -222,7 +222,7 @@ export function IdeaBankModal({
           ))}
         </div>
 
-        <div className="thin-scrollbar min-h-0 max-h-[80vh] space-y-4 overflow-y-auto p-1">
+        <div className="thin-scrollbar flex-1 min-h-0 space-y-4 overflow-y-auto px-1 pb-16 pt-1">
           {tab === "bank" ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
