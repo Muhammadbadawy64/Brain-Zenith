@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useCallback } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -701,9 +701,9 @@ export default function SchedulePage() {
   // Active Cyber Time Picker ("start" | "end" | null)
   const [activeTimePicker, setActiveTimePicker] = useState<"start" | "end" | null>(null);
 
-  // Map of lessonId -> details of where it is slotted in the current week's schedule
-  const slottedInfoByLessonId = useMemo(() => {
-    const map = new Map<
+  // Map of lessonId / title -> details of where it is slotted in the current week's schedule
+  const slottedLessonsData = useMemo(() => {
+    const byId = new Map<
       string,
       {
         dateStr: string;
@@ -711,9 +711,19 @@ export default function SchedulePage() {
         dayName: string;
         timeLabel?: string;
         slotId: string;
+        title: string;
       }
     >();
-    if (!weekData.slots) return map;
+    const allSlots: {
+      dateStr: string;
+      hour: number;
+      dayName: string;
+      timeLabel?: string;
+      slotId: string;
+      title: string;
+    }[] = [];
+
+    if (!weekData.slots) return { byId, allSlots };
 
     Object.entries(weekData.slots).forEach(([dateStr, daySlots]) => {
       const dayObj = weekDays.find((d) => d.dateStr === dateStr);
@@ -722,20 +732,38 @@ export default function SchedulePage() {
         const h = parseInt(hourStr, 10);
         const arr = Array.isArray(slotsVal) ? slotsVal : slotsVal ? [slotsVal] : [];
         arr.forEach((s) => {
+          const detail = {
+            dateStr,
+            hour: h,
+            dayName,
+            timeLabel: s.timeLabel,
+            slotId: s.id,
+            title: s.title || "",
+          };
+          allSlots.push(detail);
           if (s.linkedId) {
-            map.set(s.linkedId, {
-              dateStr,
-              hour: h,
-              dayName,
-              timeLabel: s.timeLabel,
-              slotId: s.id,
-            });
+            byId.set(s.linkedId, detail);
           }
         });
       });
     });
-    return map;
+    return { byId, allSlots };
   }, [weekData.slots, weekDays]);
+
+  const getLessonSlotDetail = useCallback(
+    (l: { id: string; title: string }) => {
+      if (slottedLessonsData.byId.has(l.id)) {
+        return slottedLessonsData.byId.get(l.id)!;
+      }
+      const cleanL = l.title.trim().toLowerCase();
+      const found = slottedLessonsData.allSlots.find((s) => {
+        const cleanS = s.title.trim().toLowerCase();
+        return (cleanS && cleanL && (cleanS.includes(cleanL) || cleanL.includes(cleanS)));
+      });
+      return found || null;
+    },
+    [slottedLessonsData]
+  );
 
   // Collapsible 24-Hour Schedule (TickTick style: 12 AM - 7 AM sleep / early hours)
   const [showEarlyHours, setShowEarlyHours] = useState<boolean>(() => {
@@ -5194,16 +5222,14 @@ export default function SchedulePage() {
 
                         {/* If course with lessons, list them with smart anti-duplication & move-to-today */}
                         {hasLinkedCourse && (() => {
-                          const freshLessons = r.uncompletedLessons.filter(
-                            (l) =>
-                              !slottedInfoByLessonId.has(l.id) ||
-                              slottedInfoByLessonId.get(l.id)?.slotId === editingSlot?.slotId
-                          );
-                          const alreadySlottedLessons = r.uncompletedLessons.filter(
-                            (l) =>
-                              slottedInfoByLessonId.has(l.id) &&
-                              slottedInfoByLessonId.get(l.id)?.slotId !== editingSlot?.slotId
-                          );
+                          const freshLessons = r.uncompletedLessons.filter((l) => {
+                            const detail = getLessonSlotDetail(l);
+                            return !detail || detail.slotId === editingSlot?.slotId;
+                          });
+                          const alreadySlottedLessons = r.uncompletedLessons.filter((l) => {
+                            const detail = getLessonSlotDetail(l);
+                            return detail && detail.slotId !== editingSlot?.slotId;
+                          });
 
                           return (
                             <div className="space-y-2.5 pt-1 border-t border-white/5">
@@ -5275,7 +5301,7 @@ export default function SchedulePage() {
 
                                   <div className="grid grid-cols-1 gap-1.5 max-h-48 overflow-y-auto thin-scrollbar">
                                     {alreadySlottedLessons.map((l) => {
-                                      const slotInfo = slottedInfoByLessonId.get(l.id)!;
+                                      const slotInfo = getLessonSlotDetail(l)!;
                                       return (
                                         <div
                                           key={l.id}

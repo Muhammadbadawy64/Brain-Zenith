@@ -222,7 +222,7 @@ export function IdeaBankModal({
           ))}
         </div>
 
-        <div className="thin-scrollbar flex-1 min-h-0 space-y-4 overflow-y-auto px-1 pb-16 pt-1">
+        <div className="thin-scrollbar flex-1 min-h-0 space-y-4 overflow-y-auto px-1 pb-32 pt-1">
           {tab === "bank" ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -253,54 +253,57 @@ export function IdeaBankModal({
                   مفيش أفكار تحت الفلتر ده. ولّد أفكارًا من تبويب «توليد أفكار» أو ضيف واحدة يدوي.
                 </div>
               ) : (
-                <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                  {ideas.map((idea) => (
-                    <div
-                      key={idea.id}
-                      className="group flex flex-col gap-2 rounded-xl border border-white/8 bg-white/[0.02] p-3 transition hover:border-amber-400/25"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex min-w-0 items-start gap-2">
-                          <span className="mt-0.5 text-base leading-none">
-                            {idea.source === "ai" ? "✨" : "💡"}
-                          </span>
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-sm font-bold leading-snug">{idea.title}</span>
-                              {idea.source === "ai" && (
-                                <Badge variant="outline" className="border-fuchsia-400/30 bg-fuchsia-500/10 text-[0.55rem] text-fuchsia-200">
-                                  ✨ AI
-                                </Badge>
-                              )}
-                            </div>
-                            {idea.description && (
-                              <div className="mt-0.5 text-[0.65rem] leading-relaxed text-zinc-500">
-                                {idea.description}
-                              </div>
-                            )}
-                            <div className="mt-1 text-[0.58rem] text-zinc-600">{fmtDate(idea.createdAt)}</div>
-                          </div>
-                        </div>
-                        <button
-                          onClick={() => setDeleteId(idea.id)}
-                          aria-label="حذف الفكرة"
-                          className="shrink-0 rounded-md p-1 text-zinc-600 transition hover:bg-rose-500/10 hover:text-rose-300"
-                        >
-                          <Trash2 className="size-3.5" />
-                        </button>
-                      </div>
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        className="gap-1 self-start text-amber-200 hover:bg-amber-500/10"
-                        onClick={() => toPipeline(idea.id)}
+                <>
+                  <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                    {ideas.map((idea) => (
+                      <div
+                        key={idea.id}
+                        className="group flex flex-col gap-2 rounded-xl border border-white/8 bg-white/[0.02] p-3 transition hover:border-amber-400/25"
                       >
-                        <Wand2 className="size-3" />
-                        حوّلها لمحتوى
-                      </Button>
-                    </div>
-                  ))}
-                </div>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex min-w-0 items-start gap-2">
+                            <span className="mt-0.5 text-base leading-none">
+                              {idea.source === "ai" ? "✨" : "💡"}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-sm font-bold leading-snug">{idea.title}</span>
+                                {idea.source === "ai" && (
+                                  <Badge variant="outline" className="border-fuchsia-400/30 bg-fuchsia-500/10 text-[0.55rem] text-fuchsia-200">
+                                    ✨ AI
+                                  </Badge>
+                                )}
+                              </div>
+                              {idea.description && (
+                                <div className="mt-0.5 text-[0.65rem] leading-relaxed text-zinc-500">
+                                  {idea.description}
+                                </div>
+                              )}
+                              <div className="mt-1 text-[0.58rem] text-zinc-600">{fmtDate(idea.createdAt)}</div>
+                            </div>
+                          </div>
+                          <button
+                            onClick={() => setDeleteId(idea.id)}
+                            aria-label="حذف الفكرة"
+                            className="shrink-0 rounded-md p-1 text-zinc-600 transition hover:bg-rose-500/10 hover:text-rose-300"
+                          >
+                            <Trash2 className="size-3.5" />
+                          </button>
+                        </div>
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          className="gap-1 self-start text-amber-200 hover:bg-amber-500/10"
+                          onClick={() => toPipeline(idea.id)}
+                        >
+                          <Wand2 className="size-3" />
+                          حوّلها لمحتوى
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="h-12 shrink-0" aria-hidden="true" />
+                </>
               )}
             </>
           ) : (

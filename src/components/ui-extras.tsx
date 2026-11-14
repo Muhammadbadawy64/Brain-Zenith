@@ -370,17 +370,17 @@ export function TagInput({
             <motion.div
               key={tag}
               layout
-              className="max-w-full"
+              className="max-w-full min-w-0"
               initial={{ opacity: 0, scale: 0.8 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.8 }}
             >
-              <div className="inline-flex items-start gap-1.5 py-1.5 px-3 rounded-xl text-xs bg-white/10 text-zinc-200 border border-white/10 max-w-full whitespace-normal break-words leading-relaxed">
-                <span className="flex-1 break-words">{tag}</span>
+              <div className="flex items-start gap-2 py-1.5 px-3 rounded-xl text-xs bg-white/10 text-zinc-200 border border-white/10 max-w-full break-words leading-relaxed text-right min-w-0">
+                <span className="flex-1 whitespace-pre-wrap break-words leading-relaxed min-w-0">{tag}</span>
                 <button
                   type="button"
                   aria-label={`حذف ${tag}`}
-                  className="text-zinc-500 hover:text-rose-400 ms-1 shrink-0 mt-0.5 cursor-pointer"
+                  className="text-zinc-400 hover:text-rose-400 ms-1 shrink-0 mt-0.5 cursor-pointer p-0.5 rounded transition"
                   onClick={() => onChange(value.filter((t) => t !== tag))}
                 >
                   ✕
