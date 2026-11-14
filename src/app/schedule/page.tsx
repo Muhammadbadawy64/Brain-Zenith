@@ -149,6 +149,32 @@ const formatMinutesArabic = (totalM: number): string => {
   if (m === 0) return `${h} ${h === 1 ? "ساعة" : h === 2 ? "ساعتان" : h <= 10 ? "ساعات" : "ساعة"}`;
   return `${h}س و ${m}د`;
 };
+
+const parseTimeToParts = (timeStr?: string, defaultHour = 9) => {
+  if (!timeStr) {
+    const period: "AM" | "PM" = defaultHour >= 12 ? "PM" : "AM";
+    const h12 = defaultHour % 12 === 0 ? 12 : defaultHour % 12;
+    return { h12, minute: 0, period };
+  }
+  const parts = timeStr.split(":");
+  let h = parseInt(parts[0], 10);
+  let m = parseInt(parts[1] || "0", 10);
+  if (isNaN(h)) h = defaultHour;
+  if (isNaN(m)) m = 0;
+  const period: "AM" | "PM" = h >= 12 ? "PM" : "AM";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return { h12, minute: m, period };
+};
+
+const formatPartsTo24 = (h12: number, minute: number, period: "AM" | "PM"): string => {
+  let h24 = h12;
+  if (period === "AM") {
+    h24 = h12 === 12 ? 0 : h12;
+  } else {
+    h24 = h12 === 12 ? 12 : h12 + 12;
+  }
+  return `${String(h24).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+};
 const ROLE_COLOR_PALETTE = [
   { key: "fuchsia", label: "فوشيا", bg: "bg-fuchsia-500", text: "text-fuchsia-300", border: "border-fuchsia-500/50", lightBg: "bg-fuchsia-500/15" },
   { key: "sky", label: "سماوي", bg: "bg-sky-500", text: "text-sky-300", border: "border-sky-500/50", lightBg: "bg-sky-500/15" },
@@ -672,6 +698,45 @@ export default function SchedulePage() {
   // Sub-Modal for Repeat Configuration
   const [repeatModalOpen, setRepeatModalOpen] = useState(false);
 
+  // Active Cyber Time Picker ("start" | "end" | null)
+  const [activeTimePicker, setActiveTimePicker] = useState<"start" | "end" | null>(null);
+
+  // Map of lessonId -> details of where it is slotted in the current week's schedule
+  const slottedInfoByLessonId = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        dateStr: string;
+        hour: number;
+        dayName: string;
+        timeLabel?: string;
+        slotId: string;
+      }
+    >();
+    if (!weekData.slots) return map;
+
+    Object.entries(weekData.slots).forEach(([dateStr, daySlots]) => {
+      const dayObj = weekDays.find((d) => d.dateStr === dateStr);
+      const dayName = dayObj?.name || dateStr;
+      Object.entries(daySlots || {}).forEach(([hourStr, slotsVal]) => {
+        const h = parseInt(hourStr, 10);
+        const arr = Array.isArray(slotsVal) ? slotsVal : slotsVal ? [slotsVal] : [];
+        arr.forEach((s) => {
+          if (s.linkedId) {
+            map.set(s.linkedId, {
+              dateStr,
+              hour: h,
+              dayName,
+              timeLabel: s.timeLabel,
+              slotId: s.id,
+            });
+          }
+        });
+      });
+    });
+    return map;
+  }, [weekData.slots, weekDays]);
+
   // Collapsible 24-Hour Schedule (TickTick style: 12 AM - 7 AM sleep / early hours)
   const [showEarlyHours, setShowEarlyHours] = useState<boolean>(() => {
     try {
@@ -758,6 +823,7 @@ export default function SchedulePage() {
     setRepeatRangeEnd(5);
     setRepeatSelectMode("range");
     setRepeatRangeStep("end");
+    setActiveTimePicker(null);
     setEditingSlot({
       date: dateStr,
       hour,
@@ -4448,50 +4514,278 @@ export default function SchedulePage() {
                   </div>
                 ) : null}
 
-                {/* Time Picker Inputs */}
+                {/* Time Picker Bar: Two Custom Cyber Buttons (Start & End) */}
                 <div className="grid grid-cols-2 gap-2">
+                  {/* Start Time Box */}
                   <div className="space-y-1">
-                    <Label className="text-[0.68rem] text-zinc-300 font-bold flex items-center gap-1">
-                      <Clock className="size-3 text-amber-400" />
-                      <span>وقت البدء (من)</span>
+                    <Label className="text-[0.68rem] text-zinc-300 font-bold flex items-center justify-between">
+                      <span className="flex items-center gap-1">
+                        <Clock className="size-3 text-amber-400" />
+                        <span>وقت البدء (من)</span>
+                      </span>
+                      {editingSlot.startTime && (
+                        <span className="text-[0.6rem] font-mono text-amber-300 font-bold">
+                          {formatTimeToArabic(editingSlot.startTime)}
+                        </span>
+                      )}
                     </Label>
-                    <Input
-                      type="time"
-                      value={editingSlot.startTime || ""}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        const h = val ? parseInt(val.split(":")[0], 10) : editingSlot.hour;
-                        setEditingSlot({
-                          ...editingSlot,
-                          startTime: val,
-                          hour: !isNaN(h) ? h : editingSlot.hour,
-                        });
-                      }}
-                      className="h-8 bg-black/50 border-white/10 text-xs text-amber-300 font-mono font-bold"
-                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveTimePicker(activeTimePicker === "start" ? null : "start")
+                      }
+                      className={cn(
+                        "w-full h-9 px-3 rounded-xl border transition flex items-center justify-between text-xs font-mono font-bold cursor-pointer shadow-inner",
+                        activeTimePicker === "start"
+                          ? "bg-amber-950/40 border-amber-400 text-amber-300 ring-2 ring-amber-500/30 shadow-md"
+                          : "bg-black/60 border-white/10 text-amber-300 hover:border-amber-400/40 hover:bg-black/80"
+                      )}
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <Clock className="size-3.5 text-amber-400 shrink-0" />
+                        <span className="text-sm tracking-wide">
+                          {editingSlot.startTime ? formatTimeToArabic(editingSlot.startTime) : "اختر وقت البدء"}
+                        </span>
+                      </span>
+                      <span className="text-[0.62rem] text-zinc-400 font-sans">
+                        {activeTimePicker === "start" ? "إغلاق ▲" : "تعديل ▾"}
+                      </span>
+                    </button>
                   </div>
 
+                  {/* End Time Box */}
                   <div className="space-y-1">
                     <div className="flex items-center justify-between">
-                      <Label className="text-[0.68rem] text-zinc-400">وقت الانتهاء (إلى)</Label>
+                      <Label className="text-[0.68rem] text-zinc-300 font-bold flex items-center gap-1">
+                        <span>وقت الانتهاء (إلى)</span>
+                        {editingSlot.endTime && (
+                          <span className="text-[0.6rem] font-mono text-zinc-300 font-bold">
+                            {formatTimeToArabic(editingSlot.endTime)}
+                          </span>
+                        )}
+                      </Label>
                       {editingSlot.endTime && (
                         <button
                           type="button"
-                          onClick={() => setEditingSlot({ ...editingSlot, endTime: "" })}
+                          onClick={() => {
+                            setEditingSlot({ ...editingSlot, endTime: "" });
+                            if (activeTimePicker === "end") setActiveTimePicker(null);
+                          }}
                           className="text-[0.58rem] text-zinc-500 hover:text-rose-400 cursor-pointer"
                         >
                           إلغاء
                         </button>
                       )}
                     </div>
-                    <Input
-                      type="time"
-                      value={editingSlot.endTime || ""}
-                      onChange={(e) => setEditingSlot({ ...editingSlot, endTime: e.target.value })}
-                      className="h-8 bg-black/50 border-white/10 text-xs text-zinc-300 font-mono"
-                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveTimePicker(activeTimePicker === "end" ? null : "end")
+                      }
+                      className={cn(
+                        "w-full h-9 px-3 rounded-xl border transition flex items-center justify-between text-xs font-mono font-bold cursor-pointer shadow-inner",
+                        activeTimePicker === "end"
+                          ? "bg-sky-950/40 border-sky-400 text-sky-200 ring-2 ring-sky-500/30 shadow-md"
+                          : "bg-black/60 border-white/10 text-zinc-300 hover:border-sky-400/40 hover:bg-black/80"
+                      )}
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <span className="size-2 rounded-full bg-sky-400 shrink-0" />
+                        <span className="text-sm tracking-wide">
+                          {editingSlot.endTime ? formatTimeToArabic(editingSlot.endTime) : "-- : --"}
+                        </span>
+                      </span>
+                      <span className="text-[0.62rem] text-zinc-400 font-sans">
+                        {activeTimePicker === "end" ? "إغلاق ▲" : "تعديل ▾"}
+                      </span>
+                    </button>
                   </div>
                 </div>
+
+                {/* Custom Inline Cyber Time Selector Panel */}
+                {activeTimePicker && (() => {
+                  const isStart = activeTimePicker === "start";
+                  const currentVal = isStart
+                    ? editingSlot.startTime || `${String(editingSlot.hour).padStart(2, "0")}:00`
+                    : editingSlot.endTime || editingSlot.startTime || "10:00";
+                  const defaultH = isStart ? editingSlot.hour : (editingSlot.hour + 1) % 24;
+                  const { h12, minute, period } = parseTimeToParts(currentVal, defaultH);
+
+                  const updateCurrentTime = (newH12: number, newMin: number, newPeriod: "AM" | "PM") => {
+                    const final24 = formatPartsTo24(newH12, newMin, newPeriod);
+                    if (isStart) {
+                      setEditingSlot({
+                        ...editingSlot,
+                        startTime: final24,
+                        hour: parseInt(final24.split(":")[0], 10),
+                      });
+                    } else {
+                      setEditingSlot({
+                        ...editingSlot,
+                        endTime: final24,
+                      });
+                    }
+                  };
+
+                  return (
+                    <div className="rounded-2xl border border-amber-500/30 bg-[#110f1d] p-3 shadow-xl flex flex-col gap-2.5 animate-in fade-in slide-in-from-top-2 duration-150">
+                      {/* Header */}
+                      <div className="flex items-center justify-between pb-1.5 border-b border-white/10">
+                        <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                          <Clock className="size-3.5 text-amber-400" />
+                          <span>تحديد {isStart ? "وقت البدء (من)" : "وقت الانتهاء (إلى)"}</span>
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-mono font-black text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-lg">
+                            {formatTimeToArabic(currentVal)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTimePicker(null)}
+                            className="text-xs font-bold text-emerald-400 hover:text-emerald-300 px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/20 hover:bg-emerald-500/20 transition cursor-pointer"
+                          >
+                            تم ✓
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Digits Display + Period Switch */}
+                      <div className="flex items-center justify-center gap-2 py-0.5">
+                        <div className="flex flex-col items-center">
+                          <span className="text-[0.55rem] text-zinc-400 mb-0.5">الساعة</span>
+                          <div className="text-lg font-mono font-black px-3 py-1 rounded-xl bg-black/60 border border-amber-500/40 text-amber-300 shadow-inner">
+                            {String(h12).padStart(2, "0")}
+                          </div>
+                        </div>
+
+                        <span className="text-lg font-black text-amber-400 mt-3">:</span>
+
+                        <div className="flex flex-col items-center">
+                          <span className="text-[0.55rem] text-zinc-400 mb-0.5">الدقيقة</span>
+                          <div className="text-lg font-mono font-black px-3 py-1 rounded-xl bg-black/60 border border-amber-500/40 text-amber-300 shadow-inner">
+                            {String(minute).padStart(2, "0")}
+                          </div>
+                        </div>
+
+                        {/* AM/PM toggle */}
+                        <div className="flex flex-col items-center mr-1.5">
+                          <span className="text-[0.55rem] text-zinc-400 mb-0.5">الفترة</span>
+                          <div className="flex rounded-xl bg-black/60 border border-white/10 p-0.5">
+                            <button
+                              type="button"
+                              onClick={() => updateCurrentTime(h12, minute, "AM")}
+                              className={cn(
+                                "px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer",
+                                period === "AM"
+                                  ? "bg-amber-500 text-black shadow-sm font-black"
+                                  : "text-zinc-400 hover:text-white"
+                              )}
+                            >
+                              ☀️ ص
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateCurrentTime(h12, minute, "PM")}
+                              className={cn(
+                                "px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer",
+                                period === "PM"
+                                  ? "bg-amber-500 text-black shadow-sm font-black"
+                                  : "text-zinc-400 hover:text-white"
+                              )}
+                            >
+                              🌙 م
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* 12 Hours Buttons */}
+                      <div className="space-y-1">
+                        <span className="text-[0.6rem] text-zinc-400 font-medium">الساعات (1 - 12):</span>
+                        <div className="grid grid-cols-6 gap-1">
+                          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((h) => (
+                            <button
+                              key={h}
+                              type="button"
+                              onClick={() => updateCurrentTime(h, minute, period)}
+                              className={cn(
+                                "py-1 rounded-lg text-xs font-mono font-bold transition cursor-pointer text-center",
+                                h12 === h
+                                  ? "bg-amber-500 text-black shadow-md shadow-amber-900/40 font-black"
+                                  : "bg-white/[0.04] border border-white/5 text-zinc-300 hover:text-white hover:bg-white/10"
+                              )}
+                            >
+                              {h}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Minutes Chips */}
+                      <div className="space-y-1">
+                        <span className="text-[0.6rem] text-zinc-400 font-medium">الدقائق:</span>
+                        <div className="flex flex-wrap items-center gap-1">
+                          {[0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55].map((m) => {
+                            const isSelected = minute === m;
+                            const isCommon = [0, 15, 30, 45].includes(m);
+                            return (
+                              <button
+                                key={m}
+                                type="button"
+                                onClick={() => updateCurrentTime(h12, m, period)}
+                                className={cn(
+                                  "px-2 py-0.5 rounded-md text-[0.62rem] font-mono transition cursor-pointer",
+                                  isSelected
+                                    ? "bg-amber-500 text-black font-black shadow-sm"
+                                    : isCommon
+                                    ? "bg-white/15 text-white font-bold border border-white/10 hover:bg-white/20"
+                                    : "bg-white/5 text-zinc-400 border border-white/5 hover:text-white"
+                                )}
+                              >
+                                :{String(m).padStart(2, "0")}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Quick Presets */}
+                      <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-white/5">
+                        <span className="text-[0.58rem] text-zinc-500">مواعيد سريعة:</span>
+                        {[
+                          { label: "9:00 ص", t: "09:00" },
+                          { label: "12:30 م", t: "12:30" },
+                          { label: "1:00 م", t: "13:00" },
+                          { label: "4:30 م", t: "16:30" },
+                          { label: "8:00 م", t: "20:00" },
+                          { label: "10:00 م", t: "22:00" },
+                        ].map((preset) => (
+                          <button
+                            key={preset.t}
+                            type="button"
+                            onClick={() => {
+                              if (isStart) {
+                                setEditingSlot({
+                                  ...editingSlot,
+                                  startTime: preset.t,
+                                  hour: parseInt(preset.t.split(":")[0], 10),
+                                });
+                              } else {
+                                setEditingSlot({
+                                  ...editingSlot,
+                                  endTime: preset.t,
+                                });
+                              }
+                            }}
+                            className="text-[0.58rem] px-1.5 py-0.5 rounded border border-white/10 bg-white/5 text-zinc-400 hover:text-amber-300 hover:border-amber-400/40 transition cursor-pointer font-mono"
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Quick Duration Chips */}
                 <div className="flex flex-col gap-1 pt-1.5 border-t border-white/5">
@@ -4898,48 +5192,159 @@ export default function SchedulePage() {
                           )}
                         </div>
 
-                        {/* If course with lessons, list them */}
-                        {hasLinkedCourse && (
-                          <div className="space-y-1.5 pt-1 border-t border-white/5">
-                            <span className="text-[0.65rem] font-bold text-zinc-400">دروس الكورس المتبقية:</span>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto thin-scrollbar">
-                              {r.uncompletedLessons.map((l) => (
-                                <button
-                                  key={l.id}
-                                  type="button"
-                                  onClick={() => {
-                                    if (editingSlot) {
-                                      const coursePrefix = r.course ? `[${r.course.title}] ` : "";
-                                      setEditingSlot({
-                                        ...editingSlot,
-                                        title: `${coursePrefix}${l.title}`,
-                                        type: "study",
-                                        color: r.color || r.course?.color || "violet",
-                                        linkedId: l.id,
-                                        notes: editingSlot.notes || `كورس: ${r.course?.title || ""}`,
-                                      });
-                                    }
-                                    setResourcePickerOpen(false);
-                                    toast.success(`تم اختيار الدرس: "${l.title}"`);
-                                  }}
-                                  className="p-2 rounded-lg border border-white/5 bg-black/40 hover:bg-sky-950/30 hover:border-sky-500/40 text-right transition flex items-center justify-between gap-1.5 cursor-pointer group"
-                                >
-                                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                                    <span className="size-4.5 rounded bg-white/5 border border-white/10 text-[0.6rem] font-mono flex items-center justify-center text-zinc-400 shrink-0">
-                                      {l.order || "•"}
+                        {/* If course with lessons, list them with smart anti-duplication & move-to-today */}
+                        {hasLinkedCourse && (() => {
+                          const freshLessons = r.uncompletedLessons.filter(
+                            (l) =>
+                              !slottedInfoByLessonId.has(l.id) ||
+                              slottedInfoByLessonId.get(l.id)?.slotId === editingSlot?.slotId
+                          );
+                          const alreadySlottedLessons = r.uncompletedLessons.filter(
+                            (l) =>
+                              slottedInfoByLessonId.has(l.id) &&
+                              slottedInfoByLessonId.get(l.id)?.slotId !== editingSlot?.slotId
+                          );
+
+                          return (
+                            <div className="space-y-2.5 pt-1 border-t border-white/5">
+                              {/* 1. Fresh Lessons Available to Slot */}
+                              <div className="space-y-1.5">
+                                <div className="flex items-center justify-between text-[0.65rem] font-bold text-sky-300">
+                                  <span className="flex items-center gap-1.5">
+                                    <Sparkles className="size-3 text-sky-400" />
+                                    <span>دروس متاحة للتسكين (غير مجدولة في الأسبوع) ({freshLessons.length}):</span>
+                                  </span>
+                                </div>
+
+                                {freshLessons.length === 0 ? (
+                                  <p className="text-[0.62rem] text-zinc-500 italic p-2 bg-black/20 rounded-lg">
+                                    جميع الدروس المتبقية مجدولة بالفعل في جدول الأسبوع، يمكنك نقل أي منها لليوم أدناه.
+                                  </p>
+                                ) : (
+                                  <div className="grid grid-cols-1 gap-1.5 max-h-48 overflow-y-auto thin-scrollbar">
+                                    {freshLessons.map((l) => (
+                                      <button
+                                        key={l.id}
+                                        type="button"
+                                        onClick={() => {
+                                          if (editingSlot) {
+                                            const coursePrefix = r.course ? `[${r.course.title}] ` : "";
+                                            setEditingSlot({
+                                              ...editingSlot,
+                                              title: `${coursePrefix}${l.title}`,
+                                              type: "study",
+                                              color: r.color || r.course?.color || "violet",
+                                              linkedId: l.id,
+                                              notes: editingSlot.notes || `كورس: ${r.course?.title || ""}`,
+                                            });
+                                          }
+                                          setResourcePickerOpen(false);
+                                          toast.success(`تم اختيار الدرس: "${l.title}" 🚀`);
+                                        }}
+                                        className="p-2 rounded-xl border border-white/10 bg-black/40 hover:bg-sky-950/30 hover:border-sky-500/40 text-right transition flex items-center justify-between gap-2 cursor-pointer group"
+                                      >
+                                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                                          <span className="size-5 rounded-md bg-white/5 border border-white/10 text-[0.65rem] font-mono font-bold flex items-center justify-center text-zinc-300 shrink-0">
+                                            {l.order || "•"}
+                                          </span>
+                                          <span className="text-xs text-white font-bold leading-snug break-words flex-1">
+                                            {l.title}
+                                          </span>
+                                        </div>
+                                        <span className="text-[0.62rem] font-bold text-sky-300 bg-sky-500/15 border border-sky-500/30 px-2.5 py-0.5 rounded-md shrink-0 group-hover:bg-sky-500/25 transition">
+                                          تسكين الدرس ↵
+                                        </span>
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* 2. Already Scheduled Lessons in this Week (with 1-Tap Move to Today) */}
+                              {alreadySlottedLessons.length > 0 && (
+                                <div className="space-y-1.5 pt-2 border-t border-amber-500/20">
+                                  <div className="flex items-center justify-between text-[0.65rem] font-bold text-amber-300 flex-wrap gap-1">
+                                    <span className="flex items-center gap-1.5">
+                                      <Calendar className="size-3 text-amber-400" />
+                                      <span>دروس مجدولة بالفعل في جدول الأسبوع ({alreadySlottedLessons.length}):</span>
                                     </span>
-                                    <span className="text-xs text-zinc-200 font-bold truncate">
-                                      {l.title}
+                                    <span className="text-[0.58rem] text-zinc-400 font-normal">
+                                      (اضغط على "نقل لليوم" لحذف الموعد القديم ومنع تكرار الدرس)
                                     </span>
                                   </div>
-                                  <span className="text-[0.6rem] text-sky-400 shrink-0 opacity-0 group-hover:opacity-100 transition">
-                                    تسكين الدرس ↵
-                                  </span>
-                                </button>
-                              ))}
+
+                                  <div className="grid grid-cols-1 gap-1.5 max-h-48 overflow-y-auto thin-scrollbar">
+                                    {alreadySlottedLessons.map((l) => {
+                                      const slotInfo = slottedInfoByLessonId.get(l.id)!;
+                                      return (
+                                        <div
+                                          key={l.id}
+                                          className="p-2.5 rounded-xl border border-amber-500/30 bg-amber-950/20 flex items-center justify-between gap-2"
+                                        >
+                                          <div className="flex items-center gap-2 min-w-0 flex-1">
+                                            <span className="size-5 rounded-md bg-amber-500/20 border border-amber-500/40 text-[0.65rem] font-mono font-bold flex items-center justify-center text-amber-300 shrink-0">
+                                              {l.order || "•"}
+                                            </span>
+                                            <div className="flex flex-col min-w-0 flex-1">
+                                              <span className="text-xs text-zinc-100 font-bold leading-snug break-words">
+                                                {l.title}
+                                              </span>
+                                              <span className="text-[0.6rem] text-amber-300/90 font-mono mt-0.5 flex items-center gap-1">
+                                                <span>📅 مجدول حالياً:</span>
+                                                <strong className="text-white">يوم {slotInfo.dayName}</strong>
+                                                <span>(ساعة {formatHour(slotInfo.hour)})</span>
+                                              </span>
+                                            </div>
+                                          </div>
+
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              if (editingSlot) {
+                                                // 1. Delete from old day to avoid duplicate!
+                                                const origWeekKey = startOfWeek(new Date(slotInfo.dateStr + "T00:00:00"));
+                                                actions.deleteScheduleSlot(
+                                                  origWeekKey,
+                                                  slotInfo.dateStr,
+                                                  slotInfo.hour,
+                                                  slotInfo.slotId
+                                                );
+
+                                                // 2. Assign to current slot
+                                                const coursePrefix = r.course ? `[${r.course.title}] ` : "";
+                                                setEditingSlot({
+                                                  ...editingSlot,
+                                                  title: `${coursePrefix}${l.title}`,
+                                                  type: "study",
+                                                  color: r.color || r.course?.color || "violet",
+                                                  linkedId: l.id,
+                                                  notes: editingSlot.notes || `كورس: ${r.course?.title || ""}`,
+                                                });
+
+                                                // 3. Update lesson date in Study Planner
+                                                if (editingSlot.date) {
+                                                  actions.scheduleLesson(l.id, editingSlot.date);
+                                                }
+                                              }
+                                              setResourcePickerOpen(false);
+                                              toast.success(
+                                                `تم نقل الدرس "${l.title}" من يوم ${slotInfo.dayName} إلى اليوم بنجاح! 🚀`
+                                              );
+                                            }}
+                                            className="text-[0.62rem] font-bold px-2.5 py-1 rounded-lg border border-amber-400 bg-amber-500 hover:bg-amber-400 text-black flex items-center gap-1 transition cursor-pointer shrink-0 shadow-md shadow-amber-950/40"
+                                          >
+                                            <Zap className="size-3" />
+                                            <span>نقل إلى اليوم ⚡</span>
+                                          </button>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
                             </div>
-                          </div>
-                        )}
+                          );
+                        })()}
                       </div>
                     );
                   })
