@@ -6,6 +6,10 @@
   "scope": "/",
   "id": "/",
   "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  },
   "background_color": "#0D0D12",
   "theme_color": "#0D0D12",
   "orientation": "portrait-primary",
