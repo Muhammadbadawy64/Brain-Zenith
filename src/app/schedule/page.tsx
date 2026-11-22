@@ -1041,15 +1041,16 @@ export default function SchedulePage() {
           const startTotalMin = finalHour * 60 + (isNaN(startM) ? 0 : startM);
           const endTotalMin = endH * 60 + (isNaN(endM) ? 0 : endM);
           // Support cross-midnight tasks (e.g. 11:00 PM to 1:00 AM next day)
-          const diffMin = endTotalMin <= startTotalMin
-            ? (endTotalMin + 24 * 60) - startTotalMin
-            : endTotalMin - startTotalMin;
+          let diffMin = endTotalMin - startTotalMin;
+          if (diffMin <= 0) {
+            diffMin += 24 * 60;
+          }
 
           if (diffMin >= 60) {
-            finalDurationHours = Math.max(1, Math.round(diffMin / 60));
+            finalDurationHours = Math.max(1, Math.round((diffMin / 60) * 10) / 10);
             finalEndHour = endH;
           } else {
-            finalDurationHours = 1;
+            finalDurationHours = Math.round((diffMin / 60) * 10) / 10;
             finalEndHour = undefined;
           }
         }
@@ -1732,10 +1733,11 @@ export default function SchedulePage() {
     });
   }, [weekData.passionRoles, coursesById, state.lessons, state.weeklySchedules]);
 
-  // Map of roleId -> total scheduled hours in the current week
-  const roleScheduledHoursMap = useMemo(() => {
-    const map = new Map<string, number>();
-    if (!weekData.slots) return map;
+  // Map of roleId -> total scheduled hours & items in the current week
+  const { roleScheduledHoursMap, roleScheduledItemsMap } = useMemo(() => {
+    const hoursMap = new Map<string, number>();
+    const itemsMap = new Map<string, Array<{ title: string; hours: number; timeLabel?: string }>>();
+    if (!weekData.slots) return { roleScheduledHoursMap: hoursMap, roleScheduledItemsMap: itemsMap };
 
     const allRoles = [...passionRoleItems, ...(weekData.otherRoles || [])];
 
@@ -1752,10 +1754,20 @@ export default function SchedulePage() {
       }
     });
 
+    const seenSlotIds = new Set<string>();
+
     Object.values(weekData.slots).forEach((daySlots) => {
       Object.entries(daySlots || {}).forEach(([hourStr, slotsVal]) => {
         const arr = Array.isArray(slotsVal) ? slotsVal : slotsVal ? [slotsVal] : [];
         arr.forEach((s) => {
+          if (!s || !s.title) return;
+
+          // Prevent double-counting the exact same slot across multiple cell references
+          if (s.id) {
+            if (seenSlotIds.has(s.id)) return;
+            seenSlotIds.add(s.id);
+          }
+
           let slotHours = s.durationHours && s.durationHours > 0 ? s.durationHours : 1;
           if (s.startTime && s.endTime && s.startTime !== s.endTime) {
             const [sh, sm] = s.startTime.split(":").map(Number);
@@ -1763,43 +1775,56 @@ export default function SchedulePage() {
             if (!isNaN(sh) && !isNaN(eh)) {
               const startTotal = sh * 60 + (isNaN(sm) ? 0 : sm);
               const endTotal = eh * 60 + (isNaN(em) ? 0 : em);
-              const diff = endTotal <= startTotal ? (endTotal + 24 * 60) - startTotal : endTotal - startTotal;
-              slotHours = Math.round((diff / 60) * 10) / 10;
+              let diff = endTotal - startTotal;
+              if (diff <= 0) diff += 24 * 60;
+              // Realistic bounds check: between 10 minutes and 16 hours
+              if (diff >= 10 && diff <= 16 * 60) {
+                slotHours = Math.round((diff / 60) * 10) / 10;
+              }
             }
+          } else if (s.endHour !== undefined && s.endHour > s.hour) {
+            slotHours = s.endHour - s.hour;
           }
 
           for (const r of allRoles) {
             let matches = false;
 
-            // 1. Matched by course lesson ID
+            // 1. Matched by course lesson ID or direct role ID
             if (s.linkedId) {
               const lessonsSet = roleLessonIds.get(r.id);
               if (lessonsSet && lessonsSet.has(s.linkedId)) {
                 matches = true;
-              } else if (s.linkedId === r.id || s.linkedId === r.linkedId) {
+              } else if (s.linkedId === r.id || (r.linkedId && s.linkedId === r.linkedId)) {
                 matches = true;
               }
             }
 
-            // 2. Matched by role title, goal, or subrole
+            // 2. Matched by exact or explicit title
             if (!matches && s.title) {
               const cleanSlot = s.title.trim().toLowerCase();
               const cleanRole = r.roleName.trim().toLowerCase();
               const cleanGoal = r.goal?.trim().toLowerCase();
               const cleanLinked = r.linkedTitle?.trim().toLowerCase();
 
-              if (cleanRole && (cleanSlot.includes(cleanRole) || cleanRole.includes(cleanSlot))) {
+              // Exact matches take top priority
+              if (cleanSlot === cleanRole || (cleanGoal && cleanSlot === cleanGoal) || (cleanLinked && cleanSlot === cleanLinked)) {
                 matches = true;
-              } else if (cleanGoal && cleanGoal.length > 3 && (cleanSlot.includes(cleanGoal) || cleanGoal.includes(cleanSlot))) {
+              } else if (r.subRoles?.some((sr) => cleanSlot === sr.title.trim().toLowerCase() || (sr.goal && cleanSlot === sr.goal.trim().toLowerCase()))) {
                 matches = true;
-              } else if (cleanLinked && (cleanSlot.includes(cleanLinked) || cleanLinked.includes(cleanSlot))) {
+              } else if (cleanRole.length >= 3 && (cleanSlot.startsWith(cleanRole) || cleanSlot.includes(cleanRole))) {
+                // E.g. "Front-end Developer: كورس React" or "مذاكرة Front-end Developer"
                 matches = true;
-              } else if (r.subRoles?.some((sr) => cleanSlot.includes(sr.title.trim().toLowerCase()))) {
+              } else if (cleanLinked && cleanLinked.length >= 4 && cleanSlot.includes(cleanLinked)) {
+                // E.g. "دراسة كورس REACT.JS" includes "REACT.JS"
+                matches = true;
+              } else if (cleanGoal && cleanGoal.length >= 8 && cleanSlot.includes(cleanGoal)) {
+                matches = true;
+              } else if (r.subRoles?.some((sr) => sr.title.trim().length >= 4 && cleanSlot.includes(sr.title.trim().toLowerCase()))) {
                 matches = true;
               }
             }
 
-            // 3. Matched by notes
+            // 3. Matched by notes if specifically named
             if (!matches && s.notes) {
               const cleanNotes = s.notes.toLowerCase();
               if (cleanNotes.includes(r.roleName.toLowerCase())) {
@@ -1808,7 +1833,14 @@ export default function SchedulePage() {
             }
 
             if (matches) {
-              map.set(r.id, Math.round(((map.get(r.id) || 0) + slotHours) * 10) / 10);
+              hoursMap.set(r.id, Math.round(((hoursMap.get(r.id) || 0) + slotHours) * 10) / 10);
+              const existing = itemsMap.get(r.id) || [];
+              existing.push({
+                title: s.title,
+                hours: slotHours,
+                timeLabel: s.timeLabel,
+              });
+              itemsMap.set(r.id, existing);
               break;
             }
           }
@@ -1816,7 +1848,7 @@ export default function SchedulePage() {
       });
     });
 
-    return map;
+    return { roleScheduledHoursMap: hoursMap, roleScheduledItemsMap: itemsMap };
   }, [weekData.slots, passionRoleItems, weekData.otherRoles, state.lessons]);
 
   // 5. Scheduled Lessons for active slot date that are NOT already under a passion role
@@ -3447,7 +3479,17 @@ export default function SchedulePage() {
 
                           {/* Target hours progress bar if specified */}
                           {hasTarget && (
-                            <div className="flex flex-col gap-1 px-2 py-1 rounded-lg bg-black/30 border border-white/5">
+                            <div
+                              className="flex flex-col gap-1 px-2 py-1 rounded-lg bg-black/30 border border-white/5 cursor-help"
+                              title={
+                                (roleScheduledItemsMap.get(r.id)?.length || 0) > 0
+                                  ? `المهمات المجدولة المحتسبة لهذا الدور (${schedHours} س):\n` +
+                                    (roleScheduledItemsMap.get(r.id) || [])
+                                      .map((it) => `• ${it.title}: ${it.hours} س${it.timeLabel ? ` [${it.timeLabel}]` : ""}`)
+                                      .join("\n")
+                                  : undefined
+                              }
+                            >
                               <div className="flex items-center justify-between text-[0.62rem]">
                                 <span className="flex items-center gap-1 text-zinc-400">
                                   <Clock className="size-2.5 text-amber-400" />
@@ -3693,7 +3735,17 @@ export default function SchedulePage() {
 
                         {/* Target hours progress bar if specified */}
                         {hasTarget && (
-                          <div className="flex flex-col gap-1 px-2 py-1 rounded-lg bg-black/30 border border-white/5">
+                          <div
+                            className="flex flex-col gap-1 px-2 py-1 rounded-lg bg-black/30 border border-white/5 cursor-help"
+                            title={
+                              (roleScheduledItemsMap.get(r.id)?.length || 0) > 0
+                                ? `المهمات المجدولة المحتسبة لهذا الدور (${schedHours} س):\n` +
+                                  (roleScheduledItemsMap.get(r.id) || [])
+                                    .map((it) => `• ${it.title}: ${it.hours} س${it.timeLabel ? ` [${it.timeLabel}]` : ""}`)
+                                    .join("\n")
+                                : undefined
+                            }
+                          >
                             <div className="flex items-center justify-between text-[0.62rem]">
                               <span className="flex items-center gap-1 text-zinc-400">
                                 <Clock className="size-2.5 text-amber-400" />
@@ -3878,7 +3930,17 @@ export default function SchedulePage() {
 
                           {/* Target hours progress bar if specified */}
                           {hasTarget && (
-                            <div className="flex flex-col gap-1 px-2 py-1 rounded-lg bg-black/30 border border-white/5">
+                            <div
+                              className="flex flex-col gap-1 px-2 py-1 rounded-lg bg-black/30 border border-white/5 cursor-help"
+                              title={
+                                (roleScheduledItemsMap.get(r.id)?.length || 0) > 0
+                                  ? `المهمات المجدولة المحتسبة لهذا الدور (${schedHours} س):\n` +
+                                    (roleScheduledItemsMap.get(r.id) || [])
+                                      .map((it) => `• ${it.title}: ${it.hours} س${it.timeLabel ? ` [${it.timeLabel}]` : ""}`)
+                                      .join("\n")
+                                  : undefined
+                              }
+                            >
                               <div className="flex items-center justify-between text-[0.62rem]">
                                 <span className="flex items-center gap-1 text-zinc-400">
                                   <Clock className="size-2.5 text-amber-400" />
@@ -4124,7 +4186,17 @@ export default function SchedulePage() {
 
                         {/* Target hours progress bar if specified */}
                         {hasTarget && (
-                          <div className="flex flex-col gap-1 px-2 py-1 rounded-lg bg-black/30 border border-white/5">
+                          <div
+                            className="flex flex-col gap-1 px-2 py-1 rounded-lg bg-black/30 border border-white/5 cursor-help"
+                            title={
+                              (roleScheduledItemsMap.get(r.id)?.length || 0) > 0
+                                ? `المهمات المجدولة المحتسبة لهذا الدور (${schedHours} س):\n` +
+                                  (roleScheduledItemsMap.get(r.id) || [])
+                                    .map((it) => `• ${it.title}: ${it.hours} س${it.timeLabel ? ` [${it.timeLabel}]` : ""}`)
+                                    .join("\n")
+                                : undefined
+                            }
+                          >
                             <div className="flex items-center justify-between text-[0.62rem]">
                               <span className="flex items-center gap-1 text-zinc-400">
                                 <Clock className="size-2.5 text-amber-400" />
@@ -5085,7 +5157,24 @@ export default function SchedulePage() {
                             <button
                               key={h}
                               type="button"
-                              onClick={() => updateCurrentTime(h, minute, period)}
+                              onClick={() => {
+                                let chosenPeriod = period;
+                                if (!isStart && editingSlot.startTime) {
+                                  const [shStr, smStr] = editingSlot.startTime.split(":");
+                                  const startTotal = (parseInt(shStr, 10) || 0) * 60 + (parseInt(smStr, 10) || 0);
+
+                                  const h24AM = h === 12 ? 0 : h;
+                                  const totalAM = h24AM * 60 + minute;
+                                  const diffAM = totalAM <= startTotal ? (totalAM + 24 * 60) - startTotal : totalAM - startTotal;
+
+                                  const h24PM = h === 12 ? 12 : h + 12;
+                                  const totalPM = h24PM * 60 + minute;
+                                  const diffPM = totalPM <= startTotal ? (totalPM + 24 * 60) - startTotal : totalPM - startTotal;
+
+                                  chosenPeriod = diffAM < diffPM ? "AM" : "PM";
+                                }
+                                updateCurrentTime(h, minute, chosenPeriod);
+                              }}
                               className={cn(
                                 "py-1 rounded-lg text-xs font-mono font-bold transition cursor-pointer text-center",
                                 h12 === h
