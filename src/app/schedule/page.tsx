@@ -717,6 +717,7 @@ export default function SchedulePage() {
     linkedType?: RoleGoalSourceType;
     linkedId?: string;
     linkedTitle?: string;
+    targetHours?: number;
   } | null>(null);
 
   // New sub-role temporary form fields inside roleModal
@@ -1420,6 +1421,7 @@ export default function SchedulePage() {
           linkedType: roleModalOpen.linkedType,
           linkedId: roleModalOpen.linkedId,
           linkedTitle: roleModalOpen.linkedTitle,
+          targetHours: roleModalOpen.targetHours,
         }
       );
       toast.success("تم تحديث الدور بنجاح");
@@ -1436,6 +1438,7 @@ export default function SchedulePage() {
           linkedType: roleModalOpen.linkedType,
           linkedId: roleModalOpen.linkedId,
           linkedTitle: roleModalOpen.linkedTitle,
+          targetHours: roleModalOpen.targetHours,
         }
       );
       toast.success("تمت إضافة الدور بنجاح");
@@ -1663,14 +1666,50 @@ export default function SchedulePage() {
 
   // 4. SMART INTEGRATION: Passion Roles with Linked Courses, Sub-Roles & Lessons
   const passionRoleItems = useMemo(() => {
+    // Find previously linked courses by roleName across all historical weeks as auto-fallback
+    const historicalCourseByRoleName = new Map<
+      string,
+      { linkedType: RoleGoalSourceType; linkedId: string; linkedTitle?: string; targetHours?: number }
+    >();
+    if (state.weeklySchedules) {
+      Object.keys(state.weeklySchedules)
+        .sort()
+        .forEach((wk) => {
+          state.weeklySchedules?.[wk]?.passionRoles?.forEach((pr) => {
+            if (pr.linkedType === "course" && pr.linkedId) {
+              historicalCourseByRoleName.set(pr.roleName.trim().toLowerCase(), {
+                linkedType: pr.linkedType,
+                linkedId: pr.linkedId,
+                linkedTitle: pr.linkedTitle,
+                targetHours: pr.targetHours,
+              });
+            }
+          });
+        });
+    }
+
     return (weekData.passionRoles || []).map((r) => {
       let course: Course | undefined;
       let courseLessons: Lesson[] = [];
       let uncompletedLessons: Lesson[] = [];
 
-      if (r.linkedType === "course" && r.linkedId) {
-        course = coursesById.get(r.linkedId);
-        courseLessons = (state.lessons || []).filter((l) => l.courseId === r.linkedId);
+      let lType = r.linkedType;
+      let lId = r.linkedId;
+      let lTitle = r.linkedTitle;
+      let tHours = r.targetHours;
+
+      // Auto-inherit historical course linkage or target hours if missing in current week
+      if ((!lId || lType !== "course") && historicalCourseByRoleName.has(r.roleName.trim().toLowerCase())) {
+        const hist = historicalCourseByRoleName.get(r.roleName.trim().toLowerCase())!;
+        lType = hist.linkedType;
+        lId = hist.linkedId;
+        lTitle = lTitle || hist.linkedTitle;
+        if (!tHours) tHours = hist.targetHours;
+      }
+
+      if (lType === "course" && lId) {
+        course = coursesById.get(lId);
+        courseLessons = (state.lessons || []).filter((l) => l.courseId === lId);
         uncompletedLessons = courseLessons.filter((l) => !l.completed);
       }
 
@@ -1682,15 +1721,103 @@ export default function SchedulePage() {
         isPlanned: !!r.planned,
         hasSubRoles: !!r.hasSubRoles,
         subRoles: r.subRoles || [],
-        linkedType: r.linkedType,
-        linkedId: r.linkedId,
-        linkedTitle: r.linkedTitle,
+        linkedType: lType,
+        linkedId: lId,
+        linkedTitle: lTitle,
+        targetHours: tHours,
         course,
         courseLessons,
         uncompletedLessons,
       };
     });
-  }, [weekData.passionRoles, coursesById, state.lessons]);
+  }, [weekData.passionRoles, coursesById, state.lessons, state.weeklySchedules]);
+
+  // Map of roleId -> total scheduled hours in the current week
+  const roleScheduledHoursMap = useMemo(() => {
+    const map = new Map<string, number>();
+    if (!weekData.slots) return map;
+
+    const allRoles = [...passionRoleItems, ...(weekData.otherRoles || [])];
+
+    // Helper map: roleId -> Set of lesson IDs
+    const roleLessonIds = new Map<string, Set<string>>();
+    passionRoleItems.forEach((r) => {
+      if (r.linkedType === "course" && r.linkedId) {
+        const lIds = new Set(
+          (state.lessons || [])
+            .filter((l) => l.courseId === r.linkedId)
+            .map((l) => l.id)
+        );
+        roleLessonIds.set(r.id, lIds);
+      }
+    });
+
+    Object.values(weekData.slots).forEach((daySlots) => {
+      Object.entries(daySlots || {}).forEach(([hourStr, slotsVal]) => {
+        const arr = Array.isArray(slotsVal) ? slotsVal : slotsVal ? [slotsVal] : [];
+        arr.forEach((s) => {
+          let slotHours = s.durationHours && s.durationHours > 0 ? s.durationHours : 1;
+          if (s.startTime && s.endTime && s.startTime !== s.endTime) {
+            const [sh, sm] = s.startTime.split(":").map(Number);
+            const [eh, em] = s.endTime.split(":").map(Number);
+            if (!isNaN(sh) && !isNaN(eh)) {
+              const startTotal = sh * 60 + (isNaN(sm) ? 0 : sm);
+              const endTotal = eh * 60 + (isNaN(em) ? 0 : em);
+              const diff = endTotal <= startTotal ? (endTotal + 24 * 60) - startTotal : endTotal - startTotal;
+              slotHours = Math.round((diff / 60) * 10) / 10;
+            }
+          }
+
+          for (const r of allRoles) {
+            let matches = false;
+
+            // 1. Matched by course lesson ID
+            if (s.linkedId) {
+              const lessonsSet = roleLessonIds.get(r.id);
+              if (lessonsSet && lessonsSet.has(s.linkedId)) {
+                matches = true;
+              } else if (s.linkedId === r.id || s.linkedId === r.linkedId) {
+                matches = true;
+              }
+            }
+
+            // 2. Matched by role title, goal, or subrole
+            if (!matches && s.title) {
+              const cleanSlot = s.title.trim().toLowerCase();
+              const cleanRole = r.roleName.trim().toLowerCase();
+              const cleanGoal = r.goal?.trim().toLowerCase();
+              const cleanLinked = r.linkedTitle?.trim().toLowerCase();
+
+              if (cleanRole && (cleanSlot.includes(cleanRole) || cleanRole.includes(cleanSlot))) {
+                matches = true;
+              } else if (cleanGoal && cleanGoal.length > 3 && (cleanSlot.includes(cleanGoal) || cleanGoal.includes(cleanSlot))) {
+                matches = true;
+              } else if (cleanLinked && (cleanSlot.includes(cleanLinked) || cleanLinked.includes(cleanSlot))) {
+                matches = true;
+              } else if (r.subRoles?.some((sr) => cleanSlot.includes(sr.title.trim().toLowerCase()))) {
+                matches = true;
+              }
+            }
+
+            // 3. Matched by notes
+            if (!matches && s.notes) {
+              const cleanNotes = s.notes.toLowerCase();
+              if (cleanNotes.includes(r.roleName.toLowerCase())) {
+                matches = true;
+              }
+            }
+
+            if (matches) {
+              map.set(r.id, Math.round(((map.get(r.id) || 0) + slotHours) * 10) / 10);
+              break;
+            }
+          }
+        });
+      });
+    });
+
+    return map;
+  }, [weekData.slots, passionRoleItems, weekData.otherRoles, state.lessons]);
 
   // 5. Scheduled Lessons for active slot date that are NOT already under a passion role
   const unlinkedScheduledLessonsForActiveDate = useMemo(() => {
@@ -3249,7 +3376,12 @@ export default function SchedulePage() {
                     const isCompound = !!(r.hasSubRoles && r.subRoles && r.subRoles.length > 0);
                     const plannedSubCount = r.subRoles?.filter((sr) => sr.planned).length || 0;
                     const totalSubCount = r.subRoles?.length || 0;
-                    const isAllPlanned = isCompound ? (totalSubCount > 0 && plannedSubCount === totalSubCount) : !!r.planned;
+                    const schedHours = roleScheduledHoursMap.get(r.id) || 0;
+                    const hasTarget = typeof r.targetHours === "number" && r.targetHours > 0;
+                    const isHoursComplete = hasTarget && schedHours >= (r.targetHours as number);
+                    const isAllPlanned = isCompound
+                      ? ((totalSubCount > 0 && plannedSubCount === totalSubCount) || isHoursComplete)
+                      : (!!r.planned || isHoursComplete);
 
                     if (isCompound) {
                       return (
@@ -3272,6 +3404,11 @@ export default function SchedulePage() {
                               <span className="text-[0.58rem] font-bold text-zinc-400 bg-white/5 px-1.5 py-0.5 rounded-full font-mono">
                                 {plannedSubCount}/{totalSubCount} مخطط
                               </span>
+                              {isHoursComplete && (
+                                <span className="text-[0.55rem] font-bold text-emerald-300 bg-emerald-500/20 px-1.5 py-0.2 rounded border border-emerald-500/30">
+                                  مخطط بالكامل ✔️
+                                </span>
+                              )}
                             </div>
 
                             <div className="flex items-center gap-1 print:hidden shrink-0">
@@ -3289,6 +3426,7 @@ export default function SchedulePage() {
                                     linkedType: r.linkedType,
                                     linkedId: r.linkedId,
                                     linkedTitle: r.linkedTitle,
+                                    targetHours: r.targetHours,
                                   })
                                 }
                                 className="text-zinc-500 hover:text-purple-300 p-0.5 rounded transition"
@@ -3306,6 +3444,35 @@ export default function SchedulePage() {
                               </button>
                             </div>
                           </div>
+
+                          {/* Target hours progress bar if specified */}
+                          {hasTarget && (
+                            <div className="flex flex-col gap-1 px-2 py-1 rounded-lg bg-black/30 border border-white/5">
+                              <div className="flex items-center justify-between text-[0.62rem]">
+                                <span className="flex items-center gap-1 text-zinc-400">
+                                  <Clock className="size-2.5 text-amber-400" />
+                                  <span>الساعات المخططة:</span>
+                                </span>
+                                <span className={cn(
+                                  "font-mono font-bold text-[0.65rem]",
+                                  isHoursComplete ? "text-emerald-300" : "text-amber-300"
+                                )}>
+                                  {schedHours} / {r.targetHours} س
+                                </span>
+                              </div>
+                              <div className="w-full h-1 bg-white/10 rounded-full overflow-hidden">
+                                <div
+                                  className={cn(
+                                    "h-full rounded-full transition-all duration-300",
+                                    isHoursComplete ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.6)]" : "bg-amber-400"
+                                  )}
+                                  style={{
+                                    width: `${Math.min(100, Math.round((schedHours / (r.targetHours as number)) * 100))}%`,
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          )}
 
                           {/* Overall big goal badge */}
                           {r.goal && (
@@ -3424,7 +3591,7 @@ export default function SchedulePage() {
                     }
 
                     const titleForDrag = r.goal?.trim() ? r.goal.trim() : r.roleName;
-                    const isPlanned = !!r.planned;
+                    const isPlanned = !!r.planned || isHoursComplete;
 
                     return (
                       <div
@@ -3479,7 +3646,7 @@ export default function SchedulePage() {
                           <div className="flex items-center gap-1 print:hidden shrink-0">
                             {isPlanned && (
                               <span className="text-[0.55rem] font-bold text-emerald-300 bg-emerald-500/20 px-1.5 py-0.2 rounded border border-emerald-500/30">
-                                مخطّط ✔️
+                                {isHoursComplete ? "مخطط بالكامل ✔️" : "مخطّط ✔️"}
                               </span>
                             )}
                             <button
@@ -3505,6 +3672,7 @@ export default function SchedulePage() {
                                   linkedType: r.linkedType,
                                   linkedId: r.linkedId,
                                   linkedTitle: r.linkedTitle,
+                                  targetHours: r.targetHours,
                                 })
                               }
                               className="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-purple-300 p-0.5 rounded transition"
@@ -3522,6 +3690,35 @@ export default function SchedulePage() {
                             </button>
                           </div>
                         </div>
+
+                        {/* Target hours progress bar if specified */}
+                        {hasTarget && (
+                          <div className="flex flex-col gap-1 px-2 py-1 rounded-lg bg-black/30 border border-white/5">
+                            <div className="flex items-center justify-between text-[0.62rem]">
+                              <span className="flex items-center gap-1 text-zinc-400">
+                                <Clock className="size-2.5 text-amber-400" />
+                                <span>الساعات المخططة:</span>
+                              </span>
+                              <span className={cn(
+                                "font-mono font-bold text-[0.65rem]",
+                                isHoursComplete ? "text-emerald-300" : "text-amber-300"
+                              )}>
+                                {schedHours} / {r.targetHours} س
+                              </span>
+                            </div>
+                            <div className="w-full h-1 bg-white/10 rounded-full overflow-hidden">
+                              <div
+                                className={cn(
+                                  "h-full rounded-full transition-all duration-300",
+                                  isHoursComplete ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.6)]" : "bg-amber-400"
+                                )}
+                                style={{
+                                  width: `${Math.min(100, Math.round((schedHours / (r.targetHours as number)) * 100))}%`,
+                                }}
+                              />
+                            </div>
+                          </div>
+                        )}
 
                         {/* Dedicated course lessons card or goal input */}
                         {r.linkedType === "course" && r.linkedId ? (
@@ -3610,7 +3807,12 @@ export default function SchedulePage() {
                     const isCompound = !!(r.hasSubRoles && r.subRoles && r.subRoles.length > 0);
                     const plannedSubCount = r.subRoles?.filter((sr) => sr.planned).length || 0;
                     const totalSubCount = r.subRoles?.length || 0;
-                    const isAllPlanned = isCompound ? (totalSubCount > 0 && plannedSubCount === totalSubCount) : !!r.planned;
+                    const schedHours = roleScheduledHoursMap.get(r.id) || 0;
+                    const hasTarget = typeof r.targetHours === "number" && r.targetHours > 0;
+                    const isHoursComplete = hasTarget && schedHours >= (r.targetHours as number);
+                    const isAllPlanned = isCompound
+                      ? ((totalSubCount > 0 && plannedSubCount === totalSubCount) || isHoursComplete)
+                      : (!!r.planned || isHoursComplete);
 
                     if (isCompound) {
                       return (
@@ -3633,6 +3835,11 @@ export default function SchedulePage() {
                               <span className="text-[0.58rem] font-bold text-zinc-400 bg-white/5 px-1.5 py-0.5 rounded-full font-mono">
                                 {plannedSubCount}/{totalSubCount} مخطط
                               </span>
+                              {isHoursComplete && (
+                                <span className="text-[0.55rem] font-bold text-emerald-300 bg-emerald-500/20 px-1.5 py-0.2 rounded border border-emerald-500/30">
+                                  مخطط بالكامل ✔️
+                                </span>
+                              )}
                             </div>
 
                             <div className="flex items-center gap-1 print:hidden shrink-0">
@@ -3650,6 +3857,7 @@ export default function SchedulePage() {
                                     linkedType: r.linkedType,
                                     linkedId: r.linkedId,
                                     linkedTitle: r.linkedTitle,
+                                    targetHours: r.targetHours,
                                   })
                                 }
                                 className="text-zinc-500 hover:text-sky-300 p-0.5 rounded transition"
@@ -3667,6 +3875,35 @@ export default function SchedulePage() {
                               </button>
                             </div>
                           </div>
+
+                          {/* Target hours progress bar if specified */}
+                          {hasTarget && (
+                            <div className="flex flex-col gap-1 px-2 py-1 rounded-lg bg-black/30 border border-white/5">
+                              <div className="flex items-center justify-between text-[0.62rem]">
+                                <span className="flex items-center gap-1 text-zinc-400">
+                                  <Clock className="size-2.5 text-amber-400" />
+                                  <span>الساعات المخططة:</span>
+                                </span>
+                                <span className={cn(
+                                  "font-mono font-bold text-[0.65rem]",
+                                  isHoursComplete ? "text-emerald-300" : "text-amber-300"
+                                )}>
+                                  {schedHours} / {r.targetHours} س
+                                </span>
+                              </div>
+                              <div className="w-full h-1 bg-white/10 rounded-full overflow-hidden">
+                                <div
+                                  className={cn(
+                                    "h-full rounded-full transition-all duration-300",
+                                    isHoursComplete ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.6)]" : "bg-amber-400"
+                                  )}
+                                  style={{
+                                    width: `${Math.min(100, Math.round((schedHours / (r.targetHours as number)) * 100))}%`,
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          )}
 
                           {/* Overall big goal badge */}
                           {r.goal && (
@@ -3785,7 +4022,7 @@ export default function SchedulePage() {
                     }
 
                     const titleForDrag = r.goal?.trim() ? r.goal.trim() : r.roleName;
-                    const isPlanned = !!r.planned;
+                    const isPlanned = !!r.planned || isHoursComplete;
 
                     return (
                       <div
@@ -3840,7 +4077,7 @@ export default function SchedulePage() {
                           <div className="flex items-center gap-1 print:hidden shrink-0">
                             {isPlanned && (
                               <span className="text-[0.55rem] font-bold text-emerald-300 bg-emerald-500/20 px-1.5 py-0.2 rounded border border-emerald-500/30">
-                                مخطّط ✔️
+                                {isHoursComplete ? "مخطط بالكامل ✔️" : "مخطّط ✔️"}
                               </span>
                             )}
                             <button
@@ -3866,6 +4103,7 @@ export default function SchedulePage() {
                                   linkedType: r.linkedType,
                                   linkedId: r.linkedId,
                                   linkedTitle: r.linkedTitle,
+                                  targetHours: r.targetHours,
                                 })
                               }
                               className="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-sky-300 p-0.5 rounded transition"
@@ -3883,6 +4121,35 @@ export default function SchedulePage() {
                             </button>
                           </div>
                         </div>
+
+                        {/* Target hours progress bar if specified */}
+                        {hasTarget && (
+                          <div className="flex flex-col gap-1 px-2 py-1 rounded-lg bg-black/30 border border-white/5">
+                            <div className="flex items-center justify-between text-[0.62rem]">
+                              <span className="flex items-center gap-1 text-zinc-400">
+                                <Clock className="size-2.5 text-amber-400" />
+                                <span>الساعات المخططة:</span>
+                              </span>
+                              <span className={cn(
+                                "font-mono font-bold text-[0.65rem]",
+                                isHoursComplete ? "text-emerald-300" : "text-amber-300"
+                              )}>
+                                {schedHours} / {r.targetHours} س
+                              </span>
+                            </div>
+                            <div className="w-full h-1 bg-white/10 rounded-full overflow-hidden">
+                              <div
+                                className={cn(
+                                  "h-full rounded-full transition-all duration-300",
+                                  isHoursComplete ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.6)]" : "bg-amber-400"
+                                )}
+                                style={{
+                                  width: `${Math.min(100, Math.round((schedHours / (r.targetHours as number)) * 100))}%`,
+                                }}
+                              />
+                            </div>
+                          </div>
+                        )}
 
                         {/* Dedicated course lessons card or goal input */}
                         {r.linkedType === "course" && r.linkedId ? (
@@ -6705,6 +6972,79 @@ export default function SchedulePage() {
                   </div>
                 </div>
               )}
+
+              {/* Target Hours for Role */}
+              <div className="space-y-2 rounded-xl border border-white/5 bg-white/[0.02] p-3">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs text-zinc-300 flex items-center gap-1.5">
+                    <Clock className="size-3.5 text-amber-400" />
+                    <span>الساعات المستهدفة لهذا الدور أسبوعياً (اختياري)</span>
+                  </Label>
+                  {roleModalOpen.targetHours && roleModalOpen.targetHours > 0 ? (
+                    <span className="text-[0.68rem] font-bold text-amber-300 font-mono bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-full">
+                      {roleModalOpen.targetHours} ساعة / الأسبوع
+                    </span>
+                  ) : (
+                    <span className="text-[0.65rem] text-zinc-500">غير محدد</span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <Input
+                      type="number"
+                      min={0.5}
+                      step={0.5}
+                      placeholder="مثال: 6 أو 10 ساعات..."
+                      value={roleModalOpen.targetHours !== undefined ? roleModalOpen.targetHours : ""}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value);
+                        setRoleModalOpen({
+                          ...roleModalOpen,
+                          targetHours: isNaN(val) || val <= 0 ? undefined : val,
+                        });
+                      }}
+                      className="h-8 text-xs bg-black/40 border-white/10 text-white pl-8 font-mono"
+                    />
+                    <span className="absolute left-2.5 top-2 text-[0.65rem] text-zinc-500">ساعة</span>
+                  </div>
+                  {roleModalOpen.targetHours ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setRoleModalOpen({ ...roleModalOpen, targetHours: undefined })}
+                      className="h-8 px-2 text-[0.65rem] text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10"
+                      title="إلغاء تحديد الساعات"
+                    >
+                      مسح
+                    </Button>
+                  ) : null}
+                </div>
+
+                {/* Quick hour presets */}
+                <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                  <span className="text-[0.62rem] text-zinc-500">خيارات سريعة:</span>
+                  {[2, 4, 6, 8, 10, 15, 20].map((h) => (
+                    <button
+                      key={h}
+                      type="button"
+                      onClick={() => setRoleModalOpen({ ...roleModalOpen, targetHours: h })}
+                      className={cn(
+                        "px-2 py-0.5 rounded text-[0.65rem] font-mono transition border",
+                        roleModalOpen.targetHours === h
+                          ? "bg-amber-500 text-black border-amber-400 font-bold shadow-[0_0_8px_rgba(245,158,11,0.4)]"
+                          : "bg-white/[0.03] text-zinc-400 border-white/10 hover:border-amber-400/50 hover:text-amber-200"
+                      )}
+                    >
+                      {h} س
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[0.62rem] text-zinc-400 leading-relaxed">
+                  💡 عند تحديد الساعات، سيقوم الجدول آلياً بحساب الساعات المسكنة لهذا الدور في الأسبوع ويضع علامة «مخطط بالكامل ✔️» بمجرد اكتمال الساعات!
+                </p>
+              </div>
 
               {/* Color Swatch Picker */}
               <div className="space-y-1.5">

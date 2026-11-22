@@ -142,6 +142,12 @@ export function createDefaultScheduleWeek(
         category: "passion" as const,
         color: r.color || "fuchsia",
         planned: false,
+        hasSubRoles: r.hasSubRoles,
+        subRoles: r.subRoles ? r.subRoles.map((sr) => ({ ...sr, id: uid("subrole"), planned: false })) : undefined,
+        linkedType: r.linkedType,
+        linkedId: r.linkedId,
+        linkedTitle: r.linkedTitle,
+        targetHours: r.targetHours,
       })),
       otherRoles: (prev.otherRoles || []).map((r) => ({
         id: uid("wrole"),
@@ -150,6 +156,12 @@ export function createDefaultScheduleWeek(
         category: "other" as const,
         color: r.color || "sky",
         planned: false,
+        hasSubRoles: r.hasSubRoles,
+        subRoles: r.subRoles ? r.subRoles.map((sr) => ({ ...sr, id: uid("subrole"), planned: false })) : undefined,
+        linkedType: r.linkedType,
+        linkedId: r.linkedId,
+        linkedTitle: r.linkedTitle,
+        targetHours: r.targetHours,
       })),
     };
   }

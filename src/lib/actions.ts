@@ -3347,6 +3347,7 @@ export function addWeeklyRole(
     linkedType: extra?.linkedType || "custom",
     linkedId: extra?.linkedId,
     linkedTitle: extra?.linkedTitle,
+    targetHours: extra?.targetHours,
   };
   if (category === "passion") {
     week.passionRoles.push(newRole);
