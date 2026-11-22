@@ -219,6 +219,44 @@ function formatTimeToArabic(timeStr: string): string {
   return `${displayH}:${displayM} ${period}`;
 }
 
+function cleanLessonTitle(rawTitle: string): string {
+  if (!rawTitle) return "";
+  return rawTitle.replace(/\.(mp4|mkv|avi|mov|webm|mp3|wav|pdf)$/i, "").trim();
+}
+
+function formatMinutesRangeToArabic(startMin: number, endMin: number): string {
+  const formatMin = (totalMin: number): string => {
+    const isNextDay = totalMin > 1440;
+    const normalized = totalMin % 1440;
+    const h = Math.floor(normalized / 60);
+    const m = normalized % 60;
+    const period = h >= 12 && h < 24 ? "م" : "ص";
+    let displayH = h % 12;
+    if (displayH === 0) displayH = 12;
+    const displayM = String(m).padStart(2, "0");
+    const base = `${displayH}:${displayM} ${period}`;
+    return isNextDay ? `${base} (اليوم التالي)` : base;
+  };
+
+  return `${formatMin(startMin)} - ${formatMin(endMin)}`;
+}
+
+interface RoleScheduledSession {
+  dateStr: string;
+  dayName: string;
+  startMin: number;
+  endMin: number;
+  timeLabel: string;
+  hours: number;
+  items: Array<{
+    id: string;
+    title: string;
+    cleanTitle: string;
+    timeLabel?: string;
+    hours: number;
+  }>;
+}
+
 function parseTimeLabelTo24(timeLabel?: string, defaultHour?: number): { start: string; end: string } {
   if (!timeLabel) {
     const h = defaultHour !== undefined ? defaultHour : 12;
@@ -741,6 +779,17 @@ export default function SchedulePage() {
 
   // Slot Modal: Expanded Passion Role for inline course lessons
   const [expandedSlotPassionRoleId, setExpandedSlotPassionRoleId] = useState<string | null>(null);
+
+  // Role Scheduled Sessions Breakdown Modal
+  const [roleSessionsModal, setRoleSessionsModal] = useState<{
+    roleId: string;
+    roleName: string;
+    targetHours?: number;
+    scheduledHours: number;
+    isComplete: boolean;
+    sessions: RoleScheduledSession[];
+    totalItemsCount: number;
+  } | null>(null);
 
   // Repeat Days Range Selection state
   const [repeatRangeStart, setRepeatRangeStart] = useState<number>(0);
@@ -1733,11 +1782,14 @@ export default function SchedulePage() {
     });
   }, [weekData.passionRoles, coursesById, state.lessons, state.weeklySchedules]);
 
-  // Map of roleId -> total scheduled hours & items in the current week
-  const { roleScheduledHoursMap, roleScheduledItemsMap } = useMemo(() => {
+  // Map of roleId -> total scheduled hours, merged sessions & items in the current week
+  const { roleScheduledHoursMap, roleScheduledSessionsMap, roleScheduledItemsMap } = useMemo(() => {
     const hoursMap = new Map<string, number>();
-    const itemsMap = new Map<string, Array<{ title: string; hours: number; timeLabel?: string }>>();
-    if (!weekData.slots) return { roleScheduledHoursMap: hoursMap, roleScheduledItemsMap: itemsMap };
+    const sessionsMap = new Map<string, RoleScheduledSession[]>();
+    const itemsMap = new Map<string, Array<{ title: string; cleanTitle: string; hours: number; timeLabel?: string; dateStr: string }>>();
+    if (!weekData.slots) {
+      return { roleScheduledHoursMap: hoursMap, roleScheduledSessionsMap: sessionsMap, roleScheduledItemsMap: itemsMap };
+    }
 
     const allRoles = [...passionRoleItems, ...(weekData.otherRoles || [])];
 
@@ -1756,7 +1808,18 @@ export default function SchedulePage() {
 
     const seenSlotIds = new Set<string>();
 
-    Object.values(weekData.slots).forEach((daySlots) => {
+    // Role ID -> Map<dateStr, Array of slot records>
+    const roleSlotsByDate = new Map<
+      string,
+      Map<string, Array<{ slot: WeeklyScheduleSlot; startMin: number; endMin: number; rawHours: number }>>
+    >();
+
+    // Initialize map for all roles
+    allRoles.forEach((r) => {
+      roleSlotsByDate.set(r.id, new Map());
+    });
+
+    Object.entries(weekData.slots || {}).forEach(([dateStr, daySlots]) => {
       Object.entries(daySlots || {}).forEach(([hourStr, slotsVal]) => {
         const arr = Array.isArray(slotsVal) ? slotsVal : slotsVal ? [slotsVal] : [];
         arr.forEach((s) => {
@@ -1768,22 +1831,52 @@ export default function SchedulePage() {
             seenSlotIds.add(s.id);
           }
 
+          let startMin = s.hour * 60;
+          let endMin = (s.hour + 1) * 60;
           let slotHours = s.durationHours && s.durationHours > 0 ? s.durationHours : 1;
+
           if (s.startTime && s.endTime && s.startTime !== s.endTime) {
             const [sh, sm] = s.startTime.split(":").map(Number);
             const [eh, em] = s.endTime.split(":").map(Number);
             if (!isNaN(sh) && !isNaN(eh)) {
               const startTotal = sh * 60 + (isNaN(sm) ? 0 : sm);
-              const endTotal = eh * 60 + (isNaN(em) ? 0 : em);
-              let diff = endTotal - startTotal;
-              if (diff <= 0) diff += 24 * 60;
-              // Realistic bounds check: between 10 minutes and 16 hours
-              if (diff >= 10 && diff <= 16 * 60) {
+              let endTotal = eh * 60 + (isNaN(em) ? 0 : em);
+              if (endTotal <= startTotal) endTotal += 24 * 60;
+              startMin = startTotal;
+              endMin = endTotal;
+              const diff = endTotal - startTotal;
+              if (diff >= 10 && diff <= 24 * 60) {
                 slotHours = Math.round((diff / 60) * 10) / 10;
               }
             }
-          } else if (s.endHour !== undefined && s.endHour > s.hour) {
-            slotHours = s.endHour - s.hour;
+          } else {
+            const parsed = parseTimeLabelTo24(s.timeLabel, s.hour);
+            const startStr = s.startTime || parsed.start;
+            const endStr = s.endTime || parsed.end;
+
+            if (startStr && startStr.includes(":")) {
+              const [h, m] = startStr.split(":").map(Number);
+              if (!isNaN(h)) startMin = h * 60 + (isNaN(m) ? 0 : m);
+            }
+
+            if (endStr && endStr.includes(":")) {
+              const [h, m] = endStr.split(":").map(Number);
+              if (!isNaN(h)) {
+                let eTotal = h * 60 + (isNaN(m) ? 0 : m);
+                if (eTotal <= startMin) eTotal += 24 * 60;
+                endMin = eTotal;
+              }
+            } else if (s.endHour !== undefined && s.endHour > s.hour) {
+              endMin = s.endHour * 60;
+            } else if (s.durationHours && s.durationHours > 0) {
+              endMin = startMin + Math.round(s.durationHours * 60);
+            }
+
+            if (endMin <= startMin) {
+              endMin = startMin + 60;
+            }
+            const diff = endMin - startMin;
+            slotHours = Math.round((diff / 60) * 10) / 10;
           }
 
           for (const r of allRoles) {
@@ -1833,14 +1926,17 @@ export default function SchedulePage() {
             }
 
             if (matches) {
-              hoursMap.set(r.id, Math.round(((hoursMap.get(r.id) || 0) + slotHours) * 10) / 10);
-              const existing = itemsMap.get(r.id) || [];
-              existing.push({
-                title: s.title,
-                hours: slotHours,
-                timeLabel: s.timeLabel,
-              });
-              itemsMap.set(r.id, existing);
+              const roleDateMap = roleSlotsByDate.get(r.id);
+              if (roleDateMap) {
+                const daySlotsList = roleDateMap.get(dateStr) || [];
+                daySlotsList.push({
+                  slot: s,
+                  startMin,
+                  endMin,
+                  rawHours: slotHours,
+                });
+                roleDateMap.set(dateStr, daySlotsList);
+              }
               break;
             }
           }
@@ -1848,8 +1944,106 @@ export default function SchedulePage() {
       });
     });
 
-    return { roleScheduledHoursMap: hoursMap, roleScheduledItemsMap: itemsMap };
-  }, [weekData.slots, passionRoleItems, weekData.otherRoles, state.lessons]);
+    // Now compute merged daily sessions and physical hours for each role
+    allRoles.forEach((r) => {
+      const roleDateMap = roleSlotsByDate.get(r.id);
+      if (!roleDateMap || roleDateMap.size === 0) {
+        hoursMap.set(r.id, 0);
+        sessionsMap.set(r.id, []);
+        itemsMap.set(r.id, []);
+        return;
+      }
+
+      const roleSessions: RoleScheduledSession[] = [];
+      const roleItems: Array<{ title: string; cleanTitle: string; hours: number; timeLabel?: string; dateStr: string }> = [];
+      let totalPhysicalHours = 0;
+
+      // Sort dates chronologically
+      const sortedDates = Array.from(roleDateMap.keys()).sort();
+
+      sortedDates.forEach((dateStr) => {
+        const slotsOnDay = roleDateMap.get(dateStr) || [];
+        if (slotsOnDay.length === 0) return;
+
+        const dayObj = weekDays.find((d) => d.dateStr === dateStr);
+        const dayName = dayObj ? dayObj.name : dateStr;
+
+        // Sort slots on this day by startMin, then endMin
+        slotsOnDay.sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin);
+
+        const daySessions: RoleScheduledSession[] = [];
+
+        slotsOnDay.forEach((item) => {
+          const cleanTitle = cleanLessonTitle(item.slot.title);
+          const itemRecord = {
+            id: item.slot.id,
+            title: item.slot.title,
+            cleanTitle,
+            timeLabel: item.slot.timeLabel,
+            hours: item.rawHours,
+          };
+
+          roleItems.push({
+            title: item.slot.title,
+            cleanTitle,
+            hours: item.rawHours,
+            timeLabel: item.slot.timeLabel,
+            dateStr,
+          });
+
+          if (daySessions.length === 0) {
+            daySessions.push({
+              dateStr,
+              dayName,
+              startMin: item.startMin,
+              endMin: item.endMin,
+              timeLabel: "",
+              hours: 0,
+              items: [itemRecord],
+            });
+          } else {
+            const lastSession = daySessions[daySessions.length - 1];
+            // Merge if overlapping or directly continuous
+            if (item.startMin <= lastSession.endMin) {
+              lastSession.endMin = Math.max(lastSession.endMin, item.endMin);
+              lastSession.items.push(itemRecord);
+            } else {
+              // Distinct separate session on the same day
+              daySessions.push({
+                dateStr,
+                dayName,
+                startMin: item.startMin,
+                endMin: item.endMin,
+                timeLabel: "",
+                hours: 0,
+                items: [itemRecord],
+              });
+            }
+          }
+        });
+
+        // Finalize hours and timeLabel for each session on this day
+        daySessions.forEach((session) => {
+          const diffMin = session.endMin - session.startMin;
+          session.hours = Math.round((diffMin / 60) * 10) / 10;
+          session.timeLabel = formatMinutesRangeToArabic(session.startMin, session.endMin);
+          roleSessions.push(session);
+          totalPhysicalHours += session.hours;
+        });
+      });
+
+      const finalRoleHours = Math.round(totalPhysicalHours * 10) / 10;
+      hoursMap.set(r.id, finalRoleHours);
+      sessionsMap.set(r.id, roleSessions);
+      itemsMap.set(r.id, roleItems);
+    });
+
+    return {
+      roleScheduledHoursMap: hoursMap,
+      roleScheduledSessionsMap: sessionsMap,
+      roleScheduledItemsMap: itemsMap,
+    };
+  }, [weekData.slots, passionRoleItems, weekData.otherRoles, state.lessons, weekDays]);
 
   // 5. Scheduled Lessons for active slot date that are NOT already under a passion role
   const unlinkedScheduledLessonsForActiveDate = useMemo(() => {
@@ -3479,41 +3673,55 @@ export default function SchedulePage() {
 
                           {/* Target hours progress bar if specified */}
                           {hasTarget && (
-                            <div
-                              className="flex flex-col gap-1 px-2 py-1 rounded-lg bg-black/30 border border-white/5 cursor-help"
-                              title={
-                                (roleScheduledItemsMap.get(r.id)?.length || 0) > 0
-                                  ? `المهمات المجدولة المحتسبة لهذا الدور (${schedHours} س):\n` +
-                                    (roleScheduledItemsMap.get(r.id) || [])
-                                      .map((it) => `• ${it.title}: ${it.hours} س${it.timeLabel ? ` [${it.timeLabel}]` : ""}`)
-                                      .join("\n")
-                                  : undefined
-                              }
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const sessions = roleScheduledSessionsMap.get(r.id) || [];
+                                const items = roleScheduledItemsMap.get(r.id) || [];
+                                setRoleSessionsModal({
+                                  roleId: r.id,
+                                  roleName: r.roleName,
+                                  targetHours: r.targetHours,
+                                  scheduledHours: schedHours,
+                                  isComplete: isHoursComplete,
+                                  sessions,
+                                  totalItemsCount: items.length,
+                                });
+                              }}
+                              className="w-full text-right flex flex-col gap-1 px-2 py-1.5 rounded-lg bg-black/30 hover:bg-black/50 border border-white/5 hover:border-amber-500/25 transition cursor-pointer group"
                             >
                               <div className="flex items-center justify-between text-[0.62rem]">
-                                <span className="flex items-center gap-1 text-zinc-400">
+                                <span className="flex items-center gap-1 text-zinc-400 group-hover:text-zinc-300 transition">
                                   <Clock className="size-2.5 text-amber-400" />
                                   <span>الساعات المخططة:</span>
+                                  {(roleScheduledSessionsMap.get(r.id)?.length || 0) > 0 && (
+                                    <span className="text-[0.55rem] text-zinc-500 font-mono">
+                                      ({roleScheduledSessionsMap.get(r.id)!.length} {roleScheduledSessionsMap.get(r.id)!.length === 1 ? "جلسة" : "جلسات"})
+                                    </span>
+                                  )}
                                 </span>
-                                <span className={cn(
-                                  "font-mono font-bold text-[0.65rem]",
-                                  isHoursComplete ? "text-emerald-300" : "text-amber-300"
-                                )}>
-                                  {schedHours} / {r.targetHours} س
-                                </span>
+                                <div className="flex items-center gap-1">
+                                  <span className={cn(
+                                    "font-mono font-bold text-[0.65rem]",
+                                    isHoursComplete ? "text-emerald-300" : "text-amber-300"
+                                  )}>
+                                    {schedHours} / {r.targetHours} س
+                                  </span>
+                                  <ChevronLeft className="size-2.5 text-zinc-600 group-hover:text-amber-400 transition transform group-hover:-translate-x-0.5" />
+                                </div>
                               </div>
                               <div className="w-full h-1 bg-white/10 rounded-full overflow-hidden">
                                 <div
                                   className={cn(
                                     "h-full rounded-full transition-all duration-300",
-                                    isHoursComplete ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.6)]" : "bg-amber-400"
+                                    isHoursComplete ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.6)]" : "bg-amber-400 shadow-[0_0_4px_rgba(251,191,36,0.4)]"
                                   )}
                                   style={{
                                     width: `${Math.min(100, Math.round((schedHours / (r.targetHours as number)) * 100))}%`,
                                   }}
                                 />
                               </div>
-                            </div>
+                            </button>
                           )}
 
                           {/* Overall big goal badge */}
@@ -3735,41 +3943,55 @@ export default function SchedulePage() {
 
                         {/* Target hours progress bar if specified */}
                         {hasTarget && (
-                          <div
-                            className="flex flex-col gap-1 px-2 py-1 rounded-lg bg-black/30 border border-white/5 cursor-help"
-                            title={
-                              (roleScheduledItemsMap.get(r.id)?.length || 0) > 0
-                                ? `المهمات المجدولة المحتسبة لهذا الدور (${schedHours} س):\n` +
-                                  (roleScheduledItemsMap.get(r.id) || [])
-                                    .map((it) => `• ${it.title}: ${it.hours} س${it.timeLabel ? ` [${it.timeLabel}]` : ""}`)
-                                    .join("\n")
-                                : undefined
-                            }
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const sessions = roleScheduledSessionsMap.get(r.id) || [];
+                              const items = roleScheduledItemsMap.get(r.id) || [];
+                              setRoleSessionsModal({
+                                roleId: r.id,
+                                roleName: r.roleName,
+                                targetHours: r.targetHours,
+                                scheduledHours: schedHours,
+                                isComplete: isHoursComplete,
+                                sessions,
+                                totalItemsCount: items.length,
+                              });
+                            }}
+                            className="w-full text-right flex flex-col gap-1 px-2 py-1.5 rounded-lg bg-black/30 hover:bg-black/50 border border-white/5 hover:border-amber-500/25 transition cursor-pointer group"
                           >
                             <div className="flex items-center justify-between text-[0.62rem]">
-                              <span className="flex items-center gap-1 text-zinc-400">
+                              <span className="flex items-center gap-1 text-zinc-400 group-hover:text-zinc-300 transition">
                                 <Clock className="size-2.5 text-amber-400" />
                                 <span>الساعات المخططة:</span>
+                                {(roleScheduledSessionsMap.get(r.id)?.length || 0) > 0 && (
+                                  <span className="text-[0.55rem] text-zinc-500 font-mono">
+                                    ({roleScheduledSessionsMap.get(r.id)!.length} {roleScheduledSessionsMap.get(r.id)!.length === 1 ? "جلسة" : "جلسات"})
+                                  </span>
+                                )}
                               </span>
-                              <span className={cn(
-                                "font-mono font-bold text-[0.65rem]",
-                                isHoursComplete ? "text-emerald-300" : "text-amber-300"
-                              )}>
-                                {schedHours} / {r.targetHours} س
-                              </span>
+                              <div className="flex items-center gap-1">
+                                <span className={cn(
+                                  "font-mono font-bold text-[0.65rem]",
+                                  isHoursComplete ? "text-emerald-300" : "text-amber-300"
+                                )}>
+                                  {schedHours} / {r.targetHours} س
+                                </span>
+                                <ChevronLeft className="size-2.5 text-zinc-600 group-hover:text-amber-400 transition transform group-hover:-translate-x-0.5" />
+                              </div>
                             </div>
                             <div className="w-full h-1 bg-white/10 rounded-full overflow-hidden">
                               <div
                                 className={cn(
                                   "h-full rounded-full transition-all duration-300",
-                                  isHoursComplete ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.6)]" : "bg-amber-400"
+                                  isHoursComplete ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.6)]" : "bg-amber-400 shadow-[0_0_4px_rgba(251,191,36,0.4)]"
                                 )}
                                 style={{
                                   width: `${Math.min(100, Math.round((schedHours / (r.targetHours as number)) * 100))}%`,
                                 }}
                               />
                             </div>
-                          </div>
+                          </button>
                         )}
 
                         {/* Dedicated course lessons card or goal input */}
@@ -3930,41 +4152,55 @@ export default function SchedulePage() {
 
                           {/* Target hours progress bar if specified */}
                           {hasTarget && (
-                            <div
-                              className="flex flex-col gap-1 px-2 py-1 rounded-lg bg-black/30 border border-white/5 cursor-help"
-                              title={
-                                (roleScheduledItemsMap.get(r.id)?.length || 0) > 0
-                                  ? `المهمات المجدولة المحتسبة لهذا الدور (${schedHours} س):\n` +
-                                    (roleScheduledItemsMap.get(r.id) || [])
-                                      .map((it) => `• ${it.title}: ${it.hours} س${it.timeLabel ? ` [${it.timeLabel}]` : ""}`)
-                                      .join("\n")
-                                  : undefined
-                              }
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const sessions = roleScheduledSessionsMap.get(r.id) || [];
+                                const items = roleScheduledItemsMap.get(r.id) || [];
+                                setRoleSessionsModal({
+                                  roleId: r.id,
+                                  roleName: r.roleName,
+                                  targetHours: r.targetHours,
+                                  scheduledHours: schedHours,
+                                  isComplete: isHoursComplete,
+                                  sessions,
+                                  totalItemsCount: items.length,
+                                });
+                              }}
+                              className="w-full text-right flex flex-col gap-1 px-2 py-1.5 rounded-lg bg-black/30 hover:bg-black/50 border border-white/5 hover:border-amber-500/25 transition cursor-pointer group"
                             >
                               <div className="flex items-center justify-between text-[0.62rem]">
-                                <span className="flex items-center gap-1 text-zinc-400">
+                                <span className="flex items-center gap-1 text-zinc-400 group-hover:text-zinc-300 transition">
                                   <Clock className="size-2.5 text-amber-400" />
                                   <span>الساعات المخططة:</span>
+                                  {(roleScheduledSessionsMap.get(r.id)?.length || 0) > 0 && (
+                                    <span className="text-[0.55rem] text-zinc-500 font-mono">
+                                      ({roleScheduledSessionsMap.get(r.id)!.length} {roleScheduledSessionsMap.get(r.id)!.length === 1 ? "جلسة" : "جلسات"})
+                                    </span>
+                                  )}
                                 </span>
-                                <span className={cn(
-                                  "font-mono font-bold text-[0.65rem]",
-                                  isHoursComplete ? "text-emerald-300" : "text-amber-300"
-                                )}>
-                                  {schedHours} / {r.targetHours} س
-                                </span>
+                                <div className="flex items-center gap-1">
+                                  <span className={cn(
+                                    "font-mono font-bold text-[0.65rem]",
+                                    isHoursComplete ? "text-emerald-300" : "text-amber-300"
+                                  )}>
+                                    {schedHours} / {r.targetHours} س
+                                  </span>
+                                  <ChevronLeft className="size-2.5 text-zinc-600 group-hover:text-amber-400 transition transform group-hover:-translate-x-0.5" />
+                                </div>
                               </div>
                               <div className="w-full h-1 bg-white/10 rounded-full overflow-hidden">
                                 <div
                                   className={cn(
                                     "h-full rounded-full transition-all duration-300",
-                                    isHoursComplete ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.6)]" : "bg-amber-400"
+                                    isHoursComplete ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.6)]" : "bg-amber-400 shadow-[0_0_4px_rgba(251,191,36,0.4)]"
                                   )}
                                   style={{
                                     width: `${Math.min(100, Math.round((schedHours / (r.targetHours as number)) * 100))}%`,
                                   }}
                                 />
                               </div>
-                            </div>
+                            </button>
                           )}
 
                           {/* Overall big goal badge */}
@@ -4186,41 +4422,55 @@ export default function SchedulePage() {
 
                         {/* Target hours progress bar if specified */}
                         {hasTarget && (
-                          <div
-                            className="flex flex-col gap-1 px-2 py-1 rounded-lg bg-black/30 border border-white/5 cursor-help"
-                            title={
-                              (roleScheduledItemsMap.get(r.id)?.length || 0) > 0
-                                ? `المهمات المجدولة المحتسبة لهذا الدور (${schedHours} س):\n` +
-                                  (roleScheduledItemsMap.get(r.id) || [])
-                                    .map((it) => `• ${it.title}: ${it.hours} س${it.timeLabel ? ` [${it.timeLabel}]` : ""}`)
-                                    .join("\n")
-                                : undefined
-                            }
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const sessions = roleScheduledSessionsMap.get(r.id) || [];
+                              const items = roleScheduledItemsMap.get(r.id) || [];
+                              setRoleSessionsModal({
+                                roleId: r.id,
+                                roleName: r.roleName,
+                                targetHours: r.targetHours,
+                                scheduledHours: schedHours,
+                                isComplete: isHoursComplete,
+                                sessions,
+                                totalItemsCount: items.length,
+                              });
+                            }}
+                            className="w-full text-right flex flex-col gap-1 px-2 py-1.5 rounded-lg bg-black/30 hover:bg-black/50 border border-white/5 hover:border-amber-500/25 transition cursor-pointer group"
                           >
                             <div className="flex items-center justify-between text-[0.62rem]">
-                              <span className="flex items-center gap-1 text-zinc-400">
+                              <span className="flex items-center gap-1 text-zinc-400 group-hover:text-zinc-300 transition">
                                 <Clock className="size-2.5 text-amber-400" />
                                 <span>الساعات المخططة:</span>
+                                {(roleScheduledSessionsMap.get(r.id)?.length || 0) > 0 && (
+                                  <span className="text-[0.55rem] text-zinc-500 font-mono">
+                                    ({roleScheduledSessionsMap.get(r.id)!.length} {roleScheduledSessionsMap.get(r.id)!.length === 1 ? "جلسة" : "جلسات"})
+                                  </span>
+                                )}
                               </span>
-                              <span className={cn(
-                                "font-mono font-bold text-[0.65rem]",
-                                isHoursComplete ? "text-emerald-300" : "text-amber-300"
-                              )}>
-                                {schedHours} / {r.targetHours} س
-                              </span>
+                              <div className="flex items-center gap-1">
+                                <span className={cn(
+                                  "font-mono font-bold text-[0.65rem]",
+                                  isHoursComplete ? "text-emerald-300" : "text-amber-300"
+                                )}>
+                                  {schedHours} / {r.targetHours} س
+                                </span>
+                                <ChevronLeft className="size-2.5 text-zinc-600 group-hover:text-amber-400 transition transform group-hover:-translate-x-0.5" />
+                              </div>
                             </div>
                             <div className="w-full h-1 bg-white/10 rounded-full overflow-hidden">
                               <div
                                 className={cn(
                                   "h-full rounded-full transition-all duration-300",
-                                  isHoursComplete ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.6)]" : "bg-amber-400"
+                                  isHoursComplete ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.6)]" : "bg-amber-400 shadow-[0_0_4px_rgba(251,191,36,0.4)]"
                                 )}
                                 style={{
                                   width: `${Math.min(100, Math.round((schedHours / (r.targetHours as number)) * 100))}%`,
                                 }}
                               />
                             </div>
-                          </div>
+                          </button>
                         )}
 
                         {/* Dedicated course lessons card or goal input */}
@@ -8430,6 +8680,160 @@ export default function SchedulePage() {
               إغلاق
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 11. Role Scheduled Sessions Breakdown Modal */}
+      <Dialog
+        open={!!roleSessionsModal}
+        onOpenChange={(o) => {
+          if (!o) setRoleSessionsModal(null);
+        }}
+      >
+        <DialogContent
+          className="max-w-md bg-[#0e0d16] border border-amber-500/20 text-zinc-100 p-5 rounded-2xl shadow-2xl backdrop-blur-xl max-h-[85vh] overflow-y-auto"
+          dir="rtl"
+        >
+          {roleSessionsModal && (
+            <div className="space-y-4 text-right">
+              <DialogHeader className="text-right space-y-1">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="size-3 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.5)]" />
+                    <DialogTitle className="text-base font-bold text-white tracking-wide">
+                      {roleSessionsModal.roleName}
+                    </DialogTitle>
+                  </div>
+                  {roleSessionsModal.isComplete ? (
+                    <Badge className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[0.7rem] px-2 py-0.5">
+                      ✓ مكتمل الخطة
+                    </Badge>
+                  ) : (
+                    <Badge className="bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[0.7rem] px-2 py-0.5 font-mono">
+                      قيد الإنجاز
+                    </Badge>
+                  )}
+                </div>
+                <DialogDescription className="text-xs text-zinc-400">
+                  تفاصيل الجلسات الفعلية المحجوزة في الجدول لهذا الأسبوع (مع دمج الساعات المتداخلة لعدم تكرار الوقت)
+                </DialogDescription>
+              </DialogHeader>
+
+              {/* Progress Summary Card */}
+              <div className="p-3 rounded-xl bg-black/40 border border-white/5 space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-zinc-400 flex items-center gap-1.5">
+                    <Clock className="size-3.5 text-amber-400" />
+                    <span>إجمالي الوقت المخطط:</span>
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-bold text-sm text-amber-300">
+                      {roleSessionsModal.scheduledHours} / {roleSessionsModal.targetHours || "—"} س
+                    </span>
+                    {roleSessionsModal.targetHours && (
+                      <span className="text-[0.65rem] font-mono text-zinc-400">
+                        ({Math.min(100, Math.round((roleSessionsModal.scheduledHours / roleSessionsModal.targetHours) * 100))}%)
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {roleSessionsModal.targetHours && (
+                  <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+                    <div
+                      className={cn(
+                        "h-full rounded-full transition-all duration-300",
+                        roleSessionsModal.isComplete
+                          ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]"
+                          : "bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.4)]"
+                      )}
+                      style={{
+                        width: `${Math.min(100, Math.round((roleSessionsModal.scheduledHours / roleSessionsModal.targetHours) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between text-[0.68rem] text-zinc-400 pt-1 border-t border-white/5">
+                  <span>📅 عدد الجلسات: <strong className="text-zinc-200 font-mono">{roleSessionsModal.sessions.length}</strong></span>
+                  <span>📚 عدد الدروس/المهمات: <strong className="text-zinc-200 font-mono">{roleSessionsModal.totalItemsCount}</strong></span>
+                </div>
+              </div>
+
+              {/* Sessions List */}
+              <div className="space-y-2.5 max-h-[46vh] overflow-y-auto pr-1">
+                {roleSessionsModal.sessions.length === 0 ? (
+                  <div className="py-8 text-center text-zinc-500 text-xs bg-black/20 rounded-xl border border-dashed border-white/10">
+                    لا توجد مهمات أو جلسات مجدولة لهذا الدور في هذا الأسبوع حتى الآن
+                  </div>
+                ) : (
+                  roleSessionsModal.sessions.map((session, idx) => (
+                    <div
+                      key={`sess-${session.dateStr}-${session.startMin}-${idx}`}
+                      className="p-3 rounded-xl bg-black/30 border border-white/10 hover:border-amber-500/30 transition space-y-2"
+                    >
+                      {/* Session Header */}
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-bold text-amber-300">
+                            🗓️ {session.dayName}
+                          </span>
+                          <span className="text-[0.68rem] text-zinc-400 font-mono">
+                            ({session.dateStr})
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1 text-[0.7rem] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-300 border border-amber-500/20">
+                          <Clock className="size-3 text-amber-400" />
+                          <span>{session.hours} س</span>
+                        </div>
+                      </div>
+
+                      {/* Time Range */}
+                      <div className="text-[0.72rem] font-mono text-zinc-300 bg-black/40 px-2 py-1 rounded-md border border-white/5 flex items-center justify-between">
+                        <span className="text-zinc-400">فترة الجلسة:</span>
+                        <span className="text-amber-200 font-bold">{session.timeLabel}</span>
+                      </div>
+
+                      {/* Lessons / Tasks inside this session */}
+                      <div className="space-y-1 pt-1">
+                        <span className="text-[0.65rem] text-zinc-400 font-medium">
+                          المهمات والدروس في هذه الجلسة ({session.items.length}):
+                        </span>
+                        <div className="space-y-1">
+                          {session.items.map((it, itIdx) => (
+                            <div
+                              key={`it-${it.id || itIdx}`}
+                              className="text-[0.7rem] text-zinc-300 bg-white/[0.03] px-2 py-1 rounded border border-white/5 flex items-center justify-between gap-2"
+                            >
+                              <span className="truncate" title={it.cleanTitle}>
+                                • {it.cleanTitle}
+                              </span>
+                              {it.timeLabel && (
+                                <span className="text-[0.6rem] font-mono text-zinc-400 shrink-0">
+                                  {it.timeLabel}
+                                </span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <DialogFooter className="sm:justify-start pt-2">
+                <Button
+                  size="sm"
+                  type="button"
+                  onClick={() => setRoleSessionsModal(null)}
+                  className="w-full text-xs font-bold bg-white/10 hover:bg-white/15 text-zinc-200"
+                >
+                  إغلاق
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
 
