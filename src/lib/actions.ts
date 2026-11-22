@@ -3498,6 +3498,8 @@ export function addScheduleSlot(
     missedNote?: string;
     endHour?: number;
     durationHours?: number;
+    startTime?: string;
+    endTime?: string;
   }
 ): R {
   const state = clone(s);
@@ -3510,6 +3512,8 @@ export function addScheduleSlot(
     type: input.type || "custom",
     color: input.color || "violet",
     timeLabel: input.timeLabel,
+    startTime: input.startTime,
+    endTime: input.endTime,
     notes: input.notes,
     linkedId: input.linkedId,
     completed: input.completed ?? false,

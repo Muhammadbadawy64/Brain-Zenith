@@ -510,23 +510,80 @@ export default function SchedulePage() {
   const getSpannedSlotContinuation = (dateStr: string, hour: number): WeeklyScheduleSlot[] => {
     const continuations: WeeklyScheduleSlot[] = [];
 
-    // Only cross-midnight tasks from previous day spanning past midnight into today (e.g. 11 PM to 1 AM)
-    // Note: Same-day tasks only appear in their starting hour slot with their duration badge to prevent duplicate clutter
+    const getSlotMinuteRange = (s: WeeklyScheduleSlot) => {
+      let startMin = s.hour * 60;
+      let endMin = (s.hour + 1) * 60;
+      let hasExplicitEnd = false;
+
+      const parsed = parseTimeLabelTo24(s.timeLabel, s.hour);
+      const startStr = s.startTime || parsed.start;
+      const endStr = s.endTime || parsed.end;
+
+      if (startStr && startStr.includes(":")) {
+        const [h, m] = startStr.split(":").map(Number);
+        if (!isNaN(h)) startMin = h * 60 + (isNaN(m) ? 0 : m);
+      }
+      if (endStr && endStr.includes(":")) {
+        const [h, m] = endStr.split(":").map(Number);
+        if (!isNaN(h)) {
+          endMin = h * 60 + (isNaN(m) ? 0 : m);
+          hasExplicitEnd = true;
+        }
+      } else if (s.endHour !== undefined && s.endHour !== s.hour) {
+        endMin = s.endHour * 60;
+        hasExplicitEnd = true;
+      } else if (s.durationHours && s.durationHours > 1) {
+        endMin = startMin + s.durationHours * 60;
+        hasExplicitEnd = true;
+      }
+
+      return { startMin, endMin, hasExplicitEnd, endStr };
+    };
+
+    // 1. Same-Day earlier slots spanning into this hour
+    for (let h = 0; h < hour; h++) {
+      const earlierSlots = getSlotsAt(dateStr, h);
+      for (const s of earlierSlots) {
+        const { startMin, endMin, hasExplicitEnd } = getSlotMinuteRange(s);
+        if (!hasExplicitEnd) continue;
+
+        const isCrossMidnight = endMin < startMin;
+        if (isCrossMidnight) {
+          // Started earlier today and crosses past midnight -> active for all remaining hours today
+          continuations.push({ ...s, _isFromYesterday: false, _sourceDate: dateStr } as any);
+        } else {
+          // Ends today at endMin. Current hour starts at `hour * 60`.
+          // If task ends after the start of this hour cell, it spans into it!
+          if (endMin > hour * 60) {
+            continuations.push({ ...s, _isFromYesterday: false, _sourceDate: dateStr } as any);
+          }
+        }
+      }
+    }
+
+    // 2. Previous-Day slots spanning past midnight into today (e.g. 11 PM to 2 AM)
     const prevDateStr = addDays(dateStr, -1);
     for (let h = 0; h < 24; h++) {
       const prevSlots = getSlotsAt(prevDateStr, h, true);
       for (const s of prevSlots) {
-        const isCrossMidnight =
-          (s.endHour !== undefined && s.endHour <= s.hour) ||
-          (s.durationHours !== undefined && h + s.durationHours > 24);
+        const { startMin, endMin, hasExplicitEnd } = getSlotMinuteRange(s);
+        if (!hasExplicitEnd) continue;
+
+        let isCrossMidnight = false;
+        let spillEndMin = 0;
+
+        if (endMin < startMin) {
+          isCrossMidnight = true;
+          spillEndMin = endMin;
+        } else if (s.durationHours && s.hour + s.durationHours > 24) {
+          isCrossMidnight = true;
+          spillEndMin = (s.hour + s.durationHours - 24) * 60;
+        }
 
         if (isCrossMidnight) {
-          const endOnToday = s.endHour !== undefined && s.endHour <= s.hour
-            ? s.endHour
-            : (s.durationHours ? (h + s.durationHours) - 24 : 0);
-
-          if (hour < endOnToday) {
-            continuations.push(s);
+          // Spans into today's `hour` only if hour begins before spillEndMin
+          if (spillEndMin > hour * 60) {
+            continuations.push({ ...s, _isFromYesterday: true, _sourceDate: prevDateStr } as any);
           }
         }
       }
@@ -987,9 +1044,12 @@ export default function SchedulePage() {
             ? (endTotalMin + 24 * 60) - startTotalMin
             : endTotalMin - startTotalMin;
 
-          if (diffMin >= 30) {
+          if (diffMin >= 60) {
             finalDurationHours = Math.max(1, Math.round(diffMin / 60));
             finalEndHour = endH;
+          } else {
+            finalDurationHours = 1;
+            finalEndHour = undefined;
           }
         }
       }
@@ -1021,6 +1081,8 @@ export default function SchedulePage() {
           color: editingSlot.color,
           notes: editingSlot.notes,
           timeLabel: finalTimeLabel || undefined,
+          startTime: editingSlot.startTime,
+          endTime: editingSlot.endTime,
           endHour: finalEndHour,
           durationHours: finalDurationHours,
           linkedId: editingSlot.linkedId,
@@ -1054,6 +1116,8 @@ export default function SchedulePage() {
         color: editingSlot.color,
         notes: editingSlot.notes,
         timeLabel: finalTimeLabel || undefined,
+        startTime: editingSlot.startTime,
+        endTime: editingSlot.endTime,
         endHour: finalEndHour,
         durationHours: finalDurationHours,
         completed: editingSlot.completed ?? false,
@@ -1107,6 +1171,8 @@ export default function SchedulePage() {
         color: editingSlot.color,
         notes: editingSlot.notes,
         timeLabel: finalTimeLabel || undefined,
+        startTime: editingSlot.startTime,
+        endTime: editingSlot.endTime,
         endHour: finalEndHour,
         durationHours: finalDurationHours,
         linkedId: editingSlot.linkedId,
@@ -2787,9 +2853,15 @@ export default function SchedulePage() {
                         {/* Multi-hour Spanned Continuations */}
                         {spannedContinuations.map((slot) => {
                           const colorStyle = COLOR_CLASSES[slot.color || "violet"] || COLOR_CLASSES.violet;
-                          const isFromYesterday = slot.hour > hour;
-                          const sourceDate = isFromYesterday ? addDays(activeDateStr, -1) : activeDateStr;
-                          const dur = slot.durationHours || (slot.endHour && slot.endHour > slot.hour ? slot.endHour - slot.hour : 1);
+                          const isFromYesterday = Boolean((slot as any)._isFromYesterday);
+                          const sourceDate = (slot as any)._sourceDate || activeDateStr;
+                          const parsed = parseTimeLabelTo24(slot.timeLabel, slot.hour);
+                          const endStr = slot.endTime || parsed.end;
+                          const formattedEnd = endStr
+                            ? formatTimeToArabic(endStr)
+                            : slot.endHour !== undefined
+                            ? formatHourArabic(slot.endHour)
+                            : undefined;
                           return (
                             <div
                               key={`mob-cont-${slot.id}-${hour}`}
@@ -2808,9 +2880,11 @@ export default function SchedulePage() {
                                 </span>
                                 <span className="truncate font-semibold text-xs">{slot.title}</span>
                               </div>
-                              <span className="text-[0.55rem] font-mono opacity-70 shrink-0">
-                                حتى {formatHourArabic(slot.endHour !== undefined ? slot.endHour : (slot.hour + dur) % 24)}
-                              </span>
+                              {formattedEnd && (
+                                <span className="text-[0.55rem] font-mono opacity-70 shrink-0">
+                                  حتى {formattedEnd}
+                                </span>
+                              )}
                             </div>
                           );
                         })}
@@ -4108,9 +4182,16 @@ export default function SchedulePage() {
                             {/* Multi-hour Spanned Continuations from earlier hours */}
                             {spannedContinuations.map((slot) => {
                               const colorStyle = COLOR_CLASSES[slot.color || "violet"] || COLOR_CLASSES.violet;
-                              const isFromYesterday = slot.hour > hour;
-                              const sourceDate = isFromYesterday ? addDays(wd.dateStr, -1) : wd.dateStr;
-                              const dur = slot.durationHours || (slot.endHour && slot.endHour > slot.hour ? slot.endHour - slot.hour : 1);
+                              const isFromYesterday = Boolean((slot as any)._isFromYesterday);
+                              const sourceDate = (slot as any)._sourceDate || wd.dateStr;
+                              const parsed = parseTimeLabelTo24(slot.timeLabel, slot.hour);
+                              const endStr = slot.endTime || parsed.end;
+                              const formattedEnd = endStr
+                                ? formatTimeToArabic(endStr)
+                                : slot.endHour !== undefined
+                                ? formatHourArabic(slot.endHour)
+                                : undefined;
+
                               return (
                                 <div
                                   key={`cont-${slot.id}-${hour}`}
@@ -4125,7 +4206,7 @@ export default function SchedulePage() {
                                         title: slot.title,
                                         sourceDate: sourceDate,
                                         sourceHour: slot.hour,
-                                        durationHours: dur,
+                                        durationHours: slot.durationHours,
                                         timeLabel: slot.timeLabel,
                                         endHour: slot.endHour,
                                       })
@@ -4147,9 +4228,11 @@ export default function SchedulePage() {
                                     </span>
                                     <span className="truncate font-semibold text-[0.62rem]">{slot.title}</span>
                                   </div>
-                                  <span className="text-[0.52rem] font-mono opacity-70 shrink-0">
-                                    حتى {formatHourArabic(slot.endHour !== undefined ? slot.endHour : (slot.hour + dur) % 24)}
-                                  </span>
+                                  {formattedEnd && (
+                                    <span className="text-[0.52rem] font-mono opacity-70 shrink-0">
+                                      حتى {formattedEnd}
+                                    </span>
+                                  )}
                                 </div>
                               );
                             })}

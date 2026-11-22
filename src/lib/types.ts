@@ -527,6 +527,8 @@ export interface WeeklyScheduleSlot {
   missedNote?: string;
   endHour?: number;
   durationHours?: number;
+  startTime?: string;
+  endTime?: string;
 }
 
 export type RoleGoalSourceType = "custom" | "course" | "problem" | "goal";
