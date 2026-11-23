@@ -284,6 +284,73 @@ function parseTimeLabelTo24(timeLabel?: string, defaultHour?: number): { start: 
   };
 }
 
+// Safely compute precise minute interval and duration for any slot without accidental 24h wrap-around
+function computeSlotInterval(s: WeeklyScheduleSlot): { startMin: number; endMin: number; slotHours: number } {
+  const defaultHour = typeof s.hour === "number" && !isNaN(s.hour) ? s.hour : 12;
+  let startMin = defaultHour * 60;
+  let slotHours = s.durationHours && s.durationHours > 0 ? s.durationHours : 1;
+  let endMin = startMin + Math.round(slotHours * 60);
+
+  // 1. Determine start minute
+  if (s.startTime && s.startTime.includes(":")) {
+    const [sh, sm] = s.startTime.split(":").map(Number);
+    if (!isNaN(sh)) {
+      startMin = sh * 60 + (isNaN(sm) ? 0 : sm);
+    }
+  } else if (s.timeLabel) {
+    const parsed = parseTimeLabelTo24(s.timeLabel, defaultHour);
+    if (parsed.start && parsed.start.includes(":")) {
+      const [sh, sm] = parsed.start.split(":").map(Number);
+      if (!isNaN(sh)) {
+        startMin = sh * 60 + (isNaN(sm) ? 0 : sm);
+      }
+    }
+  }
+
+  // 2. Check if an explicit end time exists (must be non-empty and strictly DIFFERENT from start time)
+  let explicitEndStr = "";
+  if (s.endTime && s.endTime.includes(":") && s.endTime !== s.startTime) {
+    explicitEndStr = s.endTime;
+  } else if (s.timeLabel && s.timeLabel.includes("-")) {
+    const parsed = parseTimeLabelTo24(s.timeLabel, defaultHour);
+    if (parsed.end && parsed.end.includes(":") && parsed.end !== parsed.start) {
+      explicitEndStr = parsed.end;
+    }
+  }
+
+  if (explicitEndStr) {
+    const [eh, em] = explicitEndStr.split(":").map(Number);
+    if (!isNaN(eh)) {
+      let endTotal = eh * 60 + (isNaN(em) ? 0 : em);
+      // Only wrap past midnight if end time is strictly earlier than start time (e.g. 21:00 to 00:00 or 01:00)
+      if (endTotal < startMin) {
+        endTotal += 24 * 60;
+      }
+      const diff = endTotal - startMin;
+      // Valid session bounds: between 10 minutes and 16 hours
+      if (diff >= 10 && diff <= 16 * 60) {
+        endMin = endTotal;
+        slotHours = Math.round((diff / 60) * 10) / 10;
+        return { startMin, endMin, slotHours };
+      }
+    }
+  }
+
+  // 3. Fallback to endHour if provided and strictly greater than start hour
+  if (s.endHour !== undefined && s.endHour > defaultHour) {
+    endMin = s.endHour * 60;
+    const diff = endMin - startMin;
+    if (diff > 0 && diff <= 16 * 60) {
+      slotHours = Math.round((diff / 60) * 10) / 10;
+      return { startMin, endMin, slotHours };
+    }
+  }
+
+  // 4. Default: exactly slotHours (or 1h) from startMin
+  endMin = startMin + Math.round(slotHours * 60);
+  return { startMin, endMin, slotHours };
+}
+
 // Calculate shifted timeLabel and endHour when dragging an existing slot to a new targetHour
 function calculateShiftedTimeData(
   targetHour: number,
@@ -1831,53 +1898,7 @@ export default function SchedulePage() {
             seenSlotIds.add(s.id);
           }
 
-          let startMin = s.hour * 60;
-          let endMin = (s.hour + 1) * 60;
-          let slotHours = s.durationHours && s.durationHours > 0 ? s.durationHours : 1;
-
-          if (s.startTime && s.endTime && s.startTime !== s.endTime) {
-            const [sh, sm] = s.startTime.split(":").map(Number);
-            const [eh, em] = s.endTime.split(":").map(Number);
-            if (!isNaN(sh) && !isNaN(eh)) {
-              const startTotal = sh * 60 + (isNaN(sm) ? 0 : sm);
-              let endTotal = eh * 60 + (isNaN(em) ? 0 : em);
-              if (endTotal <= startTotal) endTotal += 24 * 60;
-              startMin = startTotal;
-              endMin = endTotal;
-              const diff = endTotal - startTotal;
-              if (diff >= 10 && diff <= 24 * 60) {
-                slotHours = Math.round((diff / 60) * 10) / 10;
-              }
-            }
-          } else {
-            const parsed = parseTimeLabelTo24(s.timeLabel, s.hour);
-            const startStr = s.startTime || parsed.start;
-            const endStr = s.endTime || parsed.end;
-
-            if (startStr && startStr.includes(":")) {
-              const [h, m] = startStr.split(":").map(Number);
-              if (!isNaN(h)) startMin = h * 60 + (isNaN(m) ? 0 : m);
-            }
-
-            if (endStr && endStr.includes(":")) {
-              const [h, m] = endStr.split(":").map(Number);
-              if (!isNaN(h)) {
-                let eTotal = h * 60 + (isNaN(m) ? 0 : m);
-                if (eTotal <= startMin) eTotal += 24 * 60;
-                endMin = eTotal;
-              }
-            } else if (s.endHour !== undefined && s.endHour > s.hour) {
-              endMin = s.endHour * 60;
-            } else if (s.durationHours && s.durationHours > 0) {
-              endMin = startMin + Math.round(s.durationHours * 60);
-            }
-
-            if (endMin <= startMin) {
-              endMin = startMin + 60;
-            }
-            const diff = endMin - startMin;
-            slotHours = Math.round((diff / 60) * 10) / 10;
-          }
+          const { startMin, endMin, slotHours } = computeSlotInterval(s);
 
           for (const r of allRoles) {
             let matches = false;
@@ -8691,61 +8712,59 @@ export default function SchedulePage() {
         }}
       >
         <DialogContent
-          className="max-w-md bg-[#0e0d16] border border-amber-500/20 text-zinc-100 p-5 rounded-2xl shadow-2xl backdrop-blur-xl max-h-[85vh] overflow-y-auto"
+          className="w-[95vw] sm:max-w-xl md:max-w-2xl bg-[#0e0d16] border border-amber-500/25 text-zinc-100 p-5 sm:p-7 rounded-2xl shadow-2xl backdrop-blur-2xl max-h-[88vh] overflow-hidden flex flex-col"
           dir="rtl"
         >
           {roleSessionsModal && (
-            <div className="space-y-4 text-right">
-              <DialogHeader className="text-right space-y-1">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="size-3 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.5)]" />
-                    <DialogTitle className="text-base font-bold text-white tracking-wide">
-                      {roleSessionsModal.roleName}
-                    </DialogTitle>
-                  </div>
+            <div className="space-y-4 text-right flex flex-col min-h-0 flex-1">
+              <DialogHeader className="text-right space-y-1.5 pl-10 shrink-0">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="size-3.5 rounded-full bg-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.6)] shrink-0" />
+                  <DialogTitle className="text-base sm:text-lg font-black text-white tracking-wide">
+                    {roleSessionsModal.roleName}
+                  </DialogTitle>
                   {roleSessionsModal.isComplete ? (
-                    <Badge className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[0.7rem] px-2 py-0.5">
+                    <Badge className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs px-2.5 py-0.5">
                       ✓ مكتمل الخطة
                     </Badge>
                   ) : (
-                    <Badge className="bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[0.7rem] px-2 py-0.5 font-mono">
+                    <Badge className="bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs px-2.5 py-0.5 font-mono">
                       قيد الإنجاز
                     </Badge>
                   )}
                 </div>
-                <DialogDescription className="text-xs text-zinc-400">
+                <DialogDescription className="text-xs text-zinc-400 leading-relaxed">
                   تفاصيل الجلسات الفعلية المحجوزة في الجدول لهذا الأسبوع (مع دمج الساعات المتداخلة لعدم تكرار الوقت)
                 </DialogDescription>
               </DialogHeader>
 
               {/* Progress Summary Card */}
-              <div className="p-3 rounded-xl bg-black/40 border border-white/5 space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-zinc-400 flex items-center gap-1.5">
-                    <Clock className="size-3.5 text-amber-400" />
+              <div className="p-4 rounded-xl bg-black/50 border border-white/10 space-y-3 shrink-0 shadow-inner">
+                <div className="flex items-center justify-between text-xs sm:text-sm">
+                  <span className="text-zinc-300 flex items-center gap-2 font-medium">
+                    <Clock className="size-4 text-amber-400 shrink-0" />
                     <span>إجمالي الوقت المخطط:</span>
                   </span>
                   <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-sm text-amber-300">
+                    <span className="font-mono font-black text-base sm:text-lg text-amber-300">
                       {roleSessionsModal.scheduledHours} / {roleSessionsModal.targetHours || "—"} س
                     </span>
                     {roleSessionsModal.targetHours && (
-                      <span className="text-[0.65rem] font-mono text-zinc-400">
-                        ({Math.min(100, Math.round((roleSessionsModal.scheduledHours / roleSessionsModal.targetHours) * 100))}%)
+                      <span className="text-xs font-mono font-bold text-zinc-400 bg-white/5 px-2 py-0.5 rounded border border-white/10">
+                        {Math.min(100, Math.round((roleSessionsModal.scheduledHours / roleSessionsModal.targetHours) * 100))}%
                       </span>
                     )}
                   </div>
                 </div>
 
                 {roleSessionsModal.targetHours && (
-                  <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+                  <div className="w-full h-2 bg-white/10 rounded-full overflow-hidden p-0.5">
                     <div
                       className={cn(
-                        "h-full rounded-full transition-all duration-300",
+                        "h-full rounded-full transition-all duration-500",
                         roleSessionsModal.isComplete
-                          ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]"
-                          : "bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.4)]"
+                          ? "bg-gradient-to-r from-emerald-500 to-teal-400 shadow-[0_0_10px_rgba(52,211,153,0.7)]"
+                          : "bg-gradient-to-r from-amber-500 to-yellow-400 shadow-[0_0_8px_rgba(251,191,36,0.5)]"
                       )}
                       style={{
                         width: `${Math.min(100, Math.round((roleSessionsModal.scheduledHours / roleSessionsModal.targetHours) * 100))}%`,
@@ -8754,14 +8773,24 @@ export default function SchedulePage() {
                   </div>
                 )}
 
-                <div className="flex items-center justify-between text-[0.68rem] text-zinc-400 pt-1 border-t border-white/5">
-                  <span>📅 عدد الجلسات: <strong className="text-zinc-200 font-mono">{roleSessionsModal.sessions.length}</strong></span>
-                  <span>📚 عدد الدروس/المهمات: <strong className="text-zinc-200 font-mono">{roleSessionsModal.totalItemsCount}</strong></span>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400 pt-2 border-t border-white/5">
+                  <span className="flex items-center gap-1.5">
+                    <span>📅 عدد الجلسات:</span>
+                    <strong className="text-white font-mono bg-white/5 px-2 py-0.5 rounded border border-white/5">
+                      {roleSessionsModal.sessions.length}
+                    </strong>
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span>📚 عدد الدروس / المهمات:</span>
+                    <strong className="text-white font-mono bg-white/5 px-2 py-0.5 rounded border border-white/5">
+                      {roleSessionsModal.totalItemsCount}
+                    </strong>
+                  </span>
                 </div>
               </div>
 
               {/* Sessions List */}
-              <div className="space-y-2.5 max-h-[46vh] overflow-y-auto pr-1">
+              <div className="space-y-3 overflow-y-auto pl-3 sm:pl-4 pr-1 min-h-0 flex-1">
                 {roleSessionsModal.sessions.length === 0 ? (
                   <div className="py-8 text-center text-zinc-500 text-xs bg-black/20 rounded-xl border border-dashed border-white/10">
                     لا توجد مهمات أو جلسات مجدولة لهذا الدور في هذا الأسبوع حتى الآن
@@ -8770,46 +8799,46 @@ export default function SchedulePage() {
                   roleSessionsModal.sessions.map((session, idx) => (
                     <div
                       key={`sess-${session.dateStr}-${session.startMin}-${idx}`}
-                      className="p-3 rounded-xl bg-black/30 border border-white/10 hover:border-amber-500/30 transition space-y-2"
+                      className="p-3.5 sm:p-4 rounded-xl bg-black/40 border border-white/10 hover:border-amber-500/30 transition space-y-2.5"
                     >
                       {/* Session Header */}
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-bold text-amber-300">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs sm:text-sm font-bold text-amber-300">
                             🗓️ {session.dayName}
                           </span>
                           <span className="text-[0.68rem] text-zinc-400 font-mono">
                             ({session.dateStr})
                           </span>
                         </div>
-                        <div className="flex items-center gap-1 text-[0.7rem] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-300 border border-amber-500/20">
+                        <div className="flex items-center gap-1.5 text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/20 shrink-0">
                           <Clock className="size-3 text-amber-400" />
                           <span>{session.hours} س</span>
                         </div>
                       </div>
 
                       {/* Time Range */}
-                      <div className="text-[0.72rem] font-mono text-zinc-300 bg-black/40 px-2 py-1 rounded-md border border-white/5 flex items-center justify-between">
-                        <span className="text-zinc-400">فترة الجلسة:</span>
+                      <div className="text-xs font-mono text-zinc-300 bg-black/50 px-3 py-1.5 rounded-lg border border-white/5 flex items-center justify-between">
+                        <span className="text-zinc-400 font-sans">فترة الجلسة:</span>
                         <span className="text-amber-200 font-bold">{session.timeLabel}</span>
                       </div>
 
                       {/* Lessons / Tasks inside this session */}
-                      <div className="space-y-1 pt-1">
-                        <span className="text-[0.65rem] text-zinc-400 font-medium">
+                      <div className="space-y-1.5 pt-1">
+                        <span className="text-[0.68rem] text-zinc-400 font-medium">
                           المهمات والدروس في هذه الجلسة ({session.items.length}):
                         </span>
-                        <div className="space-y-1">
+                        <div className="space-y-1.5">
                           {session.items.map((it, itIdx) => (
                             <div
                               key={`it-${it.id || itIdx}`}
-                              className="text-[0.7rem] text-zinc-300 bg-white/[0.03] px-2 py-1 rounded border border-white/5 flex items-center justify-between gap-2"
+                              className="text-xs text-zinc-300 bg-white/[0.03] px-3 py-2 rounded-lg border border-white/5 flex items-center justify-between gap-2 hover:bg-white/[0.05] transition"
                             >
                               <span className="truncate" title={it.cleanTitle}>
                                 • {it.cleanTitle}
                               </span>
                               {it.timeLabel && (
-                                <span className="text-[0.6rem] font-mono text-zinc-400 shrink-0">
+                                <span className="text-[0.65rem] font-mono text-zinc-400 shrink-0 bg-white/5 px-2 py-0.5 rounded border border-white/5">
                                   {it.timeLabel}
                                 </span>
                               )}
@@ -8822,7 +8851,7 @@ export default function SchedulePage() {
                 )}
               </div>
 
-              <DialogFooter className="sm:justify-start pt-2">
+              <DialogFooter className="sm:justify-start pt-2 shrink-0">
                 <Button
                   size="sm"
                   type="button"
