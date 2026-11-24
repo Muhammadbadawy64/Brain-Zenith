@@ -278,7 +278,11 @@ export function computeDigests(state: BrainState, now: Date = new Date()): Remin
     (c) => c.status !== "published" && c.scheduledDate?.slice(0, 10) === td
   );
 
-  if (hour >= morningHour && hour < eveningHour) {
+  const morningCutoff = Math.max(13, morningHour + 2); // Morning digest window ends at 1:00 PM max
+
+  // Morning digest ONLY fires in the morning (from morningHour up to morningCutoff).
+  // If the user didn't open the app in the morning, the morning briefing has expired and will NEVER fire in the evening!
+  if (hour >= morningHour && hour < morningCutoff) {
     const parts: string[] = [];
     if (s?.notifyStudy !== false && tdLessons.length)
       parts.push(`${tdLessons.length} ${tdLessons.length === 1 ? "درس مجدول" : "دروس مجدولة"}`);
@@ -300,6 +304,7 @@ export function computeDigests(state: BrainState, now: Date = new Date()): Remin
     }
   }
 
+  // Evening close fires starting from eveningHour until the end of the day
   if (hour >= eveningHour) {
     out.push({
       key: `digest:evening:${td}`,

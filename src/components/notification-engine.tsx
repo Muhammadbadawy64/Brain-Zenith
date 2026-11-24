@@ -66,6 +66,7 @@ export function NotificationEngine() {
   const router = useRouter();
   const stateRef = useRef(state);
   stateRef.current = state;
+  const sessionDeliveredRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (!ready) return;
@@ -73,9 +74,16 @@ export function NotificationEngine() {
     const run = () => {
       const s = stateRef.current;
       if (!s || s.settings?.enableNotifications === false) return;
-      const delivered = new Set((s.notifications ?? []).map((n) => n.key).filter(Boolean));
+      const delivered = new Set([
+        ...(s.notifications ?? []).map((n) => n.key).filter(Boolean),
+        ...sessionDeliveredRef.current,
+      ]);
       const fresh: Reminder[] = computeDueNotifications(s).filter((r) => !delivered.has(r.key));
       if (fresh.length === 0) return;
+
+      // Immediately mark as delivered in session so concurrent browser events (focus, visibility, timeout)
+      // cannot trigger duplicate toasts before React state re-renders:
+      fresh.forEach((r) => sessionDeliveredRef.current.add(r.key));
 
       actions.syncReminders(fresh);
 
@@ -88,6 +96,7 @@ export function NotificationEngine() {
           void showDeviceNotification({ ...r, actionUrl: isBrief ? "/app?brief=1" : r.actionUrl });
         } else if (appVisible) {
           toast(r.title, {
+            id: r.key, // Pass stable id to Sonner to strictly guarantee no duplicate/stacked toasts
             description: r.message,
             action: r.actionUrl
               ? {
