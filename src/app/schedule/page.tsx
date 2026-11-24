@@ -868,6 +868,8 @@ export default function SchedulePage() {
   const [resourcePickerOpen, setResourcePickerOpen] = useState(false);
   const [resourcePickerTab, setResourcePickerTab] = useState<"self" | "passion" | "problems">("self");
   const [resourceSearch, setResourceSearch] = useState("");
+  const [selectedPassionRoleId, setSelectedPassionRoleId] = useState<string | null>(null);
+  const [passionLessonsView, setPassionLessonsView] = useState<"available" | "scheduled">("available");
 
   // Sub-Modal for Repeat Configuration
   const [repeatModalOpen, setRepeatModalOpen] = useState(false);
@@ -5886,42 +5888,105 @@ export default function SchedulePage() {
                   <p className="text-xs text-zinc-500 text-center py-8">
                     {resourceSearch ? "لا توجد كورسات أو أدوار شغف تطابق بحثك" : "لا توجد أدوار شغف مسجلة لهذا الأسبوع"}
                   </p>
-                ) : (
-                  filteredPassionRoles.map((r) => {
-                    const colorMeta =
-                      ROLE_COLOR_PALETTE.find((c) => c.key === r.color) || ROLE_COLOR_PALETTE[0];
-                    const hasLinkedCourse = Boolean(r.course && r.uncompletedLessons.length > 0);
+                ) : (() => {
+                  // Determine active role
+                  const activeRole =
+                    filteredPassionRoles.find((r) => r.id === selectedPassionRoleId) ||
+                    filteredPassionRoles[0];
+                  const colorMeta =
+                    ROLE_COLOR_PALETTE.find((c) => c.key === activeRole.color) || ROLE_COLOR_PALETTE[0];
+                  const hasLinkedCourse = Boolean(activeRole.course && activeRole.courseLessons.length > 0);
 
-                    return (
-                      <div
-                        key={r.id}
-                        className="rounded-xl border border-white/10 bg-white/[0.02] p-3 flex flex-col gap-2.5"
-                      >
+                  const freshLessons = activeRole.uncompletedLessons.filter((l) => {
+                    const detail = getLessonSlotDetail(l);
+                    return !detail || detail.slotId === editingSlot?.slotId;
+                  });
+
+                  const alreadySlottedLessons = activeRole.uncompletedLessons.filter((l) => {
+                    const detail = getLessonSlotDetail(l);
+                    return detail && detail.slotId !== editingSlot?.slotId;
+                  });
+
+                  // The next chronological lesson available to slot
+                  const nextSpotlightLesson = freshLessons.length > 0 ? freshLessons[0] : null;
+
+                  return (
+                    <div className="space-y-3">
+                      {/* 1. Horizontal Course / Role Switcher (Pills) */}
+                      {filteredPassionRoles.length > 1 && (
+                        <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 thin-scrollbar">
+                          {filteredPassionRoles.map((r) => {
+                            const isSelected = r.id === activeRole.id;
+                            const rColorMeta =
+                              ROLE_COLOR_PALETTE.find((c) => c.key === r.color) || ROLE_COLOR_PALETTE[0];
+                            const label = r.course ? r.course.title : r.roleName;
+                            const unslottedCount = r.uncompletedLessons.filter((l) => {
+                              const d = getLessonSlotDetail(l);
+                              return !d || d.slotId === editingSlot?.slotId;
+                            }).length;
+
+                            return (
+                              <button
+                                key={r.id}
+                                type="button"
+                                onClick={() => setSelectedPassionRoleId(r.id)}
+                                className={cn(
+                                  "px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-2 shrink-0 cursor-pointer border",
+                                  isSelected
+                                    ? "bg-amber-500/20 border-amber-500/60 text-white shadow-sm shadow-amber-950/40"
+                                    : "bg-white/[0.03] border-white/10 text-zinc-400 hover:text-white hover:bg-white/[0.07]"
+                                )}
+                              >
+                                <span className={cn("size-2 rounded-full shrink-0", rColorMeta.bg)} />
+                                <span className="truncate max-w-[140px] sm:max-w-[180px]">{label}</span>
+                                {r.course && (
+                                  <span
+                                    className={cn(
+                                      "text-[0.6rem] font-mono px-1.5 py-0.5 rounded-md",
+                                      isSelected
+                                        ? "bg-amber-400/30 text-amber-200 border border-amber-400/40"
+                                        : "bg-white/10 text-zinc-400"
+                                    )}
+                                  >
+                                    {unslottedCount} متاح
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {/* 2. Active Role & Course Card */}
+                      <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-3.5 space-y-3 shadow-lg">
+                        {/* Header: Role Name, Course Badge, General Goal Button */}
                         <div className="flex items-center justify-between gap-2 flex-wrap">
                           <div className="flex items-center gap-2">
                             <span className={cn("size-2.5 rounded-full shrink-0", colorMeta.bg)} />
-                            <span className="font-bold text-sm text-white">{r.roleName}</span>
-                            {r.course && (
-                              <span className="text-[0.65rem] font-mono font-bold text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-md">
-                                📚 كورس: {r.course.title} ({r.uncompletedLessons.length} درس متبقي)
+                            <span className="font-black text-sm text-white">{activeRole.roleName}</span>
+                            {activeRole.course && (
+                              <span className="text-[0.65rem] font-mono font-bold text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-md flex items-center gap-1">
+                                <BookOpen className="size-3 text-amber-400" />
+                                <span>{activeRole.course.title}</span>
+                                <span className="text-zinc-400">({activeRole.uncompletedLessons.length} متبقي)</span>
                               </span>
                             )}
                           </div>
 
-                          {r.goal && (
+                          {activeRole.goal && (
                             <button
                               type="button"
                               onClick={() => {
                                 if (editingSlot) {
                                   setEditingSlot({
                                     ...editingSlot,
-                                    title: r.goal,
+                                    title: activeRole.goal,
                                     type: "passion",
-                                    color: r.color,
+                                    color: activeRole.color,
                                   });
                                 }
                                 setResourcePickerOpen(false);
-                                toast.success(`تم اختيار: "${r.goal}"`);
+                                toast.success(`تم اختيار: "${activeRole.goal}"`);
                               }}
                               className="text-[0.62rem] font-bold px-2.5 py-1 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20 transition cursor-pointer"
                             >
@@ -5930,88 +5995,157 @@ export default function SchedulePage() {
                           )}
                         </div>
 
-                        {/* If course with lessons, list them with smart anti-duplication & move-to-today */}
-                        {hasLinkedCourse && (() => {
-                          const freshLessons = r.uncompletedLessons.filter((l) => {
-                            const detail = getLessonSlotDetail(l);
-                            return !detail || detail.slotId === editingSlot?.slotId;
-                          });
-                          const alreadySlottedLessons = r.uncompletedLessons.filter((l) => {
-                            const detail = getLessonSlotDetail(l);
-                            return detail && detail.slotId !== editingSlot?.slotId;
-                          });
-
-                          return (
-                            <div className="space-y-2.5 pt-1 border-t border-white/5">
-                              {/* 1. Fresh Lessons Available to Slot */}
-                              <div className="space-y-1.5">
-                                <div className="flex items-center justify-between text-[0.65rem] font-bold text-sky-300">
-                                  <span className="flex items-center gap-1.5">
-                                    <Sparkles className="size-3 text-sky-400" />
-                                    <span>دروس متاحة للتسكين (غير مجدولة في الأسبوع) ({freshLessons.length}):</span>
+                        {/* If Course has lessons */}
+                        {hasLinkedCourse ? (
+                          <div className="space-y-3 pt-1">
+                            {/* 3. Next Up Spotlight Card (الدرس التالي المقترح في مسارك) */}
+                            {nextSpotlightLesson && (
+                              <div className="relative overflow-hidden rounded-xl border border-amber-500/40 bg-gradient-to-r from-amber-950/40 via-purple-950/30 to-black/50 p-3 shadow-md">
+                                <div className="flex items-center justify-between gap-2 mb-1.5">
+                                  <div className="flex items-center gap-1.5 text-[0.65rem] font-bold text-amber-300 uppercase tracking-wider">
+                                    <Sparkles className="size-3.5 text-amber-400 animate-pulse" />
+                                    <span>الدرس القادم في مسارك ⚡ (تسكين فوري)</span>
+                                  </div>
+                                  <span className="text-[0.6rem] font-mono px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-500/30">
+                                    درس رقم {nextSpotlightLesson.order || 1}
                                   </span>
                                 </div>
 
-                                {freshLessons.length === 0 ? (
-                                  <p className="text-[0.62rem] text-zinc-500 italic p-2 bg-black/20 rounded-lg">
-                                    جميع الدروس المتبقية مجدولة بالفعل في جدول الأسبوع، يمكنك نقل أي منها لليوم أدناه.
+                                <div className="flex items-center justify-between gap-3">
+                                  <p className="text-xs text-white font-bold leading-snug flex-1 truncate">
+                                    {cleanLessonTitle(nextSpotlightLesson.title)}
                                   </p>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (editingSlot) {
+                                        const coursePrefix = activeRole.course ? `[${activeRole.course.title}] ` : "";
+                                        const cleanTitle = cleanLessonTitle(nextSpotlightLesson.title);
+                                        setEditingSlot({
+                                          ...editingSlot,
+                                          title: `${coursePrefix}${cleanTitle}`,
+                                          type: "study",
+                                          color: activeRole.color || activeRole.course?.color || "violet",
+                                          linkedId: nextSpotlightLesson.id,
+                                          notes: editingSlot.notes || `كورس: ${activeRole.course?.title || ""}`,
+                                        });
+                                      }
+                                      setResourcePickerOpen(false);
+                                      toast.success(`تم اختيار الدرس التالي: "${cleanLessonTitle(nextSpotlightLesson.title)}" 🚀`);
+                                    }}
+                                    className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-black text-xs transition shadow-md shadow-amber-950/50 cursor-pointer shrink-0 flex items-center gap-1"
+                                  >
+                                    <span>تسكين هذا الدرس الآن</span>
+                                    <span>↵</span>
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+
+                            {/* 4. Sub-Tabs: Available vs Scheduled */}
+                            <div className="flex items-center gap-1.5 p-1 bg-black/40 rounded-xl border border-white/5">
+                              <button
+                                type="button"
+                                onClick={() => setPassionLessonsView("available")}
+                                className={cn(
+                                  "flex-1 py-1.5 px-2.5 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer",
+                                  passionLessonsView === "available"
+                                    ? "bg-sky-500/20 border border-sky-500/40 text-sky-200 shadow-sm"
+                                    : "text-zinc-400 hover:text-white hover:bg-white/5"
+                                )}
+                              >
+                                <Sparkles className="size-3 text-sky-400" />
+                                <span>الدروس المتاحة للجدولة ({freshLessons.length})</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => setPassionLessonsView("scheduled")}
+                                className={cn(
+                                  "flex-1 py-1.5 px-2.5 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer",
+                                  passionLessonsView === "scheduled"
+                                    ? "bg-amber-500/20 border border-amber-500/40 text-amber-200 shadow-sm"
+                                    : "text-zinc-400 hover:text-white hover:bg-white/5"
+                                )}
+                              >
+                                <Calendar className="size-3 text-amber-400" />
+                                <span>مجدولة هذا الأسبوع ({alreadySlottedLessons.length})</span>
+                              </button>
+                            </div>
+
+                            {/* 5. Lessons Body depending on Sub-Tab */}
+                            {passionLessonsView === "available" && (
+                              <div className="space-y-1.5">
+                                {freshLessons.length === 0 ? (
+                                  <div className="text-center py-6 px-4 bg-black/20 rounded-xl border border-white/5 space-y-1.5">
+                                    <p className="text-xs font-bold text-zinc-300">
+                                      {activeRole.uncompletedLessons.length === 0
+                                        ? "🎉 رائع! تم إكمال جميع دروس هذا الكورس."
+                                        : "جميع الدروس المتبقية مجدولة بالفعل في جدول هذا الأسبوع!"}
+                                    </p>
+                                    {alreadySlottedLessons.length > 0 && (
+                                      <p className="text-[0.68rem] text-zinc-500">
+                                        يمكنك التبديل إلى تبويب "مجدولة هذا الأسبوع" لنقل أي درس إلى موعد اليوم بضغطة واحدة.
+                                      </p>
+                                    )}
+                                  </div>
                                 ) : (
-                                  <div className="grid grid-cols-1 gap-1.5 max-h-48 overflow-y-auto thin-scrollbar">
-                                    {freshLessons.map((l) => (
-                                      <button
-                                        key={l.id}
-                                        type="button"
-                                        onClick={() => {
-                                          if (editingSlot) {
-                                            const coursePrefix = r.course ? `[${r.course.title}] ` : "";
-                                            setEditingSlot({
-                                              ...editingSlot,
-                                              title: `${coursePrefix}${l.title}`,
-                                              type: "study",
-                                              color: r.color || r.course?.color || "violet",
-                                              linkedId: l.id,
-                                              notes: editingSlot.notes || `كورس: ${r.course?.title || ""}`,
-                                            });
-                                          }
-                                          setResourcePickerOpen(false);
-                                          toast.success(`تم اختيار الدرس: "${l.title}" 🚀`);
-                                        }}
-                                        className="p-2 rounded-xl border border-white/10 bg-black/40 hover:bg-sky-950/30 hover:border-sky-500/40 text-right transition flex items-center justify-between gap-2 cursor-pointer group"
-                                      >
-                                        <div className="flex items-center gap-2 min-w-0 flex-1">
-                                          <span className="size-5 rounded-md bg-white/5 border border-white/10 text-[0.65rem] font-mono font-bold flex items-center justify-center text-zinc-300 shrink-0">
-                                            {l.order || "•"}
+                                  <div className="grid grid-cols-1 gap-1.5 max-h-56 overflow-y-auto thin-scrollbar pr-0.5">
+                                    {freshLessons.map((l) => {
+                                      const cleanTitle = cleanLessonTitle(l.title);
+                                      return (
+                                        <button
+                                          key={l.id}
+                                          type="button"
+                                          onClick={() => {
+                                            if (editingSlot) {
+                                              const coursePrefix = activeRole.course ? `[${activeRole.course.title}] ` : "";
+                                              setEditingSlot({
+                                                ...editingSlot,
+                                                title: `${coursePrefix}${cleanTitle}`,
+                                                type: "study",
+                                                color: activeRole.color || activeRole.course?.color || "violet",
+                                                linkedId: l.id,
+                                                notes: editingSlot.notes || `كورس: ${activeRole.course?.title || ""}`,
+                                              });
+                                            }
+                                            setResourcePickerOpen(false);
+                                            toast.success(`تم اختيار الدرس: "${cleanTitle}" 🚀`);
+                                          }}
+                                          className="p-2 rounded-xl border border-white/10 bg-black/40 hover:bg-sky-950/30 hover:border-sky-500/40 text-right transition flex items-center justify-between gap-2 cursor-pointer group"
+                                        >
+                                          <div className="flex items-center gap-2 min-w-0 flex-1">
+                                            <span className="size-5 rounded-md bg-white/5 border border-white/10 text-[0.65rem] font-mono font-bold flex items-center justify-center text-zinc-300 shrink-0">
+                                              {l.order || "•"}
+                                            </span>
+                                            <span className="text-xs text-white font-bold leading-snug break-words flex-1">
+                                              {cleanTitle}
+                                            </span>
+                                          </div>
+                                          <span className="text-[0.62rem] font-bold text-sky-300 bg-sky-500/15 border border-sky-500/30 px-2.5 py-0.5 rounded-md shrink-0 group-hover:bg-sky-500/25 transition">
+                                            تسكين الدرس ↵
                                           </span>
-                                          <span className="text-xs text-white font-bold leading-snug break-words flex-1">
-                                            {l.title}
-                                          </span>
-                                        </div>
-                                        <span className="text-[0.62rem] font-bold text-sky-300 bg-sky-500/15 border border-sky-500/30 px-2.5 py-0.5 rounded-md shrink-0 group-hover:bg-sky-500/25 transition">
-                                          تسكين الدرس ↵
-                                        </span>
-                                      </button>
-                                    ))}
+                                        </button>
+                                      );
+                                    })}
                                   </div>
                                 )}
                               </div>
+                            )}
 
-                              {/* 2. Already Scheduled Lessons in this Week (with 1-Tap Move to Today) */}
-                              {alreadySlottedLessons.length > 0 && (
-                                <div className="space-y-1.5 pt-2 border-t border-amber-500/20">
-                                  <div className="flex items-center justify-between text-[0.65rem] font-bold text-amber-300 flex-wrap gap-1">
-                                    <span className="flex items-center gap-1.5">
-                                      <Calendar className="size-3 text-amber-400" />
-                                      <span>دروس مجدولة بالفعل في جدول الأسبوع ({alreadySlottedLessons.length}):</span>
-                                    </span>
-                                    <span className="text-[0.58rem] text-zinc-400 font-normal">
-                                      (اضغط على "نقل لليوم" لحذف الموعد القديم ومنع تكرار الدرس)
-                                    </span>
+                            {passionLessonsView === "scheduled" && (
+                              <div className="space-y-1.5">
+                                {alreadySlottedLessons.length === 0 ? (
+                                  <div className="text-center py-6 px-4 bg-black/20 rounded-xl border border-white/5">
+                                    <p className="text-xs text-zinc-400">
+                                      لا توجد أي دروس من هذا الكورس مجدولة في هذا الأسبوع حتى الآن.
+                                    </p>
                                   </div>
-
-                                  <div className="grid grid-cols-1 gap-1.5 max-h-48 overflow-y-auto thin-scrollbar">
+                                ) : (
+                                  <div className="grid grid-cols-1 gap-1.5 max-h-56 overflow-y-auto thin-scrollbar pr-0.5">
                                     {alreadySlottedLessons.map((l) => {
                                       const slotInfo = getLessonSlotDetail(l)!;
+                                      const cleanTitle = cleanLessonTitle(l.title);
                                       return (
                                         <div
                                           key={l.id}
@@ -6023,7 +6157,7 @@ export default function SchedulePage() {
                                             </span>
                                             <div className="flex flex-col min-w-0 flex-1">
                                               <span className="text-xs text-zinc-100 font-bold leading-snug break-words">
-                                                {l.title}
+                                                {cleanTitle}
                                               </span>
                                               <span className="text-[0.6rem] text-amber-300/90 font-mono mt-0.5 flex items-center gap-1">
                                                 <span>📅 مجدول حالياً:</span>
@@ -6047,14 +6181,14 @@ export default function SchedulePage() {
                                                 );
 
                                                 // 2. Assign to current slot
-                                                const coursePrefix = r.course ? `[${r.course.title}] ` : "";
+                                                const coursePrefix = activeRole.course ? `[${activeRole.course.title}] ` : "";
                                                 setEditingSlot({
                                                   ...editingSlot,
-                                                  title: `${coursePrefix}${l.title}`,
+                                                  title: `${coursePrefix}${cleanTitle}`,
                                                   type: "study",
-                                                  color: r.color || r.course?.color || "violet",
+                                                  color: activeRole.color || activeRole.course?.color || "violet",
                                                   linkedId: l.id,
-                                                  notes: editingSlot.notes || `كورس: ${r.course?.title || ""}`,
+                                                  notes: editingSlot.notes || `كورس: ${activeRole.course?.title || ""}`,
                                                 });
 
                                                 // 3. Update lesson date in Study Planner
@@ -6064,7 +6198,7 @@ export default function SchedulePage() {
                                               }
                                               setResourcePickerOpen(false);
                                               toast.success(
-                                                `تم نقل الدرس "${l.title}" من يوم ${slotInfo.dayName} إلى اليوم بنجاح! 🚀`
+                                                `تم نقل الدرس "${cleanTitle}" من يوم ${slotInfo.dayName} إلى اليوم بنجاح! 🚀`
                                               );
                                             }}
                                             className="text-[0.62rem] font-bold px-2.5 py-1 rounded-lg border border-amber-400 bg-amber-500 hover:bg-amber-400 text-black flex items-center gap-1 transition cursor-pointer shrink-0 shadow-md shadow-amber-950/40"
@@ -6076,15 +6210,19 @@ export default function SchedulePage() {
                                       );
                                     })}
                                   </div>
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })()}
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="py-4 text-center text-xs text-zinc-500">
+                            هذا الدور غير مربوط بكورس تعليمي حالياً، يمكنك اختيار الهدف العام أعلاه لتسكينه.
+                          </div>
+                        )}
                       </div>
-                    );
-                  })
-                )}
+                    </div>
+                  );
+                })()}
               </div>
             )}
 
