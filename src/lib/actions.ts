@@ -2504,7 +2504,7 @@ export function addStreakLog(
   s: BrainState,
   title: string,
   date?: string,
-  category?: "planner" | "problem" | "goal" | "journal" | "studio" | "review" | "manual"
+  category?: "planner" | "schedule" | "problem" | "goal" | "journal" | "studio" | "review" | "manual"
 ): R {
   const state = clone(s);
   if (!state.streakLogs) state.streakLogs = [];
@@ -3783,7 +3783,7 @@ export function toggleScheduleSlotCompleted(
               id: checkinId,
               date,
               title: slot.title,
-              category: "planner",
+              category: slot.type === "study" ? "planner" : "schedule",
               createdAt: nowIso(),
             });
           }

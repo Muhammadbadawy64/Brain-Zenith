@@ -4,7 +4,7 @@ import { startOfWeek, addDays, today, toLocalDay } from "@/lib/db";
 export interface DailyAccomplishment {
   id: string;
   title: string;
-  category: "planner" | "problem" | "goal" | "journal" | "studio" | "review" | "manual";
+  category: "planner" | "schedule" | "problem" | "goal" | "journal" | "studio" | "review" | "manual";
   categoryLabel: string;
   source: string;
   time?: string;
@@ -322,6 +322,23 @@ export function getAccomplishmentsByDate(state: BrainState): Map<string, DailyAc
     }
   }
 
+  // Build a lookup of schedule slot id -> block type so historical slot_ streakLogs classify accurately
+  const scheduleSlotTypeById = new Map<string, string>();
+  if (state.weeklySchedules) {
+    for (const week of Object.values(state.weeklySchedules)) {
+      if (!week.slots) continue;
+      for (const dayHours of Object.values(week.slots)) {
+        if (!dayHours) continue;
+        for (const slotsVal of Object.values(dayHours)) {
+          const slotsArr = Array.isArray(slotsVal) ? slotsVal : (slotsVal ? [slotsVal] : []);
+          for (const slot of slotsArr) {
+            if (slot?.id && slot?.type) scheduleSlotTypeById.set(slot.id, slot.type);
+          }
+        }
+      }
+    }
+  }
+
   // 8. Manual Quick-Win streak logs (exclude any duplicate auto-generated priority logs or synced lesson slots)
   if (state.streakLogs) {
     for (const s of state.streakLogs) {
@@ -329,7 +346,8 @@ export function getAccomplishmentsByDate(state: BrainState): Map<string, DailyAc
         continue;
       }
       // If this streak log originated from a schedule slot that mirrors an existing completed lesson, skip to avoid double counting
-      if (s.id && s.id.startsWith("slot_") && state.lessons) {
+      const isFromSlot = Boolean(s.id && s.id.startsWith("slot_"));
+      if (isFromSlot && state.lessons) {
         const normTitle = normalizeTitle(s.title);
         const alreadyCountedInLessons = state.lessons.some(
           (l) => l.completed && normalizeTitle(l.title) === normTitle
@@ -337,12 +355,39 @@ export function getAccomplishmentsByDate(state: BrainState): Map<string, DailyAc
         if (alreadyCountedInLessons) continue;
       }
 
+      let resolvedCategory = s.category || "manual";
+      let resolvedSource = "تسجيل فوري";
+      if (isFromSlot) {
+        const rawSlotId = s.id.slice(5);
+        const slotType = scheduleSlotTypeById.get(rawSlotId);
+        // Non-study slots from weekly schedule (prayers, custom, passion, routine) belong to "schedule", not "planner"
+        resolvedCategory = slotType === "study" ? "planner" : "schedule";
+        resolvedSource = slotType === "study" ? "مذاكرة من الجدول" : "الجدول الزمني";
+      }
+
+      const resolvedLabel =
+        resolvedCategory === "planner"
+          ? "مخطط الدراسة"
+          : resolvedCategory === "schedule"
+          ? "الجدول الأسبوعي"
+          : resolvedCategory === "problem"
+          ? "بنك المشاكل"
+          : resolvedCategory === "goal"
+          ? "الأهداف"
+          : resolvedCategory === "journal"
+          ? "اليوميات"
+          : resolvedCategory === "studio"
+          ? "الاستوديو"
+          : resolvedCategory === "review"
+          ? "المراجعة الأسبوعية"
+          : "إنجاز يومي";
+
       pushItem(s.date || toLocalDateString(s.createdAt), {
         id: `streak-log-${s.id}`,
         title: s.title,
-        category: s.category || "manual",
-        categoryLabel: s.category === "planner" ? "مخطط الدراسة" : s.category === "problem" ? "بنك المشاكل" : "إنجاز يومي",
-        source: "تسجيل فوري",
+        category: resolvedCategory,
+        categoryLabel: resolvedLabel,
+        source: resolvedSource,
         time: s.createdAt,
       });
     }
@@ -365,12 +410,13 @@ export function getAccomplishmentsByDate(state: BrainState): Map<string, DailyAc
               );
               if (alreadyInLessons) continue;
 
+              const isStudySlot = slot.type === "study";
               pushItem(dayDate, {
                 id: `schedule-slot-${slot.id}`,
                 title: slot.title,
-                category: "planner",
-                categoryLabel: "الجدول الأسبوعي",
-                source: "الجدول الزمني",
+                category: isStudySlot ? "planner" : "schedule",
+                categoryLabel: isStudySlot ? "مخطط الدراسة" : "الجدول الأسبوعي",
+                source: isStudySlot ? "مذاكرة من الجدول" : "الجدول الزمني",
                 time: slot.exactTime,
               });
             }

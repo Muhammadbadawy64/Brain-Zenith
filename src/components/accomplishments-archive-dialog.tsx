@@ -50,6 +50,13 @@ const CATEGORY_META: Record<
     border: "border-sky-500/30",
     icon: "🎓",
   },
+  schedule: {
+    label: "الجدول الأسبوعي",
+    bg: "bg-cyan-500/15",
+    text: "text-cyan-300",
+    border: "border-cyan-500/30",
+    icon: "📅",
+  },
   problem: {
     label: "بنك المشاكل",
     bg: "bg-emerald-500/15",
@@ -296,7 +303,14 @@ export function AccomplishmentsArchiveDialog({
               }}
             >
               <SelectTrigger className="h-8.5 w-full sm:w-56 bg-black/40 border-white/10 text-xs font-bold text-zinc-200 shrink-0">
-                <SelectValue />
+                <SelectValue>
+                  {(val: string | null) => {
+                    if (!val || val === "all") return `🏆 كل الفئات (${archive.totalCount})`;
+                    const meta = CATEGORY_META[val];
+                    const count = archive.categoryTotals[val] || 0;
+                    return meta ? `${meta.icon} ${meta.label} (${count})` : val;
+                  }}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent className="bg-[#12111d] border-white/15 text-right max-h-72">
                 <SelectItem value="all" className="text-xs font-bold">

@@ -69,7 +69,7 @@ export default function StreakPage() {
   // Quick manual win form
   const [manualTitle, setManualTitle] = useState("");
   const [manualCategory, setManualCategory] = useState<
-    "planner" | "problem" | "goal" | "journal" | "studio" | "review" | "manual"
+    "planner" | "schedule" | "problem" | "goal" | "journal" | "studio" | "review" | "manual"
   >("manual");
 
   // Computations
@@ -389,6 +389,7 @@ export default function StreakPage() {
                 >
                   <option value="manual">⚡ إنجاز عام</option>
                   <option value="planner">📚 مخطط الدراسة</option>
+                  <option value="schedule">📅 الجدول الأسبوعي</option>
                   <option value="problem">🧩 بنك المشاكل</option>
                   <option value="goal">🎯 هدف شخصي</option>
                   <option value="journal">✍️ تدوين ويوميات</option>

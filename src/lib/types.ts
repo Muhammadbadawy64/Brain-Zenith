@@ -667,7 +667,7 @@ export interface StreakCheckin {
   id: string;
   date: string; // YYYY-MM-DD
   title: string;
-  category?: "planner" | "problem" | "goal" | "journal" | "studio" | "review" | "manual";
+  category?: "planner" | "schedule" | "problem" | "goal" | "journal" | "studio" | "review" | "manual";
   createdAt: string;
 }
 

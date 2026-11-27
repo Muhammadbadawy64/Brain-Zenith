@@ -8315,7 +8315,11 @@ export default function SchedulePage() {
                     }}
                   >
                     <SelectTrigger className="h-8 min-w-[185px] bg-black/40 border-emerald-500/30 text-xs font-bold text-white">
-                      <SelectValue />
+                      <SelectValue>
+                        {(val: string | null) =>
+                          val ? `📅 ${monthNameFromPrefix(val)} (${monthlyCountsByPrefix[val] || 0})` : "اختر الشهر"
+                        }
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent className="bg-[#12111d] border-white/15 text-right max-h-72">
                       {availableMonthsGroupedByYear.map(([year, monthsInYear]) => (
