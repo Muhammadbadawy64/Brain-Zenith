@@ -87,9 +87,17 @@ export function findLatestWeekSchedule(
   beforeWeekKey?: string
 ): WeeklyScheduleWeek | null {
   if (!weeklySchedules) return null;
-  // Look for the latest week chronologically before beforeWeekKey
+  const hasRolesOrGoals = (w?: WeeklyScheduleWeek) =>
+    Boolean(
+      w &&
+        ((w.passionRoles && w.passionRoles.length > 0) ||
+          (w.otherRoles && w.otherRoles.length > 0) ||
+          (w.selfGoals && Object.values(w.selfGoals).some((v) => typeof v === "string" && v.trim())))
+    );
+
+  // Look for the latest planned week chronologically before beforeWeekKey
   const keys = Object.keys(weeklySchedules)
-    .filter((k) => (!beforeWeekKey || k < beforeWeekKey) && weeklySchedules[k])
+    .filter((k) => (!beforeWeekKey || k < beforeWeekKey) && hasRolesOrGoals(weeklySchedules[k]))
     .sort()
     .reverse();
 
@@ -97,9 +105,9 @@ export function findLatestWeekSchedule(
     return weeklySchedules[keys[0]];
   }
 
-  // Fallback: any other existing week that has data
+  // Fallback: any other existing week that has roles/goals
   const allKeys = Object.keys(weeklySchedules)
-    .filter((k) => weeklySchedules[k])
+    .filter((k) => hasRolesOrGoals(weeklySchedules[k]))
     .sort()
     .reverse();
 

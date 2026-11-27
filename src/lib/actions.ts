@@ -3354,6 +3354,28 @@ export function addWeeklyRole(
   } else {
     week.otherRoles.push(newRole);
   }
+
+  // Propagate newly added role forward to any already-initialized future weeks (k > weekKey)
+  const normNewName = newRole.roleName.trim().toLowerCase();
+  Object.entries(state.weeklySchedules || {}).forEach(([futureKey, futureWeek]) => {
+    if (futureKey <= weekKey || !futureWeek) return;
+    const targetList = category === "passion" ? futureWeek.passionRoles : futureWeek.otherRoles;
+    if (!targetList) return;
+    const alreadyExists = targetList.some(
+      (r) => r.roleName.trim().toLowerCase() === normNewName
+    );
+    if (!alreadyExists) {
+      targetList.push({
+        ...newRole,
+        id: uid("wrole"),
+        planned: false,
+        subRoles: newRole.subRoles
+          ? newRole.subRoles.map((sr) => ({ ...sr, id: uid("wsub"), planned: false }))
+          : undefined,
+      });
+    }
+  });
+
   return { state, id: newRole.id };
 }
 
@@ -3369,7 +3391,52 @@ export function updateWeeklyRole(
   const list = category === "passion" ? week.passionRoles : week.otherRoles;
   const role = list.find((r) => r.id === roleId);
   if (role) {
+    const previousRoleName = role.roleName.trim().toLowerCase();
     Object.assign(role, patch);
+    const updatedRoleName = role.roleName.trim().toLowerCase();
+
+    // Propagate structural/goal/subRole edits forward to all already-initialized future weeks (k > weekKey)
+    Object.entries(state.weeklySchedules || {}).forEach(([futureKey, futureWeek]) => {
+      if (futureKey <= weekKey || !futureWeek) return;
+      const futureList = category === "passion" ? futureWeek.passionRoles : futureWeek.otherRoles;
+      if (!futureList) return;
+      const match = futureList.find(
+        (r) =>
+          r.roleName.trim().toLowerCase() === previousRoleName ||
+          r.roleName.trim().toLowerCase() === updatedRoleName
+      );
+      if (match) {
+        const existingSubPlannedByTitle = new Map<string, boolean>();
+        (match.subRoles || []).forEach((sr) => {
+          existingSubPlannedByTitle.set(sr.title.trim().toLowerCase(), Boolean(sr.planned));
+        });
+
+        match.roleName = role.roleName;
+        match.goal = role.goal;
+        match.color = role.color;
+        match.hasSubRoles = role.hasSubRoles;
+        match.linkedType = role.linkedType;
+        match.linkedId = role.linkedId;
+        match.linkedTitle = role.linkedTitle;
+        match.targetHours = role.targetHours;
+        if (role.subRoles) {
+          match.subRoles = role.subRoles.map((sr) => ({
+            ...sr,
+            id: uid("wsub"),
+            planned: existingSubPlannedByTitle.get(sr.title.trim().toLowerCase()) ?? false,
+          }));
+        }
+      } else {
+        futureList.push({
+          ...role,
+          id: uid("wrole"),
+          planned: false,
+          subRoles: role.subRoles
+            ? role.subRoles.map((sr) => ({ ...sr, id: uid("wsub"), planned: false }))
+            : undefined,
+        });
+      }
+    });
   }
   return { state, id: roleId };
 }
@@ -3447,6 +3514,7 @@ export function copyRolesAndGoalsFromWeek(
     linkedType: r.linkedType,
     linkedId: r.linkedId,
     linkedTitle: r.linkedTitle,
+    targetHours: r.targetHours,
   }));
 
   target.otherRoles = (source.otherRoles || []).map((r) => ({
@@ -3461,6 +3529,7 @@ export function copyRolesAndGoalsFromWeek(
     linkedType: r.linkedType,
     linkedId: r.linkedId,
     linkedTitle: r.linkedTitle,
+    targetHours: r.targetHours,
   }));
 
   return { state };

@@ -829,11 +829,12 @@ export default function SchedulePage() {
     targetHours?: number;
   } | null>(null);
 
-  // New sub-role temporary form fields inside roleModal
+  // New & inline-edit sub-role temporary form fields inside roleModal
   const [newSubRoleTitle, setNewSubRoleTitle] = useState("");
   const [newSubRoleGoal, setNewSubRoleGoal] = useState("");
   const [newSubRoleType, setNewSubRoleType] = useState<RoleGoalSourceType>("custom");
   const [newSubRoleId, setNewSubRoleId] = useState("");
+  const [editingSubRoleIdx, setEditingSubRoleIdx] = useState<number | null>(null);
 
   // Course lessons explorer modal
   const [courseLessonsModal, setCourseLessonsModal] = useState<{
@@ -1547,7 +1548,7 @@ export default function SchedulePage() {
           targetHours: roleModalOpen.targetHours,
         }
       );
-      toast.success("تم تحديث الدور بنجاح");
+      toast.success("تم تحديث الدور ومزامنته مع الأسابيع القادمة ✓");
     } else {
       actions.addWeeklyRole(
         currentWeekKey,
@@ -1564,8 +1565,9 @@ export default function SchedulePage() {
           targetHours: roleModalOpen.targetHours,
         }
       );
-      toast.success("تمت إضافة الدور بنجاح");
+      toast.success("تمت إضافة الدور بنجاح ✓");
     }
+    setEditingSubRoleIdx(null);
     setRoleModalOpen(null);
   };
 
@@ -7068,7 +7070,10 @@ export default function SchedulePage() {
         open={!!roleModalOpen}
         onOpenChange={(o, details) => {
           if (!o && (details as any)?.reason === "outside-press") return;
-          if (!o) setRoleModalOpen(null);
+          if (!o) {
+            setEditingSubRoleIdx(null);
+            setRoleModalOpen(null);
+          }
         }}
       >
         <DialogContent
@@ -7357,7 +7362,7 @@ export default function SchedulePage() {
                     />
                   </div>
 
-                  {/* Existing Sub-Roles List */}
+                  {/* Existing Sub-Roles List (View + Inline Edit + Delete) */}
                   <div className="space-y-1.5">
                     <Label className="text-xs text-zinc-300 flex items-center justify-between">
                       <span>الأدوار والأهداف الفرعية ({roleModalOpen.subRoles?.length || 0}):</span>
@@ -7368,40 +7373,214 @@ export default function SchedulePage() {
                         لم تضف أدواراً فرعية بعد. استخدم الحقول بالأسفل لإضافة هدف فرعي أو كورس لهذا الدور.
                       </p>
                     ) : (
-                      <div className="flex flex-col gap-1.5 max-h-40 overflow-y-auto pr-1">
-                        {roleModalOpen.subRoles.map((sr, idx) => (
-                          <div
-                            key={sr.id || idx}
-                            className="flex items-center justify-between gap-2 p-2 rounded-lg bg-black/40 border border-white/5 text-xs"
-                          >
-                            <div className="flex flex-col min-w-0">
-                              <span className="font-bold text-white text-[0.72rem] truncate">
-                                {sr.title}
-                              </span>
-                              {sr.goal && (
-                                <span className="text-[0.65rem] text-zinc-400 truncate">
-                                  {sr.goal}
-                                </span>
-                              )}
-                              {sr.linkedTitle && (
-                                <span className="text-[0.58rem] text-sky-300">
-                                  مرتبط بـ: {sr.linkedTitle}
-                                </span>
-                              )}
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const updated = (roleModalOpen.subRoles || []).filter((_, i) => i !== idx);
-                                setRoleModalOpen({ ...roleModalOpen, subRoles: updated });
-                              }}
-                              className="text-zinc-500 hover:text-rose-400 p-1"
-                              title="حذف هذا الدور الفرعي"
+                      <div className="flex flex-col gap-1.5 max-h-60 overflow-y-auto thin-scrollbar pr-1">
+                        {roleModalOpen.subRoles.map((sr, idx) => {
+                          const isEditingSub = editingSubRoleIdx === idx;
+                          const updateSubRoleAt = (patch: Partial<WeeklySubRole>) => {
+                            const updated = (roleModalOpen.subRoles || []).map((item, i) =>
+                              i === idx ? { ...item, ...patch } : item
+                            );
+                            setRoleModalOpen({ ...roleModalOpen, subRoles: updated });
+                          };
+
+                          if (isEditingSub) {
+                            return (
+                              <div
+                                key={sr.id || idx}
+                                className="flex flex-col gap-2 p-2.5 rounded-lg bg-purple-950/20 border border-purple-500/40 text-xs"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[0.65rem] font-bold text-purple-300">
+                                    تعديل الدور الفرعي #{idx + 1}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingSubRoleIdx(null)}
+                                    className="text-[0.65rem] font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded hover:bg-emerald-500/25 transition"
+                                  >
+                                    تم ✓
+                                  </button>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                  <Input
+                                    value={sr.title}
+                                    onChange={(e) => updateSubRoleAt({ title: e.target.value })}
+                                    placeholder="اسم الدور الفرعي..."
+                                    className="h-7.5 text-xs bg-black/50 border-white/15 text-white"
+                                  />
+                                  <Input
+                                    value={sr.goal || ""}
+                                    onChange={(e) => updateSubRoleAt({ goal: e.target.value })}
+                                    placeholder="الهدف الفرعي..."
+                                    className="h-7.5 text-xs bg-black/50 border-white/15 text-white"
+                                  />
+                                </div>
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <Select
+                                    value={sr.linkedType || "custom"}
+                                    onValueChange={(val) => {
+                                      if (!val) return;
+                                      updateSubRoleAt({
+                                        linkedType: val as RoleGoalSourceType,
+                                        linkedId: undefined,
+                                        linkedTitle: undefined,
+                                      });
+                                    }}
+                                  >
+                                    <SelectTrigger className="h-7.5 bg-black/60 border-white/10 text-[0.68rem] text-zinc-200 w-36 shrink-0">
+                                      <SelectValue>
+                                        {(val: string | null) =>
+                                          val === "course"
+                                            ? "📚 كورس من المخطط"
+                                            : val === "problem"
+                                            ? "🧩 مسألة"
+                                            : val === "goal"
+                                            ? "🎯 هدف كبير"
+                                            : "✍️ هدف مخصص"
+                                        }
+                                      </SelectValue>
+                                    </SelectTrigger>
+                                    <SelectContent className="bg-[#12111d] border-white/15 text-right">
+                                      <SelectItem value="custom" className="text-xs">✍️ هدف مخصص</SelectItem>
+                                      <SelectItem value="course" className="text-xs">📚 كورس من المخطط</SelectItem>
+                                      <SelectItem value="problem" className="text-xs">🧩 مسألة</SelectItem>
+                                      <SelectItem value="goal" className="text-xs">🎯 هدف كبير</SelectItem>
+                                    </SelectContent>
+                                  </Select>
+
+                                  {sr.linkedType === "course" && (
+                                    <Select
+                                      value={sr.linkedId || ""}
+                                      onValueChange={(val) => {
+                                        if (!val) return;
+                                        const c = state.courses?.find((item) => item.id === val);
+                                        updateSubRoleAt({ linkedId: val, linkedTitle: c?.title });
+                                      }}
+                                    >
+                                      <SelectTrigger className="h-7.5 bg-black/60 border-white/10 text-[0.68rem] text-white flex-1 min-w-[130px]">
+                                        <SelectValue>
+                                          {(val: string | null) =>
+                                            (val && state.courses?.find((c) => c.id === val)?.title) ||
+                                            sr.linkedTitle ||
+                                            "-- اختر كورس --"
+                                          }
+                                        </SelectValue>
+                                      </SelectTrigger>
+                                      <SelectContent className="bg-[#12111d] border-white/15 text-right max-h-56">
+                                        {state.courses?.map((c) => (
+                                          <SelectItem key={c.id} value={c.id} className="text-xs">
+                                            {c.title}
+                                          </SelectItem>
+                                        ))}
+                                      </SelectContent>
+                                    </Select>
+                                  )}
+
+                                  {sr.linkedType === "problem" && (
+                                    <Select
+                                      value={sr.linkedId || ""}
+                                      onValueChange={(val) => {
+                                        if (!val) return;
+                                        const p = state.problems?.find((item) => item.id === val);
+                                        updateSubRoleAt({ linkedId: val, linkedTitle: p?.title });
+                                      }}
+                                    >
+                                      <SelectTrigger className="h-7.5 bg-black/60 border-white/10 text-[0.68rem] text-white flex-1 min-w-[130px]">
+                                        <SelectValue>
+                                          {(val: string | null) =>
+                                            (val && state.problems?.find((p) => p.id === val)?.title) ||
+                                            sr.linkedTitle ||
+                                            "-- اختر مسألة --"
+                                          }
+                                        </SelectValue>
+                                      </SelectTrigger>
+                                      <SelectContent className="bg-[#12111d] border-white/15 text-right max-h-56">
+                                        {state.problems?.map((p) => (
+                                          <SelectItem key={p.id} value={p.id} className="text-xs">
+                                            {p.title}
+                                          </SelectItem>
+                                        ))}
+                                      </SelectContent>
+                                    </Select>
+                                  )}
+
+                                  {sr.linkedType === "goal" && (
+                                    <Select
+                                      value={sr.linkedId || ""}
+                                      onValueChange={(val) => {
+                                        if (!val) return;
+                                        const g = state.goals?.find((item) => item.id === val);
+                                        updateSubRoleAt({ linkedId: val, linkedTitle: g?.title });
+                                      }}
+                                    >
+                                      <SelectTrigger className="h-7.5 bg-black/60 border-white/10 text-[0.68rem] text-white flex-1 min-w-[130px]">
+                                        <SelectValue>
+                                          {(val: string | null) =>
+                                            (val && state.goals?.find((g) => g.id === val)?.title) ||
+                                            sr.linkedTitle ||
+                                            "-- اختر هدف --"
+                                          }
+                                        </SelectValue>
+                                      </SelectTrigger>
+                                      <SelectContent className="bg-[#12111d] border-white/15 text-right max-h-56">
+                                        {state.goals?.map((g) => (
+                                          <SelectItem key={g.id} value={g.id} className="text-xs">
+                                            {g.title}
+                                          </SelectItem>
+                                        ))}
+                                      </SelectContent>
+                                    </Select>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          }
+
+                          return (
+                            <div
+                              key={sr.id || idx}
+                              className="flex items-center justify-between gap-2 p-2 rounded-lg bg-black/40 border border-white/5 text-xs hover:border-white/15 transition"
                             >
-                              <X className="size-3.5" />
-                            </button>
-                          </div>
-                        ))}
+                              <div className="flex flex-col min-w-0 flex-1">
+                                <span className="font-bold text-white text-[0.72rem] truncate">
+                                  {sr.title}
+                                </span>
+                                {sr.goal && (
+                                  <span className="text-[0.65rem] text-zinc-400 truncate">
+                                    {sr.goal}
+                                  </span>
+                                )}
+                                {sr.linkedTitle && (
+                                  <span className="text-[0.58rem] text-sky-300">
+                                    مرتبط بـ: {sr.linkedTitle}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-0.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingSubRoleIdx(idx)}
+                                  className="text-zinc-400 hover:text-purple-300 p-1 rounded hover:bg-purple-500/10 transition"
+                                  title="تعديل هذا الدور الفرعي"
+                                >
+                                  <Edit3 className="size-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const updated = (roleModalOpen.subRoles || []).filter((_, i) => i !== idx);
+                                    setRoleModalOpen({ ...roleModalOpen, subRoles: updated });
+                                    if (editingSubRoleIdx === idx) setEditingSubRoleIdx(null);
+                                  }}
+                                  className="text-zinc-500 hover:text-rose-400 p-1 rounded hover:bg-rose-500/10 transition"
+                                  title="حذف هذا الدور الفرعي"
+                                >
+                                  <X className="size-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
@@ -7438,7 +7617,17 @@ export default function SchedulePage() {
                         }}
                       >
                         <SelectTrigger className="h-8 bg-black/60 border-white/10 text-[0.68rem] text-zinc-200 w-36 shrink-0">
-                          <SelectValue />
+                          <SelectValue>
+                            {(val: string | null) =>
+                              val === "course"
+                                ? "📚 كورس من المخطط"
+                                : val === "problem"
+                                ? "🧩 مسألة"
+                                : val === "goal"
+                                ? "🎯 هدف كبير"
+                                : "✍️ هدف مخصص"
+                            }
+                          </SelectValue>
                         </SelectTrigger>
                         <SelectContent className="bg-[#12111d] border-white/15 text-right">
                           <SelectItem value="custom" className="text-xs">✍️ هدف مخصص</SelectItem>
@@ -7451,7 +7640,11 @@ export default function SchedulePage() {
                       {newSubRoleType === "course" && (
                         <Select value={newSubRoleId} onValueChange={(val) => val && setNewSubRoleId(val)}>
                           <SelectTrigger className="h-8 bg-black/60 border-white/10 text-[0.68rem] text-white flex-1 min-w-[130px]">
-                            <SelectValue placeholder="-- اختر كورس --" />
+                            <SelectValue>
+                              {(val: string | null) =>
+                                (val && state.courses?.find((c) => c.id === val)?.title) || "-- اختر كورس --"
+                              }
+                            </SelectValue>
                           </SelectTrigger>
                           <SelectContent className="bg-[#12111d] border-white/15 text-right max-h-56">
                             {state.courses?.map((c) => (
@@ -7466,7 +7659,11 @@ export default function SchedulePage() {
                       {newSubRoleType === "problem" && (
                         <Select value={newSubRoleId} onValueChange={(val) => val && setNewSubRoleId(val)}>
                           <SelectTrigger className="h-8 bg-black/60 border-white/10 text-[0.68rem] text-white flex-1 min-w-[130px]">
-                            <SelectValue placeholder="-- اختر مسألة --" />
+                            <SelectValue>
+                              {(val: string | null) =>
+                                (val && state.problems?.find((p) => p.id === val)?.title) || "-- اختر مسألة --"
+                              }
+                            </SelectValue>
                           </SelectTrigger>
                           <SelectContent className="bg-[#12111d] border-white/15 text-right max-h-56">
                             {state.problems?.map((p) => (
@@ -7481,7 +7678,11 @@ export default function SchedulePage() {
                       {newSubRoleType === "goal" && (
                         <Select value={newSubRoleId} onValueChange={(val) => val && setNewSubRoleId(val)}>
                           <SelectTrigger className="h-8 bg-black/60 border-white/10 text-[0.68rem] text-white flex-1 min-w-[130px]">
-                            <SelectValue placeholder="-- اختر هدف --" />
+                            <SelectValue>
+                              {(val: string | null) =>
+                                (val && state.goals?.find((g) => g.id === val)?.title) || "-- اختر هدف --"
+                              }
+                            </SelectValue>
                           </SelectTrigger>
                           <SelectContent className="bg-[#12111d] border-white/15 text-right max-h-56">
                             {state.goals?.map((g) => (
