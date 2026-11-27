@@ -2686,6 +2686,7 @@ export default function SchedulePage() {
     });
     setNewRuleTitle("");
     setNewRuleExactTime("");
+    setNewRuleEndHour("none");
     toast.success("تمت إضافة القاعدة الروتينية بنجاح");
   };
 
@@ -6777,7 +6778,11 @@ export default function SchedulePage() {
                     }}
                   >
                     <SelectTrigger className="h-8 text-xs bg-black/40 border-white/10">
-                      <SelectValue />
+                      <SelectValue>
+                        {(val: string | null) =>
+                          (val && BLOCK_TYPES[val as ScheduleBlockType]?.label) || val || "اختر الفئة"
+                        }
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent className="bg-[#12111d] border-white/10 text-right">
                       {Object.entries(BLOCK_TYPES).map(([k, meta]) => (
@@ -6794,9 +6799,23 @@ export default function SchedulePage() {
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
                   <Label className="text-xs text-zinc-300">ساعة البداية</Label>
-                  <Select value={newRuleHour} onValueChange={(val) => val && setNewRuleHour(val)}>
+                  <Select
+                    value={newRuleHour}
+                    onValueChange={(val) => {
+                      if (!val) return;
+                      setNewRuleHour(val);
+                      const startNum = parseInt(val, 10);
+                      if (newRuleEndHour !== "none" && parseInt(newRuleEndHour, 10) <= startNum) {
+                        setNewRuleEndHour("none");
+                      }
+                    }}
+                  >
                     <SelectTrigger className="h-8 text-xs bg-black/40 border-white/10">
-                      <SelectValue />
+                      <SelectValue>
+                        {(val: string | null) =>
+                          val !== null && val !== "" ? formatHourArabic(parseInt(val, 10)) : "اختر"
+                        }
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent className="bg-[#12111d] border-white/10">
                       {ALL_HOURS.map((h) => (
@@ -6809,10 +6828,16 @@ export default function SchedulePage() {
                 </div>
 
                 <div className="space-y-1">
-                  <Label className="text-xs text-zinc-300">ساعة النهاية (اختياري للدوام)</Label>
+                  <Label className="text-xs text-zinc-300">ساعة النهاية (اختياري للمهام الممتدة)</Label>
                   <Select value={newRuleEndHour} onValueChange={(val) => val && setNewRuleEndHour(val)}>
                     <SelectTrigger className="h-8 text-xs bg-black/40 border-white/10">
-                      <SelectValue />
+                      <SelectValue>
+                        {(val: string | null) =>
+                          !val || val === "none"
+                            ? "ساعة واحدة فقط"
+                            : `إلى ${formatHourArabic(parseInt(val, 10))}`
+                        }
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent className="bg-[#12111d] border-white/10">
                       <SelectItem value="none" className="text-xs">ساعة واحدة فقط</SelectItem>
@@ -6965,7 +6990,9 @@ export default function SchedulePage() {
                       : rule.days.map((d) => DAY_NAMES[d]).join("، ");
 
                   const timeLabel = rule.exactTime
-                    ? rule.exactTime
+                    ? rule.endHour && rule.endHour > rule.hour && !rule.exactTime.includes("-")
+                      ? `${rule.exactTime} إلى ${formatHourArabic(rule.endHour)}`
+                      : rule.exactTime
                     : rule.endHour && rule.endHour > rule.hour
                     ? `${formatHourArabic(rule.hour)} إلى ${formatHourArabic(rule.endHour)}`
                     : formatHourArabic(rule.hour);

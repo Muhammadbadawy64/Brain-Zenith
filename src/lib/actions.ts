@@ -3990,6 +3990,88 @@ export function resetRoutineRules(s: BrainState): R {
   return { state };
 }
 
+function formatHourHelper(h: number): string {
+  if (h === 0) return "12:00 ص";
+  if (h < 12) return `${h}:00 ص`;
+  if (h === 12) return "12:00 م";
+  return `${h - 12}:00 م`;
+}
+
+/**
+ * Inserts a routine rule as a single spanning slot at rule.hour (using endHour/startTime/endTime)
+ * instead of duplicating separate tasks across every hour, and cleans up legacy split copies.
+ */
+function applySingleRoutineRuleForDay(
+  week: WeeklyScheduleWeek,
+  weekKey: string,
+  dayOffset: number,
+  rule: RoutineRule,
+  idPrefix: string
+) {
+  const targetDate = addDays(weekKey, dayOffset);
+  const startH = rule.hour;
+  const hasRange = Boolean(rule.endHour && rule.endHour > startH);
+  const endH = hasRange ? rule.endHour! : undefined;
+  const titleForSlot =
+    rule.title.includes("صلاة الظهر") && dayOffset === 6 ? "صلاة الجمعة" : rule.title;
+
+  const startStr = `${String(startH).padStart(2, "0")}:00`;
+  const endStr = endH !== undefined ? `${String(endH).padStart(2, "0")}:00` : undefined;
+  const durationHours = endH !== undefined ? endH - startH : 1;
+
+  const computedTimeLabel = rule.exactTime
+    ? endH !== undefined && !rule.exactTime.includes("-")
+      ? `${rule.exactTime} - ${formatHourHelper(endH)}`
+      : rule.exactTime
+    : endH !== undefined
+    ? `${formatHourHelper(startH)} - ${formatHourHelper(endH)}`
+    : undefined;
+
+  // Clean up any legacy split copies in subsequent hours (startH + 1 .. endH)
+  if (endH !== undefined) {
+    for (let h = startH + 1; h <= endH; h++) {
+      const laterArr = getSlotsArray(week, targetDate, h);
+      for (let i = laterArr.length - 1; i >= 0; i--) {
+        const st = laterArr[i];
+        if (
+          st.title === titleForSlot &&
+          !st.completed &&
+          (st.id.startsWith("slot_rr_") || st.id.startsWith("slot_auto_rt_"))
+        ) {
+          laterArr.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  const arr = getSlotsArray(week, targetDate, startH);
+  const existing = arr.find((st) => st.title === titleForSlot);
+  if (!existing) {
+    arr.push({
+      id: uid(idPrefix),
+      hour: startH,
+      title: titleForSlot,
+      type: rule.type,
+      color: rule.color || (rule.type === "prayer" ? "emerald" : "sky"),
+      timeLabel: computedTimeLabel,
+      startTime: rule.exactTime ? undefined : startStr,
+      endTime: endStr,
+      endHour: endH,
+      durationHours: durationHours > 1 ? durationHours : undefined,
+      completed: false,
+    });
+  } else if (endH !== undefined) {
+    // Upgrade legacy single-hour slot at startH into a unified spanning slot
+    existing.endHour = endH;
+    existing.startTime = existing.startTime || (rule.exactTime ? undefined : startStr);
+    existing.endTime = endStr;
+    existing.durationHours = durationHours > 1 ? durationHours : undefined;
+    if (!existing.timeLabel || !existing.timeLabel.includes("-")) {
+      existing.timeLabel = computedTimeLabel;
+    }
+  }
+}
+
 export function applyRoutineRulesToWeek(s: BrainState, weekKey: string): R {
   const state = clone(s);
   const week = getOrInitWeekSchedule(state, weekKey);
@@ -3999,37 +4081,11 @@ export function applyRoutineRulesToWeek(s: BrainState, weekKey: string): R {
 
   rules.forEach((rule) => {
     rule.days.forEach((dayOffset) => {
-      const targetDate = addDays(weekKey, dayOffset);
-      const startH = rule.hour;
-      const endH = rule.endHour && rule.endHour >= rule.hour ? rule.endHour : rule.hour;
-
-      for (let h = startH; h <= endH; h++) {
-        const arr = getSlotsArray(week, targetDate, h);
-        const titleForSlot = (rule.title.includes("صلاة الظهر") && dayOffset === 6) ? "صلاة الجمعة" : rule.title;
-        const exists = arr.some((st) => st.title === titleForSlot);
-        if (!exists) {
-          arr.push({
-            id: uid("slot_rr"),
-            hour: h,
-            title: titleForSlot,
-            type: rule.type,
-            color: rule.color || "emerald",
-            timeLabel: rule.exactTime,
-            completed: false,
-          });
-        }
-      }
+      applySingleRoutineRuleForDay(week, weekKey, dayOffset, rule, "slot_rr");
     });
   });
 
   return { state };
-}
-
-function formatHourHelper(h: number): string {
-  if (h === 0) return "12:00 ص";
-  if (h < 12) return `${h}:00 ص`;
-  if (h === 12) return "12:00 م";
-  return `${h - 12}:00 م`;
 }
 
 export function autoScheduleWeek(
@@ -4056,26 +4112,7 @@ export function autoScheduleWeek(
 
     rules.forEach((rule) => {
       rule.days.forEach((dayOffset) => {
-        const targetDate = addDays(weekKey, dayOffset);
-        const startH = rule.hour;
-        const endH = rule.endHour && rule.endHour >= rule.hour ? rule.endHour : rule.hour;
-
-        for (let h = startH; h <= endH; h++) {
-          const arr = getSlotsArray(week, targetDate, h);
-          const titleForSlot = (rule.title.includes("صلاة الظهر") && dayOffset === 6) ? "صلاة الجمعة" : rule.title;
-          const exists = arr.some((st) => st.title === titleForSlot);
-          if (!exists) {
-            arr.push({
-              id: uid("slot_auto_rt"),
-              hour: h,
-              title: titleForSlot,
-              type: rule.type,
-              color: rule.color || (rule.type === "prayer" ? "emerald" : "sky"),
-              timeLabel: rule.exactTime,
-              completed: false,
-            });
-          }
-        }
+        applySingleRoutineRuleForDay(week, weekKey, dayOffset, rule, "slot_auto_rt");
       });
     });
   }
