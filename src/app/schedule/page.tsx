@@ -95,7 +95,9 @@ import {
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -748,6 +750,8 @@ export default function SchedulePage() {
   const [analyticsWeekOffset, setAnalyticsWeekOffset] = useState<number>(0);
   const [selectedMonthPrefix, setSelectedMonthPrefix] = useState<string>(() => currentMonth());
   const [tasksSearchQuery, setTasksSearchQuery] = useState<string>("");
+  const [tasksCategoryFilter, setTasksCategoryFilter] = useState<string>("all");
+  const [monthlyVisibleLimit, setMonthlyVisibleLimit] = useState<number>(30);
   const [editingSlot, setEditingSlot] = useState<{
     slotId?: string; // if editing existing
     originalDate?: string;
@@ -2159,7 +2163,7 @@ export default function SchedulePage() {
     let totalCompletedThisWeek = 0;
     let totalSlotsThisWeek = 0;
 
-    const currentMonthPrefix = currentWeekKey.slice(0, 7);
+    const currentMonthPrefix = currentMonth();
     const thisWeekDateSet = new Set(weekDays.map((d) => d.dateStr));
 
     const monthlyCompletedList: {
@@ -2189,9 +2193,8 @@ export default function SchedulePage() {
             : [];
 
           slotsArr.forEach((s) => {
-            // Work and routine blocks are fixed anchors, not actionable tasks to complete
-            const isFixed = s.type === "work" || s.type === "routine";
-            if (isFixed) return;
+            // Work shifts and routine blocks are fixed anchors, not actionable tasks to complete
+            if (isFixedScheduleSlot(s)) return;
 
             if (isThisWeek) totalSlotsThisWeek++;
             if (s.completed) {
@@ -2417,8 +2420,7 @@ export default function SchedulePage() {
       Object.values(prevSlots).forEach((slotVal) => {
         const arr = Array.isArray(slotVal) ? slotVal : slotVal ? [slotVal as any] : [];
         arr.forEach((s) => {
-          const isFixed = s.type === "work" || s.type === "routine";
-          if (isFixed) return;
+          if (isFixedScheduleSlot(s)) return;
           if (s.completed) prevCompleted++;
         });
       });
@@ -2504,31 +2506,57 @@ export default function SchedulePage() {
     };
   }, [selectedAnalyticsWeekData, selectedAnalyticsWeekDays, prevAnalyticsWeekData, prevAnalyticsWeekKey]);
 
-  // Available months list for monthly completed tasks
-  const availableMonthsList = useMemo(() => {
+  // Available months list & per-month completed counts (excluding fixed routine/work blocks)
+  const { availableMonthsList, availableMonthsGroupedByYear, monthlyCountsByPrefix } = useMemo(() => {
     const set = new Set<string>();
+    const counts: Record<string, number> = {};
     const curr = currentMonth();
     set.add(curr);
 
     const d = new Date();
     d.setMonth(d.getMonth() - 1);
-    const prevM = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    set.add(prevM);
+    set.add(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
 
     const d2 = new Date();
     d2.setMonth(d2.getMonth() - 2);
-    const prev2M = `${d2.getFullYear()}-${String(d2.getMonth() + 1).padStart(2, "0")}`;
-    set.add(prev2M);
+    set.add(`${d2.getFullYear()}-${String(d2.getMonth() + 1).padStart(2, "0")}`);
 
     Object.values(state.weeklySchedules || {}).forEach((wk) => {
-      if (wk.slots) {
-        Object.keys(wk.slots).forEach((dateStr) => {
-          if (dateStr.length >= 7) set.add(dateStr.slice(0, 7));
+      if (!wk.slots) return;
+      Object.entries(wk.slots).forEach(([dateStr, hourSlots]) => {
+        if (dateStr.length < 7) return;
+        const mPrefix = dateStr.slice(0, 7);
+        set.add(mPrefix);
+
+        Object.values(hourSlots || {}).forEach((slotVal) => {
+          const slotsArr: WeeklyScheduleSlot[] = Array.isArray(slotVal)
+            ? slotVal
+            : slotVal
+            ? [slotVal as any]
+            : [];
+          slotsArr.forEach((s) => {
+            if (s.completed && !isFixedScheduleSlot(s)) {
+              counts[mPrefix] = (counts[mPrefix] || 0) + 1;
+            }
+          });
         });
-      }
+      });
     });
 
-    return Array.from(set).sort().reverse();
+    const sorted = Array.from(set).sort().reverse();
+    const byYear: Record<string, string[]> = {};
+    sorted.forEach((mPrefix) => {
+      const yr = mPrefix.slice(0, 4);
+      if (!byYear[yr]) byYear[yr] = [];
+      byYear[yr].push(mPrefix);
+    });
+
+    const grouped = Object.entries(byYear).sort((a, b) => (a[0] < b[0] ? 1 : -1));
+    return {
+      availableMonthsList: sorted,
+      availableMonthsGroupedByYear: grouped,
+      monthlyCountsByPrefix: counts,
+    };
   }, [state.weeklySchedules]);
 
   const monthNameFromPrefix = (prefix: string) => {
@@ -2550,6 +2578,7 @@ export default function SchedulePage() {
     }[] = [];
 
     const categoryCounts: Record<string, number> = {};
+    let fixedCompletedCount = 0;
 
     Object.values(state.weeklySchedules || {}).forEach((wk) => {
       if (!wk.slots) return;
@@ -2565,18 +2594,22 @@ export default function SchedulePage() {
             : [];
 
           slotsArr.forEach((s) => {
-            if (s.completed) {
-              list.push({
-                id: s.id,
-                title: s.title,
-                date: dateStr,
-                hour: h,
-                timeLabel: s.timeLabel,
-                type: s.type,
-                color: s.color,
-              });
-              categoryCounts[s.type] = (categoryCounts[s.type] || 0) + 1;
+            if (!s.completed) return;
+            // Match completedStats & Energy Balance: keep fixed anchors separate from actionable completed tasks
+            if (isFixedScheduleSlot(s)) {
+              fixedCompletedCount++;
+              return;
             }
+            list.push({
+              id: s.id,
+              title: s.title,
+              date: dateStr,
+              hour: h,
+              timeLabel: s.timeLabel,
+              type: s.type,
+              color: s.color,
+            });
+            categoryCounts[s.type] = (categoryCounts[s.type] || 0) + 1;
           });
         });
       });
@@ -2584,17 +2617,25 @@ export default function SchedulePage() {
 
     list.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.hour < b.hour ? 1 : -1));
 
+    const categoryFiltered =
+      tasksCategoryFilter === "all"
+        ? list
+        : list.filter((item) => item.type === tasksCategoryFilter);
+
     const filteredList = tasksSearchQuery.trim()
-      ? list.filter((item) => item.title.toLowerCase().includes(tasksSearchQuery.toLowerCase()))
-      : list;
+      ? categoryFiltered.filter((item) => item.title.toLowerCase().includes(tasksSearchQuery.toLowerCase()))
+      : categoryFiltered;
 
     return {
       totalCompleted: list.length,
       totalXp: list.length * 15,
+      fixedCompletedCount,
       categoryCounts,
+      totalFiltered: filteredList.length,
       tasks: filteredList,
+      visibleTasks: filteredList.slice(0, monthlyVisibleLimit),
     };
-  }, [state.weeklySchedules, selectedMonthPrefix, tasksSearchQuery]);
+  }, [state.weeklySchedules, selectedMonthPrefix, tasksSearchQuery, tasksCategoryFilter, monthlyVisibleLimit]);
 
   // Copy schedule as formatted text
   const handleCopyTextSchedule = () => {
@@ -8241,55 +8282,125 @@ export default function SchedulePage() {
           )}
 
           {/* TAB 2: MONTHLY COMPLETED TASKS */}
-          {analyticsTab === "tasks" && (
+          {analyticsTab === "tasks" && (() => {
+            const currentMonthIdx = availableMonthsList.indexOf(selectedMonthPrefix);
+            const hasPrevMonth = currentMonthIdx !== -1 && currentMonthIdx < availableMonthsList.length - 1;
+            const hasNextMonth = currentMonthIdx > 0;
+            const selectMonth = (mPrefix: string) => {
+              setSelectedMonthPrefix(mPrefix);
+              setTasksCategoryFilter("all");
+              setMonthlyVisibleLimit(30);
+            };
+
+            return (
             <div className="flex flex-col gap-3.5 py-2">
-              {/* Month Selector Bar */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white/[0.02] border border-white/10 rounded-xl p-2.5">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs font-bold text-zinc-400 ms-1 shrink-0">اختر الشهر:</span>
-                  {availableMonthsList.map((mPrefix) => {
-                    const isSelected = selectedMonthPrefix === mPrefix;
-                    return (
-                      <button
-                        key={mPrefix}
-                        type="button"
-                        onClick={() => setSelectedMonthPrefix(mPrefix)}
-                        className={cn(
-                          "rounded-lg px-3 py-1.5 text-xs font-bold transition shrink-0",
-                          isSelected
-                            ? "bg-emerald-600 text-white shadow-md shadow-emerald-950/40"
-                            : "bg-white/[0.04] text-zinc-400 hover:text-white hover:bg-white/10 border border-white/5"
-                        )}
-                      >
-                        {monthNameFromPrefix(mPrefix)}
-                      </button>
-                    );
-                  })}
+              {/* Month Selector Bar (Compact Arrows + Year-Grouped Dropdown) */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white/[0.02] border border-white/10 rounded-xl p-2.5">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-xs font-bold text-zinc-400 ms-1 shrink-0">الشهر:</span>
+                  <button
+                    type="button"
+                    disabled={!hasPrevMonth}
+                    onClick={() => hasPrevMonth && selectMonth(availableMonthsList[currentMonthIdx + 1])}
+                    title="الشهر السابق"
+                    className="grid size-8 place-items-center rounded-lg border border-white/10 bg-white/[0.04] text-zinc-300 hover:text-white hover:bg-white/10 transition disabled:opacity-30 disabled:pointer-events-none shrink-0"
+                  >
+                    <ChevronRight className="size-4" />
+                  </button>
+
+                  <Select
+                    value={selectedMonthPrefix}
+                    onValueChange={(val) => {
+                      if (val) selectMonth(val);
+                    }}
+                  >
+                    <SelectTrigger className="h-8 min-w-[185px] bg-black/40 border-emerald-500/30 text-xs font-bold text-white">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-[#12111d] border-white/15 text-right max-h-72">
+                      {availableMonthsGroupedByYear.map(([year, monthsInYear]) => (
+                        <SelectGroup key={year}>
+                          <SelectLabel className="text-[0.65rem] font-black text-emerald-400/90 px-2 py-1">
+                            سنة {year}
+                          </SelectLabel>
+                          {monthsInYear.map((mPrefix) => (
+                            <SelectItem key={mPrefix} value={mPrefix} className="text-xs font-medium">
+                              📅 {monthNameFromPrefix(mPrefix)} ({monthlyCountsByPrefix[mPrefix] || 0})
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      ))}
+                    </SelectContent>
+                  </Select>
+
+                  <button
+                    type="button"
+                    disabled={!hasNextMonth}
+                    onClick={() => hasNextMonth && selectMonth(availableMonthsList[currentMonthIdx - 1])}
+                    title="الشهر التالي"
+                    className="grid size-8 place-items-center rounded-lg border border-white/10 bg-white/[0.04] text-zinc-300 hover:text-white hover:bg-white/10 transition disabled:opacity-30 disabled:pointer-events-none shrink-0"
+                  >
+                    <ChevronLeft className="size-4" />
+                  </button>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                   <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 text-xs font-mono font-bold text-emerald-300">
                     {monthlyData.totalCompleted} مهمة مكتملة
                   </span>
                   <span className="rounded-full bg-purple-500/15 border border-purple-500/30 px-2.5 py-0.5 text-xs font-mono font-bold text-purple-300">
                     +{monthlyData.totalXp} XP
                   </span>
+                  {monthlyData.fixedCompletedCount > 0 && (
+                    <span
+                      title="خانات الروتين والدوام الثابت لا تُحتسب ضمن عداد المهام المرنة أو الـ XP"
+                      className="rounded-full bg-white/[0.04] border border-white/10 px-2 py-0.5 text-[0.62rem] font-mono text-zinc-400"
+                    >
+                      +{monthlyData.fixedCompletedCount} روتين ثابت
+                    </span>
+                  )}
                 </div>
               </div>
 
-              {/* Category Breakdown Chips */}
+              {/* Interactive Category Filter Chips */}
               {Object.keys(monthlyData.categoryCounts).length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5 p-2 bg-black/40 rounded-xl border border-white/5">
                   <span className="text-[0.62rem] font-bold text-zinc-400">توزيع منجزات {monthNameFromPrefix(selectedMonthPrefix)}:</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTasksCategoryFilter("all");
+                      setMonthlyVisibleLimit(30);
+                    }}
+                    className={cn(
+                      "rounded-full border px-2.5 py-0.5 text-[0.65rem] font-bold transition cursor-pointer",
+                      tasksCategoryFilter === "all"
+                        ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-200"
+                        : "bg-white/[0.04] border-white/10 text-zinc-400 hover:text-white"
+                    )}
+                  >
+                    الكل ({monthlyData.totalCompleted})
+                  </button>
                   {Object.entries(monthlyData.categoryCounts).map(([catKey, count]) => {
                     const meta = BLOCK_TYPES[catKey as ScheduleBlockType];
+                    const isActive = tasksCategoryFilter === catKey;
                     return (
-                      <span
+                      <button
                         key={catKey}
-                        className="rounded-full bg-white/[0.04] border border-white/10 px-2 py-0.5 text-[0.65rem] text-zinc-300 font-medium"
+                        type="button"
+                        onClick={() => {
+                          setTasksCategoryFilter(isActive ? "all" : catKey);
+                          setMonthlyVisibleLimit(30);
+                        }}
+                        className={cn(
+                          "rounded-full border px-2 py-0.5 text-[0.65rem] font-medium transition cursor-pointer",
+                          isActive
+                            ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-200 font-bold"
+                            : "bg-white/[0.04] border-white/10 text-zinc-300 hover:bg-white/[0.08]"
+                        )}
                       >
                         {meta?.label || catKey}: <strong>{count}</strong>
-                      </span>
+                      </button>
                     );
                   })}
                 </div>
@@ -8299,14 +8410,20 @@ export default function SchedulePage() {
               <div className="relative">
                 <Input
                   value={tasksSearchQuery}
-                  onChange={(e) => setTasksSearchQuery(e.target.value)}
+                  onChange={(e) => {
+                    setTasksSearchQuery(e.target.value);
+                    setMonthlyVisibleLimit(30);
+                  }}
                   placeholder={`ابحث في مهام ${monthNameFromPrefix(selectedMonthPrefix)}...`}
                   className="h-8.5 bg-black/40 border-white/10 text-xs text-white pr-3 pl-8"
                 />
                 {tasksSearchQuery && (
                   <button
                     type="button"
-                    onClick={() => setTasksSearchQuery("")}
+                    onClick={() => {
+                      setTasksSearchQuery("");
+                      setMonthlyVisibleLimit(30);
+                    }}
                     className="absolute left-2.5 top-2 text-zinc-500 hover:text-white text-xs"
                   >
                     ✕
@@ -8314,51 +8431,64 @@ export default function SchedulePage() {
                 )}
               </div>
 
-              {/* Tasks List */}
+              {/* Tasks List (Paginated cleanly for long-term scalability) */}
               <div className="max-h-72 overflow-y-auto thin-scrollbar rounded-xl border border-white/10 bg-black/30 p-2 space-y-1.5">
-                {monthlyData.tasks.length === 0 ? (
+                {monthlyData.totalFiltered === 0 ? (
                   <div className="py-8 text-center text-xs text-zinc-500">
-                    {tasksSearchQuery
-                      ? "لا توجد مهام تطابق البحث في هذا الشهر"
+                    {tasksSearchQuery || tasksCategoryFilter !== "all"
+                      ? "لا توجد مهام تطابق الفلتر أو البحث في هذا الشهر"
                       : `لم تسجل مهام منجزة في ${monthNameFromPrefix(selectedMonthPrefix)} حتى الآن.`}
                   </div>
                 ) : (
-                  monthlyData.tasks.map((item) => {
-                    const bMeta = BLOCK_TYPES[item.type];
-                    return (
-                      <div
-                        key={item.id}
-                        className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-white/5 bg-white/[0.02] hover:bg-white/[0.04] transition"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden">
-                          <span className="size-6 rounded-md bg-emerald-500/20 text-emerald-300 grid place-items-center shrink-0">
-                            <Check className="size-3.5 stroke-[3]" />
-                          </span>
-                          <div className="flex flex-col min-w-0 flex-1 overflow-hidden">
-                            <span className="text-xs font-bold text-zinc-100 truncate" title={item.title}>{item.title}</span>
-                            <div className="flex items-center gap-1.5 text-[0.62rem] text-zinc-400 font-mono mt-0.5">
-                              <span>{item.date}</span>
-                              <span>•</span>
-                              <span>{item.timeLabel || `ساعة ${formatHourArabic(item.hour)}`}</span>
+                  <>
+                    {monthlyData.visibleTasks.map((item) => {
+                      const bMeta = BLOCK_TYPES[item.type];
+                      return (
+                        <div
+                          key={item.id}
+                          className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-white/5 bg-white/[0.02] hover:bg-white/[0.04] transition"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden">
+                            <span className="size-6 rounded-md bg-emerald-500/20 text-emerald-300 grid place-items-center shrink-0">
+                              <Check className="size-3.5 stroke-[3]" />
+                            </span>
+                            <div className="flex flex-col min-w-0 flex-1 overflow-hidden">
+                              <span className="text-xs font-bold text-zinc-100 truncate" title={item.title}>{item.title}</span>
+                              <div className="flex items-center gap-1.5 text-[0.62rem] text-zinc-400 font-mono mt-0.5">
+                                <span>{item.date}</span>
+                                <span>•</span>
+                                <span>{item.timeLabel || `ساعة ${formatHourArabic(item.hour)}`}</span>
+                              </div>
                             </div>
                           </div>
-                        </div>
 
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <span className="rounded bg-white/[0.05] border border-white/10 px-1.5 py-0.5 text-[0.6rem] text-zinc-300">
-                            {bMeta?.label || item.type}
-                          </span>
-                          <span className="rounded bg-purple-500/15 border border-purple-500/30 px-1.5 py-0.5 text-[0.6rem] font-bold text-purple-300 font-mono">
-                            +15 XP
-                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span className="rounded bg-white/[0.05] border border-white/10 px-1.5 py-0.5 text-[0.6rem] text-zinc-300">
+                              {bMeta?.label || item.type}
+                            </span>
+                            <span className="rounded bg-purple-500/15 border border-purple-500/30 px-1.5 py-0.5 text-[0.6rem] font-bold text-purple-300 font-mono">
+                              +15 XP
+                            </span>
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })
+                      );
+                    })}
+
+                    {monthlyData.totalFiltered > monthlyVisibleLimit && (
+                      <button
+                        type="button"
+                        onClick={() => setMonthlyVisibleLimit((prev) => prev + 30)}
+                        className="w-full mt-1 py-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-200 text-xs font-bold transition cursor-pointer"
+                      >
+                        عرض {Math.min(30, monthlyData.totalFiltered - monthlyVisibleLimit)} مهمة إضافية (متبقي {monthlyData.totalFiltered - monthlyVisibleLimit})
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             </div>
-          )}
+            );
+          })()}
 
           {/* TAB 3: REFLECTION & MISSED TASKS ANALYSIS */}
           {analyticsTab === "reflection" && (() => {

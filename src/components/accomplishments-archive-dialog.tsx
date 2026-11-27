@@ -30,6 +30,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
 const CATEGORY_META: Record<
@@ -99,6 +106,9 @@ export function AccomplishmentsArchiveDialog({
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [expandedMonths, setExpandedMonths] = useState<Record<string, boolean>>({});
+  const [expandedYears, setExpandedYears] = useState<Record<number, boolean>>({});
+  const [monthVisibleLimits, setMonthVisibleLimits] = useState<Record<string, number>>({});
+  const [streamVisibleLimit, setStreamVisibleLimit] = useState<number>(30);
 
   const archive = useMemo(() => getAllAccomplishmentsArchive(state), [state]);
 
@@ -130,24 +140,44 @@ export function AccomplishmentsArchiveDialog({
       .filter((m) => m.count > 0);
   }, [archive.months, categoryFilter, searchQuery]);
 
+  // Group filtered months by year (newest year first) for multi-year scalability
+  const monthsByYear = useMemo(() => {
+    const groups: { year: number; totalCount: number; months: typeof filteredMonths }[] = [];
+    const byYear = new Map<number, typeof filteredMonths>();
+    for (const m of filteredMonths) {
+      const arr = byYear.get(m.year) || [];
+      arr.push(m);
+      byYear.set(m.year, arr);
+    }
+    const yearsSorted = Array.from(byYear.keys()).sort((a, b) => b - a);
+    for (const year of yearsSorted) {
+      const months = byYear.get(year)!;
+      const totalCount = months.reduce((acc, m) => acc + m.count, 0);
+      groups.push({ year, totalCount, months });
+    }
+    return groups;
+  }, [filteredMonths]);
+
   // All filtered stream items
   const filteredStream = useMemo(() => {
     return archive.allAccomplishments.filter(matchesFilter);
   }, [archive.allAccomplishments, categoryFilter, searchQuery]);
 
-  const toggleMonth = (key: string) => {
+  const toggleMonth = (key: string, currentExpanded: boolean) => {
     setExpandedMonths((prev) => ({
       ...prev,
-      [key]: !prev[key],
+      [key]: !currentExpanded,
     }));
   };
 
-  // Auto-expand first month if not set
-  useMemo(() => {
-    if (archive.months.length > 0 && Object.keys(expandedMonths).length === 0) {
-      setExpandedMonths({ [archive.months[0].monthKey]: true });
-    }
-  }, [archive.months]);
+  const toggleYear = (year: number, currentExpanded: boolean) => {
+    setExpandedYears((prev) => ({
+      ...prev,
+      [year]: !currentExpanded,
+    }));
+  };
+
+  const isFilteringActive = Boolean(searchQuery.trim() || categoryFilter !== "all");
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -225,70 +255,71 @@ export function AccomplishmentsArchiveDialog({
             </div>
           </div>
 
-          {/* Filter Bar */}
+          {/* Filter Bar: Search + Clean Category Dropdown */}
           <div className="mt-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
             <div className="relative flex-1">
               <Search className="pointer-events-none absolute right-3 top-2.5 size-3.5 text-zinc-500" />
               <Input
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setStreamVisibleLimit(30);
+                  setMonthVisibleLimits({});
+                }}
                 placeholder="ابحث في عناوين الإنجازات أو التواريخ..."
-                className="h-8 pr-9 pl-3 text-xs bg-black/40 border-white/10"
+                className="h-8.5 pr-9 pl-7 text-xs bg-black/40 border-white/10"
               />
               {searchQuery && (
                 <button
-                  onClick={() => setSearchQuery("")}
-                  className="absolute left-2.5 top-2 size-4 text-zinc-500 hover:text-white"
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setStreamVisibleLimit(30);
+                    setMonthVisibleLimits({});
+                  }}
+                  className="absolute left-2.5 top-2.5 size-4 text-zinc-500 hover:text-white"
                 >
                   <X className="size-3.5" />
                 </button>
               )}
             </div>
 
-            {/* Category Select Pills */}
-            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5">
-              <button
-                type="button"
-                onClick={() => setCategoryFilter("all")}
-                className={cn(
-                  "rounded-lg px-2.5 py-1 text-[0.68rem] font-bold shrink-0 transition border",
-                  categoryFilter === "all"
-                    ? "bg-white/15 text-white border-white/20"
-                    : "bg-white/[0.02] text-zinc-400 border-white/5 hover:text-white"
-                )}
-              >
-                الكل
-              </button>
-              {Object.entries(CATEGORY_META).map(([key, meta]) => {
-                const count = archive.categoryTotals[key] || 0;
-                if (count === 0) return null;
-                const active = categoryFilter === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setCategoryFilter(active ? "all" : key)}
-                    className={cn(
-                      "flex items-center gap-1 rounded-lg px-2 py-1 text-[0.68rem] font-bold shrink-0 transition border",
-                      active
-                        ? cn(meta.bg, meta.text, meta.border)
-                        : "bg-white/[0.02] text-zinc-400 border-white/5 hover:text-white"
-                    )}
-                  >
-                    <span>{meta.icon}</span>
-                    <span>{meta.label}</span>
-                    <span className="font-mono text-[0.6rem] opacity-75">({count})</span>
-                  </button>
-                );
-              })}
-            </div>
+            {/* Category Dropdown (Option A: Zero horizontal overflow, all categories cleanly accessible) */}
+            <Select
+              value={categoryFilter}
+              onValueChange={(val) => {
+                if (val) {
+                  setCategoryFilter(val);
+                  setStreamVisibleLimit(30);
+                  setMonthVisibleLimits({});
+                }
+              }}
+            >
+              <SelectTrigger className="h-8.5 w-full sm:w-56 bg-black/40 border-white/10 text-xs font-bold text-zinc-200 shrink-0">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="bg-[#12111d] border-white/15 text-right max-h-72">
+                <SelectItem value="all" className="text-xs font-bold">
+                  🏆 كل الفئات ({archive.totalCount})
+                </SelectItem>
+                {Object.entries(CATEGORY_META).map(([key, meta]) => {
+                  const count = archive.categoryTotals[key] || 0;
+                  if (count === 0) return null;
+                  return (
+                    <SelectItem key={key} value={key} className="text-xs font-medium">
+                      {meta.icon} {meta.label} ({count})
+                    </SelectItem>
+                  );
+                })}
+              </SelectContent>
+            </Select>
           </div>
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto thin-scrollbar p-6 space-y-4">
+        <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-6 space-y-4">
           {viewMode === "monthly" ? (
-            /* Monthly Breakdown View */
+            /* Monthly Breakdown View (with Multi-Year Grouping & Per-Month Pagination) */
             filteredMonths.length === 0 ? (
               <div className="py-12 text-center">
                 <FolderOpen className="mx-auto size-10 text-zinc-600 mb-2" />
@@ -296,131 +327,187 @@ export function AccomplishmentsArchiveDialog({
                 <p className="text-xs text-zinc-500 mt-1">جرّب تغيير كلمات البحث أو اختيار فئة أخرى.</p>
               </div>
             ) : (
-              <div className="space-y-3">
-                {filteredMonths.map((m) => {
-                  const isExpanded = expandedMonths[m.monthKey] ?? false;
-                  return (
-                    <div
-                      key={m.monthKey}
-                      className="overflow-hidden rounded-2xl border border-white/8 bg-white/[0.02] transition hover:border-white/15"
-                    >
-                      {/* Month Card Header */}
-                      <button
-                        type="button"
-                        onClick={() => toggleMonth(m.monthKey)}
-                        className="flex w-full items-center justify-between p-4 text-start transition hover:bg-white/[0.02]"
-                      >
-                        <div className="flex items-center gap-3">
-                          <div className="grid size-9 place-items-center rounded-xl border border-white/10 bg-white/5 text-amber-400 font-bold text-xs">
-                            <Calendar className="size-4" />
-                          </div>
-                          <div>
-                            <div className="text-sm font-black text-white flex items-center gap-2">
-                              <span>{m.monthName}</span>
-                              <Badge variant="outline" className="text-[0.65rem] border-white/10 bg-white/5 font-mono text-zinc-300">
-                                {m.count} إنجاز
-                              </Badge>
-                            </div>
-                            <div className="text-[0.7rem] text-zinc-400 mt-0.5">
-                              {m.activeDaysCount} يوماً نشطاً خلال هذا الشهر
-                            </div>
-                          </div>
-                        </div>
+              <div className="space-y-4">
+                {monthsByYear.map((yearGroup, yearIdx) => {
+                  const showYearWrapper = monthsByYear.length > 1;
+                  const isYearExpanded = isFilteringActive
+                    ? true
+                    : (expandedYears[yearGroup.year] ?? (yearIdx === 0));
 
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs text-zinc-400 font-mono">
-                            {isExpanded ? "طي" : "عرض التفاصيل"}
-                          </span>
-                          {isExpanded ? (
-                            <ChevronUp className="size-4 text-zinc-400" />
-                          ) : (
-                            <ChevronDown className="size-4 text-zinc-400" />
-                          )}
-                        </div>
-                      </button>
+                  const monthCards = (
+                    <div className="space-y-3">
+                      {yearGroup.months.map((m, monthIdx) => {
+                        const defaultExpanded = isFilteringActive || (yearIdx === 0 && monthIdx === 0);
+                        const isExpanded = expandedMonths[m.monthKey] ?? defaultExpanded;
+                        const visibleLimit = monthVisibleLimits[m.monthKey] || 25;
+                        const visibleItems = m.items.slice(0, visibleLimit);
 
-                      {/* Expanded Accomplishments for this month */}
-                      <AnimatePresence>
-                        {isExpanded && (
-                          <motion.div
-                            initial={{ height: 0, opacity: 0 }}
-                            animate={{ height: "auto", opacity: 1 }}
-                            exit={{ height: 0, opacity: 0 }}
-                            transition={{ duration: 0.2 }}
-                            className="border-t border-white/5 bg-black/30 p-3 sm:p-4 space-y-2"
+                        return (
+                          <div
+                            key={m.monthKey}
+                            className="overflow-hidden rounded-2xl border border-white/8 bg-white/[0.02] transition hover:border-white/15"
                           >
-                            {m.items.map((item) => {
-                              const meta = CATEGORY_META[item.category] || CATEGORY_META.manual;
-                              return (
-                                <div
-                                  key={item.id}
-                                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-white/5 bg-white/[0.02] p-3 text-start transition hover:bg-white/[0.04] hover:border-white/10"
-                                >
-                                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                                    <div
-                                      className={cn(
-                                        "mt-0.5 grid size-6 shrink-0 place-items-center rounded-lg border text-xs",
-                                        meta.bg,
-                                        meta.text,
-                                        meta.border
-                                      )}
-                                    >
-                                      <span>{meta.icon}</span>
-                                    </div>
-                                    <div className="min-w-0 flex-1">
-                                      <p className="break-words whitespace-normal text-xs font-bold leading-relaxed text-zinc-100">
-                                        {item.title}
-                                      </p>
-                                      <div className="mt-1 flex flex-wrap items-center gap-2 text-[0.65rem] text-zinc-400">
-                                        <span className="font-mono text-zinc-400">{item.date}</span>
-                                        {item.time && (
-                                          <span className="flex items-center gap-1 font-mono text-zinc-400">
-                                            <Clock className="size-2.5" />
-                                            {item.time.slice(11, 16)}
-                                          </span>
-                                        )}
-                                        <span className="text-zinc-600">•</span>
-                                        <span>{item.source}</span>
-                                      </div>
-                                    </div>
+                            {/* Month Card Header */}
+                            <button
+                              type="button"
+                              onClick={() => toggleMonth(m.monthKey, isExpanded)}
+                              className="flex w-full items-center justify-between p-4 text-start transition hover:bg-white/[0.02]"
+                            >
+                              <div className="flex items-center gap-3">
+                                <div className="grid size-9 place-items-center rounded-xl border border-white/10 bg-white/5 text-amber-400 font-bold text-xs">
+                                  <Calendar className="size-4" />
+                                </div>
+                                <div>
+                                  <div className="text-sm font-black text-white flex items-center gap-2">
+                                    <span>{m.monthName}</span>
+                                    <Badge variant="outline" className="text-[0.65rem] border-white/10 bg-white/5 font-mono text-zinc-300">
+                                      {m.count} إنجاز
+                                    </Badge>
                                   </div>
-
-                                  <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
-                                    <span
-                                      className={cn(
-                                        "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[0.62rem] font-bold",
-                                        meta.bg,
-                                        meta.text,
-                                        meta.border
-                                      )}
-                                    >
-                                      {item.categoryLabel}
-                                    </span>
-                                    <button
-                                      type="button"
-                                      title="حذف والتراجع عن الإنجاز"
-                                      onClick={() => {
-                                        actions.deleteAccomplishment(item.id);
-                                        toast.success("تم الحذف والتراجع عن الإنجاز");
-                                      }}
-                                      className="rounded-lg p-1 text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition opacity-80"
-                                    >
-                                      <Trash2 className="size-3.5" />
-                                    </button>
+                                  <div className="text-[0.7rem] text-zinc-400 mt-0.5">
+                                    {m.activeDaysCount} يوماً نشطاً خلال هذا الشهر
                                   </div>
                                 </div>
-                              );
-                            })}
-                          </motion.div>
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs text-zinc-400 font-mono">
+                                  {isExpanded ? "طي" : "عرض التفاصيل"}
+                                </span>
+                                {isExpanded ? (
+                                  <ChevronUp className="size-4 text-zinc-400" />
+                                ) : (
+                                  <ChevronDown className="size-4 text-zinc-400" />
+                                )}
+                              </div>
+                            </button>
+
+                            {/* Expanded Accomplishments for this month */}
+                            <AnimatePresence>
+                              {isExpanded && (
+                                <motion.div
+                                  initial={{ height: 0, opacity: 0 }}
+                                  animate={{ height: "auto", opacity: 1 }}
+                                  exit={{ height: 0, opacity: 0 }}
+                                  transition={{ duration: 0.2 }}
+                                  className="border-t border-white/5 bg-black/30 p-3 sm:p-4 space-y-2"
+                                >
+                                  {visibleItems.map((item) => {
+                                    const meta = CATEGORY_META[item.category] || CATEGORY_META.manual;
+                                    return (
+                                      <div
+                                        key={item.id}
+                                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-white/5 bg-white/[0.02] p-3 text-start transition hover:bg-white/[0.04] hover:border-white/10"
+                                      >
+                                        <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                                          <div
+                                            className={cn(
+                                              "mt-0.5 grid size-6 shrink-0 place-items-center rounded-lg border text-xs",
+                                              meta.bg,
+                                              meta.text,
+                                              meta.border
+                                            )}
+                                          >
+                                            <span>{meta.icon}</span>
+                                          </div>
+                                          <div className="min-w-0 flex-1">
+                                            <p className="break-words whitespace-normal text-xs font-bold leading-relaxed text-zinc-100">
+                                              {item.title}
+                                            </p>
+                                            <div className="mt-1 flex flex-wrap items-center gap-2 text-[0.65rem] text-zinc-400">
+                                              <span className="font-mono text-zinc-400">{item.date}</span>
+                                              {item.time && (
+                                                <span className="flex items-center gap-1 font-mono text-zinc-400">
+                                                  <Clock className="size-2.5" />
+                                                  {item.time.slice(11, 16)}
+                                                </span>
+                                              )}
+                                              <span className="text-zinc-600">•</span>
+                                              <span>{item.source}</span>
+                                            </div>
+                                          </div>
+                                        </div>
+
+                                        <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                                          <span
+                                            className={cn(
+                                              "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[0.62rem] font-bold",
+                                              meta.bg,
+                                              meta.text,
+                                              meta.border
+                                            )}
+                                          >
+                                            {item.categoryLabel}
+                                          </span>
+                                          <button
+                                            type="button"
+                                            title="حذف والتراجع عن الإنجاز"
+                                            onClick={() => {
+                                              actions.deleteAccomplishment(item.id);
+                                              toast.success("تم الحذف والتراجع عن الإنجاز");
+                                            }}
+                                            className="rounded-lg p-1 text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition opacity-80"
+                                          >
+                                            <Trash2 className="size-3.5" />
+                                          </button>
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+
+                                  {m.items.length > visibleLimit && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setMonthVisibleLimits((prev) => ({
+                                          ...prev,
+                                          [m.monthKey]: visibleLimit + 25,
+                                        }))
+                                      }
+                                      className="w-full py-2 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 text-xs font-bold transition cursor-pointer"
+                                    >
+                                      عرض {Math.min(25, m.items.length - visibleLimit)} إنجاز إضافي (متبقي {m.items.length - visibleLimit})
+                                    </button>
+                                  )}
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+
+                  if (!showYearWrapper) return <div key={yearGroup.year}>{monthCards}</div>;
+
+                  return (
+                    <div key={yearGroup.year} className="space-y-2.5">
+                      <button
+                        type="button"
+                        onClick={() => toggleYear(yearGroup.year, isYearExpanded)}
+                        className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-xs font-black text-zinc-200 hover:bg-white/[0.06] transition"
+                      >
+                        <span className="flex items-center gap-2">
+                          <FolderOpen className="size-4 text-amber-400" />
+                          <span>أرشيف سنة {yearGroup.year}</span>
+                          <Badge variant="outline" className="border-amber-500/30 bg-amber-500/10 text-amber-300 text-[0.62rem] font-mono">
+                            {yearGroup.months.length} شهر • {yearGroup.totalCount} إنجاز
+                          </Badge>
+                        </span>
+                        {isYearExpanded ? (
+                          <ChevronUp className="size-4 text-zinc-400" />
+                        ) : (
+                          <ChevronDown className="size-4 text-zinc-400" />
                         )}
-                      </AnimatePresence>
+                      </button>
+                      {isYearExpanded && monthCards}
                     </div>
                   );
                 })}
               </div>
             )
           ) : (
-            /* All-Time Stream View */
+            /* All-Time Stream View (Paginated cleanly) */
             filteredStream.length === 0 ? (
               <div className="py-12 text-center">
                 <FolderOpen className="mx-auto size-10 text-zinc-600 mb-2" />
@@ -428,7 +515,7 @@ export function AccomplishmentsArchiveDialog({
               </div>
             ) : (
               <div className="space-y-2">
-                {filteredStream.map((item) => {
+                {filteredStream.slice(0, streamVisibleLimit).map((item) => {
                   const meta = CATEGORY_META[item.category] || CATEGORY_META.manual;
                   return (
                     <div
@@ -490,6 +577,16 @@ export function AccomplishmentsArchiveDialog({
                     </div>
                   );
                 })}
+
+                {filteredStream.length > streamVisibleLimit && (
+                  <button
+                    type="button"
+                    onClick={() => setStreamVisibleLimit((prev) => prev + 30)}
+                    className="w-full py-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 text-xs font-bold transition cursor-pointer"
+                  >
+                    عرض {Math.min(30, filteredStream.length - streamVisibleLimit)} إنجاز أقدم (متبقي {filteredStream.length - streamVisibleLimit})
+                  </button>
+                )}
               </div>
             )
           )}
