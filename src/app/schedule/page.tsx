@@ -8093,16 +8093,16 @@ export default function SchedulePage() {
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => setAnalyticsWeekOffset((prev) => prev - 1)}
-                    title="الأسبوع السابق"
+                    onClick={() => setAnalyticsWeekOffset((prev) => prev + 1)}
+                    title="الأسبوع التالي"
                     className="grid size-8 place-items-center rounded-lg border border-white/10 bg-white/[0.05] text-zinc-300 hover:text-white hover:bg-white/10 transition active:scale-95"
                   >
                     <ChevronRight className="size-4" />
                   </button>
                   <button
                     type="button"
-                    onClick={() => setAnalyticsWeekOffset((prev) => prev + 1)}
-                    title="الأسبوع التالي"
+                    onClick={() => setAnalyticsWeekOffset((prev) => prev - 1)}
+                    title="الأسبوع السابق"
                     className="grid size-8 place-items-center rounded-lg border border-white/10 bg-white/[0.05] text-zinc-300 hover:text-white hover:bg-white/10 transition active:scale-95"
                   >
                     <ChevronLeft className="size-4" />
@@ -8300,9 +8300,9 @@ export default function SchedulePage() {
                   <span className="text-xs font-bold text-zinc-400 ms-1 shrink-0">الشهر:</span>
                   <button
                     type="button"
-                    disabled={!hasPrevMonth}
-                    onClick={() => hasPrevMonth && selectMonth(availableMonthsList[currentMonthIdx + 1])}
-                    title="الشهر السابق"
+                    disabled={!hasNextMonth}
+                    onClick={() => hasNextMonth && selectMonth(availableMonthsList[currentMonthIdx - 1])}
+                    title="الشهر التالي"
                     className="grid size-8 place-items-center rounded-lg border border-white/10 bg-white/[0.04] text-zinc-300 hover:text-white hover:bg-white/10 transition disabled:opacity-30 disabled:pointer-events-none shrink-0"
                   >
                     <ChevronRight className="size-4" />
@@ -8335,9 +8335,9 @@ export default function SchedulePage() {
 
                   <button
                     type="button"
-                    disabled={!hasNextMonth}
-                    onClick={() => hasNextMonth && selectMonth(availableMonthsList[currentMonthIdx - 1])}
-                    title="الشهر التالي"
+                    disabled={!hasPrevMonth}
+                    onClick={() => hasPrevMonth && selectMonth(availableMonthsList[currentMonthIdx + 1])}
+                    title="الشهر السابق"
                     className="grid size-8 place-items-center rounded-lg border border-white/10 bg-white/[0.04] text-zinc-300 hover:text-white hover:bg-white/10 transition disabled:opacity-30 disabled:pointer-events-none shrink-0"
                   >
                     <ChevronLeft className="size-4" />
