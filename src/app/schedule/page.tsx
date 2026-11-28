@@ -699,18 +699,23 @@ export default function SchedulePage() {
     return continuations;
   };
 
-  // Date range label: e.g. "31 أكتوبر - 6 نوفمبر"
-  const weekRangeLabel = useMemo(() => {
-    if (weekDays.length < 7) return "";
-    const start = weekDays[0];
-    const end = weekDays[6];
-    const startMonth = ARABIC_MONTHS[start.monthNum - 1];
-    const endMonth = ARABIC_MONTHS[end.monthNum - 1];
-    if (start.monthNum === end.monthNum) {
-      return `${start.dayNum} - ${end.dayNum} ${startMonth}`;
-    }
-    return `${start.dayNum} ${startMonth} - ${end.dayNum} ${endMonth}`;
-  }, [weekDays]);
+  // Date range label in clear Arabic RTL: e.g. "من 28 نوفمبر إلى 4 ديسمبر"
+  const formatWeekRangeArabic = useCallback(
+    (days: { dayNum: number; monthNum: number }[]) => {
+      if (days.length < 7) return "";
+      const start = days[0];
+      const end = days[6];
+      const startMonth = ARABIC_MONTHS[start.monthNum - 1];
+      const endMonth = ARABIC_MONTHS[end.monthNum - 1];
+      if (start.monthNum === end.monthNum) {
+        return `من ${start.dayNum} إلى ${end.dayNum} ${startMonth}`;
+      }
+      return `من ${start.dayNum} ${startMonth} إلى ${end.dayNum} ${endMonth}`;
+    },
+    []
+  );
+
+  const weekRangeLabel = useMemo(() => formatWeekRangeArabic(weekDays), [weekDays, formatWeekRangeArabic]);
 
   // Current hour (for live highlighting of the active hour)
   const currentHour = new Date().getHours();
@@ -2321,17 +2326,10 @@ export default function SchedulePage() {
     });
   }, [selectedAnalyticsWeekKey]);
 
-  const selectedAnalyticsWeekRange = useMemo(() => {
-    if (selectedAnalyticsWeekDays.length < 7) return "";
-    const start = selectedAnalyticsWeekDays[0];
-    const end = selectedAnalyticsWeekDays[6];
-    const startMonth = ARABIC_MONTHS[start.monthNum - 1];
-    const endMonth = ARABIC_MONTHS[end.monthNum - 1];
-    if (start.monthNum === end.monthNum) {
-      return `${start.dayNum} - ${end.dayNum} ${startMonth}`;
-    }
-    return `${start.dayNum} ${startMonth} - ${end.dayNum} ${endMonth}`;
-  }, [selectedAnalyticsWeekDays]);
+  const selectedAnalyticsWeekRange = useMemo(
+    () => formatWeekRangeArabic(selectedAnalyticsWeekDays),
+    [selectedAnalyticsWeekDays, formatWeekRangeArabic]
+  );
 
   const selectedAnalyticsWeekData: WeeklyScheduleWeek = useMemo(() => {
     const existing = state.weeklySchedules?.[selectedAnalyticsWeekKey];
@@ -2993,20 +2991,20 @@ export default function SchedulePage() {
           </div>
         </div>
 
-        {/* Right: Date Range Navigator with < > */}
+        {/* Right: Date Range Navigator (RTL: > Previous / < Next matching table Sat -> Fri direction) */}
         <div className="flex items-center justify-between sm:justify-end gap-3 order-1 sm:order-2">
           <Button
             variant="ghost"
             size="icon"
-            onClick={nextWeek}
+            onClick={prevWeek}
             className="size-8 rounded-lg border border-white/10 hover:bg-white/10"
-            title="الأسبوع التالي"
+            title="الأسبوع السابق"
           >
             <ChevronRight className="size-4 text-zinc-200" />
           </Button>
 
           <div className="text-center sm:text-right">
-            <span className="text-base sm:text-lg font-black tracking-wide text-zinc-50 font-feature-latin">
+            <span className="text-base sm:text-lg font-black text-zinc-50" dir="rtl">
               {weekRangeLabel}
             </span>
           </div>
@@ -3014,9 +3012,9 @@ export default function SchedulePage() {
           <Button
             variant="ghost"
             size="icon"
-            onClick={prevWeek}
+            onClick={nextWeek}
             className="size-8 rounded-lg border border-white/10 hover:bg-white/10"
-            title="الأسبوع السابق"
+            title="الأسبوع التالي"
           >
             <ChevronLeft className="size-4 text-zinc-200" />
           </Button>
@@ -3079,7 +3077,7 @@ export default function SchedulePage() {
 
         <div className="flex flex-col items-end">
           <h1 className="text-base font-black text-white">الجدول الأسبوعي المخصص</h1>
-          <span className="text-xs font-bold text-amber-300 font-feature-latin mt-0.5">
+          <span className="text-xs font-bold text-amber-300 mt-0.5" dir="rtl">
             {weekRangeLabel}
           </span>
         </div>
@@ -4661,12 +4659,13 @@ export default function SchedulePage() {
                           {wd.name}
                         </span>
                         <span
+                          title={wd.dateStr}
                           className={cn(
-                            "font-mono text-[0.65rem] font-feature-latin print:text-zinc-400",
-                            wd.isToday ? "text-amber-200 font-bold" : "text-zinc-400"
+                            "text-[0.68rem] print:text-zinc-400",
+                            wd.isToday ? "text-amber-200 font-bold" : "text-zinc-400 font-medium"
                           )}
                         >
-                          {wd.dateStr}
+                          {wd.dayNum} {ARABIC_MONTHS[wd.monthNum - 1]}
                         </span>
                         {wd.isToday && (
                           <span className="print:hidden rounded-full bg-amber-400 text-black px-2 py-0.5 text-[0.58rem] font-black shadow-sm flex items-center gap-1 animate-pulse">
@@ -8316,21 +8315,21 @@ export default function SchedulePage() {
           {/* TAB 1: ENERGY & WEEKLY ANALYSIS */}
           {analyticsTab === "energy" && (
             <div className="flex flex-col gap-4 py-2">
-              {/* Week Navigation / Selector Bar */}
+              {/* Week Navigation / Selector Bar (RTL: > Previous / < Next) */}
               <div className="flex items-center justify-between bg-white/[0.02] border border-white/10 rounded-xl px-3 py-2">
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => setAnalyticsWeekOffset((prev) => prev + 1)}
-                    title="الأسبوع التالي"
+                    onClick={() => setAnalyticsWeekOffset((prev) => prev - 1)}
+                    title="الأسبوع السابق"
                     className="grid size-8 place-items-center rounded-lg border border-white/10 bg-white/[0.05] text-zinc-300 hover:text-white hover:bg-white/10 transition active:scale-95"
                   >
                     <ChevronRight className="size-4" />
                   </button>
                   <button
                     type="button"
-                    onClick={() => setAnalyticsWeekOffset((prev) => prev - 1)}
-                    title="الأسبوع السابق"
+                    onClick={() => setAnalyticsWeekOffset((prev) => prev + 1)}
+                    title="الأسبوع التالي"
                     className="grid size-8 place-items-center rounded-lg border border-white/10 bg-white/[0.05] text-zinc-300 hover:text-white hover:bg-white/10 transition active:scale-95"
                   >
                     <ChevronLeft className="size-4" />
@@ -8528,9 +8527,9 @@ export default function SchedulePage() {
                   <span className="text-xs font-bold text-zinc-400 ms-1 shrink-0">الشهر:</span>
                   <button
                     type="button"
-                    disabled={!hasNextMonth}
-                    onClick={() => hasNextMonth && selectMonth(availableMonthsList[currentMonthIdx - 1])}
-                    title="الشهر التالي"
+                    disabled={!hasPrevMonth}
+                    onClick={() => hasPrevMonth && selectMonth(availableMonthsList[currentMonthIdx + 1])}
+                    title="الشهر السابق"
                     className="grid size-8 place-items-center rounded-lg border border-white/10 bg-white/[0.04] text-zinc-300 hover:text-white hover:bg-white/10 transition disabled:opacity-30 disabled:pointer-events-none shrink-0"
                   >
                     <ChevronRight className="size-4" />
@@ -8567,9 +8566,9 @@ export default function SchedulePage() {
 
                   <button
                     type="button"
-                    disabled={!hasPrevMonth}
-                    onClick={() => hasPrevMonth && selectMonth(availableMonthsList[currentMonthIdx + 1])}
-                    title="الشهر السابق"
+                    disabled={!hasNextMonth}
+                    onClick={() => hasNextMonth && selectMonth(availableMonthsList[currentMonthIdx - 1])}
+                    title="الشهر التالي"
                     className="grid size-8 place-items-center rounded-lg border border-white/10 bg-white/[0.04] text-zinc-300 hover:text-white hover:bg-white/10 transition disabled:opacity-30 disabled:pointer-events-none shrink-0"
                   >
                     <ChevronLeft className="size-4" />
