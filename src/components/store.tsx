@@ -9,14 +9,11 @@ import {
   useRef,
   useState,
 } from "react";
+import { toast } from "sonner";
 import { BrainState } from "@/lib/types";
 import {
-  DB_KEY,
-  loadBrain,
-  saveBrain,
+  emptyBrain,
   migrate,
-  getDbKey,
-  hasMeaningfulData,
   StorageSnapshot,
 } from "@/lib/db";
 import * as actionsLib from "@/lib/actions";
@@ -62,76 +59,146 @@ export interface BrainContextValue {
 const BrainContext = createContext<BrainContextValue | null>(null);
 
 export function BrainProvider({ children }: { children: React.ReactNode }) {
-  const { user } = useAuth();
+  const { user, pending: authPending } = useAuth();
   const [state, setState] = useState<BrainState | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>("synced");
+  const [cloudInitError, setCloudInitError] = useState<string | null>(null);
+  const [retryToken, setRetryToken] = useState(0);
+
   const stateRef = useRef<BrainState | null>(null);
   const isSyncingRef = useRef(false);
+  // Tracks which user has completed authoritative cloud hydration ("__guest__" when signed out)
+  const hydratedKeyRef = useRef<string | null>(null);
+  // Only push to cloud after an actual user mutation in this session
+  const hasDirtyMutationRef = useRef(false);
+  const pendingCloudPushRef = useRef(false);
+  const lastErrorToastAtRef = useRef(0);
 
-  // 1. Initial Load: Instant local cache + Immediate authoritative Cloud fetch
+  const pushStateToCloud = useCallback(async (userId: string, snapshot: BrainState): Promise<boolean> => {
+    const sb = createClient();
+    if (!sb) return false;
+    try {
+      setSyncStatus("syncing");
+      const { error } = await sb.from("user_states").upsert(
+        {
+          user_id: userId,
+          state_json: snapshot,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "user_id" }
+      );
+      if (error) {
+        console.warn("Supabase auto-save error:", error.message);
+        setSyncStatus("error");
+        const now = Date.now();
+        if (now - lastErrorToastAtRef.current > 15000) {
+          lastErrorToastAtRef.current = now;
+          toast.error("تعذر حفظ التعديلات في السحابة! تأكد من الاتصال بالإنترنت ولا تغلق الصفحة.");
+        }
+        return false;
+      }
+      hasDirtyMutationRef.current = false;
+      pendingCloudPushRef.current = false;
+      setSyncStatus("synced");
+      return true;
+    } catch (err) {
+      console.warn("Cloud save error:", err);
+      setSyncStatus("error");
+      const now = Date.now();
+      if (now - lastErrorToastAtRef.current > 15000) {
+        lastErrorToastAtRef.current = now;
+        toast.error("انقطع الاتصال بالسحابة أثناء الحفظ — جاري الاحتفاظ بالتعديلات لإعادة المحاولة.");
+      }
+      return false;
+    }
+  }, []);
+
+  // 1. Authoritative Cloud-Only Load (zero localStorage BrainState persistence for signed-in users)
   useEffect(() => {
+    if (authPending) return;
     let active = true;
+    const targetKey = user?.id ?? "__guest__";
+    hydratedKeyRef.current = null;
+    hasDirtyMutationRef.current = false;
+    pendingCloudPushRef.current = false;
+    setCloudInitError(null);
 
     async function init() {
-      // Step A: Load local mirror for instant UI without blank flash
-      const local = loadBrain(user?.id);
-      if (user && local.user.id !== user.id) {
-        local.user.id = user.id;
-        if (!local.user.name && user.name) local.user.name = user.name;
-        if (!local.user.avatarUrl && user.avatarUrl) local.user.avatarUrl = user.avatarUrl;
+      // Unauthenticated visitor (landing/login/signup)
+      if (!user) {
+        const guest = emptyBrain();
+        if (active) {
+          stateRef.current = guest;
+          setState(guest);
+          hydratedKeyRef.current = targetKey;
+          setSyncStatus("synced");
+        }
+        return;
       }
-      if (active) {
-        stateRef.current = local;
-        setState(local);
+
+      const sb = createClient();
+      if (!sb) {
+        // Supabase not configured in environment — fallback to clean in-memory state
+        const fallback = emptyBrain();
+        fallback.user.id = user.id;
+        if (user.name) fallback.user.name = user.name;
+        if (user.avatarUrl) fallback.user.avatarUrl = user.avatarUrl;
+        if (active) {
+          stateRef.current = fallback;
+          setState(fallback);
+          hydratedKeyRef.current = targetKey;
+        }
+        return;
       }
 
-      // Step B: Authoritative Cloud Fetch for authenticated user
-      if (user) {
-        const sb = createClient();
-        if (sb) {
-          try {
-            setSyncStatus("syncing");
-            const { data, error } = await sb
-              .from("user_states")
-              .select("state_json, updated_at")
-              .eq("user_id", user.id)
-              .maybeSingle();
+      try {
+        setSyncStatus("syncing");
+        const { data, error } = await sb
+          .from("user_states")
+          .select("state_json, updated_at")
+          .eq("user_id", user.id)
+          .maybeSingle();
 
-            if (!active) return;
+        if (!active) return;
 
-            if (error) {
-              console.warn("Supabase cloud fetch warning:", error.message);
-              setSyncStatus("offline");
-              return;
-            }
+        if (error) {
+          console.warn("Supabase cloud fetch error:", error.message);
+          setSyncStatus("offline");
+          setCloudInitError(error.message || "تعذر الاتصال بالسحابة");
+          return;
+        }
 
-            if (data && data.state_json) {
-              // Remote state is the authoritative truth!
-              const remote = migrate(data.state_json);
-              remote.user.id = user.id;
-              if (!remote.user.name && user.name) remote.user.name = user.name;
-              if (!remote.user.avatarUrl && user.avatarUrl) remote.user.avatarUrl = user.avatarUrl;
-
-              stateRef.current = remote;
-              setState(remote);
-              saveBrain(remote, user.id);
-              setSyncStatus("synced");
-            } else {
-              // No remote state yet (brand new cloud record) — seed cloud with current state
-              await sb.from("user_states").upsert(
-                {
-                  user_id: user.id,
-                  state_json: local,
-                  updated_at: new Date().toISOString(),
-                },
-                { onConflict: "user_id" }
-              );
-              setSyncStatus("synced");
-            }
-          } catch (err) {
-            console.warn("Cloud init error:", err);
-            if (active) setSyncStatus("offline");
+        if (data && data.state_json) {
+          const remote = migrate(data.state_json);
+          remote.user.id = user.id;
+          if (!remote.user.name && user.name) remote.user.name = user.name;
+          if (!remote.user.avatarUrl && user.avatarUrl) remote.user.avatarUrl = user.avatarUrl;
+          if (!remote.lastUpdated && data.updated_at) {
+            remote.lastUpdated = new Date(data.updated_at).getTime() || Date.now();
           }
+
+          stateRef.current = remote;
+          setState(remote);
+          hydratedKeyRef.current = targetKey;
+          setSyncStatus("synced");
+        } else {
+          // Brand new cloud account with no row yet
+          const fresh = emptyBrain();
+          fresh.user.id = user.id;
+          if (user.name) fresh.user.name = user.name;
+          if (user.avatarUrl) fresh.user.avatarUrl = user.avatarUrl;
+          fresh.lastUpdated = Date.now();
+
+          stateRef.current = fresh;
+          setState(fresh);
+          hydratedKeyRef.current = targetKey;
+          await pushStateToCloud(user.id, fresh);
+        }
+      } catch (err) {
+        console.warn("Cloud init error:", err);
+        if (active) {
+          setSyncStatus("offline");
+          setCloudInitError("تعذر تحميل بياناتك من السحابة — تحقق من اتصال الإنترنت أو شهادة الأمان.");
         }
       }
     }
@@ -140,62 +207,58 @@ export function BrainProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [user, authPending, retryToken, pushStateToCloud]);
 
-  // 2. Auto-Save: Always update local cache instantly + Debounced Cloud Upsert
+  // 2. Cloud-Only Auto-Save: Only saves after user actually modifies state in this session
   useEffect(() => {
-    if (!state) return;
+    if (!state || authPending || !user) return;
     stateRef.current = state;
-    saveBrain(state, user?.id);
 
-    if (user) {
-      const sb = createClient();
-      if (!sb) return;
+    if (hydratedKeyRef.current !== user.id) return;
+    if (!hasDirtyMutationRef.current && !pendingCloudPushRef.current) return;
 
-      const saveToCloud = async () => {
-        try {
-          setSyncStatus("syncing");
-          const { error } = await sb.from("user_states").upsert(
-            {
-              user_id: user.id,
-              state_json: state,
-              updated_at: new Date().toISOString(),
-            },
-            { onConflict: "user_id" }
-          );
+    const timer = setTimeout(() => {
+      if (stateRef.current) {
+        void pushStateToCloud(user.id, stateRef.current);
+      }
+    }, 500);
 
-          if (error) {
-            console.warn("Supabase auto-save warning:", error.message);
-            setSyncStatus("error");
-          } else {
-            setSyncStatus("synced");
-          }
-        } catch (err) {
-          console.warn("Cloud save error:", err);
-          setSyncStatus("error");
-        }
-      };
+    const flushOnHide = () => {
+      if ((hasDirtyMutationRef.current || pendingCloudPushRef.current) && stateRef.current) {
+        void pushStateToCloud(user.id, stateRef.current);
+      }
+    };
+    const onVisibilityHide = () => {
+      if (document.visibilityState === "hidden") flushOnHide();
+    };
+    window.addEventListener("pagehide", flushOnHide);
+    document.addEventListener("visibilitychange", onVisibilityHide);
 
-      const timer = setTimeout(saveToCloud, 700);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pagehide", flushOnHide);
+      document.removeEventListener("visibilitychange", onVisibilityHide);
+    };
+  }, [state, user, authPending, pushStateToCloud]);
 
-      const onPageHide = () => {
-        saveToCloud();
-      };
-      window.addEventListener("pagehide", onPageHide);
-
-      return () => {
-        clearTimeout(timer);
-        window.removeEventListener("pagehide", onPageHide);
-      };
-    }
-  }, [state, user]);
-
-  // 3. Multi-device / Multi-tab sync: Sync when user switches back to tab or PWA
+  // 3. Multi-device / Multi-tab Cloud Sync: Push pending edits first, else pull newer cloud state
   useEffect(() => {
-    if (!user) return;
+    if (authPending || !user) return;
 
-    const pullLatestCloud = async () => {
+    const syncOnResume = async () => {
       if (document.visibilityState !== "visible" || isSyncingRef.current) return;
+      if (hydratedKeyRef.current !== user.id) return;
+
+      if ((hasDirtyMutationRef.current || pendingCloudPushRef.current) && stateRef.current) {
+        isSyncingRef.current = true;
+        try {
+          await pushStateToCloud(user.id, stateRef.current);
+        } finally {
+          isSyncingRef.current = false;
+        }
+        return;
+      }
+
       const sb = createClient();
       if (!sb) return;
 
@@ -210,16 +273,17 @@ export function BrainProvider({ children }: { children: React.ReactNode }) {
         if (!error && data && data.state_json) {
           const remote = migrate(data.state_json);
           const currentLocalTime = stateRef.current?.lastUpdated || 0;
-          const remoteTime = remote.lastUpdated || 0;
+          const remoteTime =
+            remote.lastUpdated || (data.updated_at ? new Date(data.updated_at).getTime() : 0);
 
-          // If remote has a newer timestamp, update seamlessly
           if (remoteTime > currentLocalTime) {
             remote.user.id = user.id;
             if (!remote.user.name && user.name) remote.user.name = user.name;
             if (!remote.user.avatarUrl && user.avatarUrl) remote.user.avatarUrl = user.avatarUrl;
+            if (!remote.lastUpdated && remoteTime) remote.lastUpdated = remoteTime;
             stateRef.current = remote;
             setState(remote);
-            saveBrain(remote, user.id);
+            setSyncStatus("synced");
           }
         }
       } catch {
@@ -229,29 +293,20 @@ export function BrainProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
-    window.addEventListener("focus", pullLatestCloud);
-    document.addEventListener("visibilitychange", pullLatestCloud);
-    window.addEventListener("online", pullLatestCloud);
+    window.addEventListener("focus", syncOnResume);
+    document.addEventListener("visibilitychange", syncOnResume);
+    window.addEventListener("online", syncOnResume);
 
     return () => {
-      window.removeEventListener("focus", pullLatestCloud);
-      document.removeEventListener("visibilitychange", pullLatestCloud);
-      window.removeEventListener("online", pullLatestCloud);
+      window.removeEventListener("focus", syncOnResume);
+      document.removeEventListener("visibilitychange", syncOnResume);
+      window.removeEventListener("online", syncOnResume);
     };
-  }, [user]);
-
-  // 4. Storage event sync across same-browser tabs
-  useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === getDbKey(user?.id)) {
-        setState(loadBrain(user?.id));
-      }
-    };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, [user?.id]);
+  }, [user, authPending, pushStateToCloud]);
 
   const apply = useCallback((fn: (s: BrainState) => unknown, id?: string) => {
+    hasDirtyMutationRef.current = true;
+    pendingCloudPushRef.current = true;
     setState((current) => {
       const base = stateRef.current ?? current;
       if (!base) return current;
@@ -284,83 +339,23 @@ export function BrainProvider({ children }: { children: React.ReactNode }) {
   // Manual Instant Sync
   const syncNow = useCallback(async () => {
     if (!user || !stateRef.current) return;
-    const sb = createClient();
-    if (!sb) return;
-
-    setSyncStatus("syncing");
-    try {
-      const { error } = await sb.from("user_states").upsert(
-        {
-          user_id: user.id,
-          state_json: stateRef.current,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "user_id" }
-      );
-      if (error) throw error;
-      setSyncStatus("synced");
-    } catch (err) {
-      console.warn("Manual sync error:", err);
-      setSyncStatus("error");
-      throw err;
+    const ok = await pushStateToCloud(user.id, stateRef.current);
+    if (!ok) {
+      throw new Error("Cloud sync failed");
     }
-  }, [user]);
+  }, [user, pushStateToCloud]);
 
-  // Backward compatibility handlers
   const recoverData = useCallback((): RecoverResult => {
     return {
       success: true,
-      message: "البيانات متصلة ومحفوظة سحابياً بنجاح.",
+      message: "البيانات متصلة ومحفوظة سحابياً بالكامل.",
       recoveredCount: 0,
     };
   }, []);
 
-  const restoreFromSnapshot = useCallback(
-    (snapshot: StorageSnapshot): boolean => {
-      try {
-        const adopted = { ...snapshot.state };
-        if (user?.id) {
-          adopted.user.id = user.id;
-          if (!adopted.user.name && user.name) adopted.user.name = user.name;
-          if (!adopted.user.avatarUrl && user.avatarUrl) adopted.user.avatarUrl = user.avatarUrl;
-        }
-        adopted.lastUpdated = Date.now();
-        saveBrain(adopted, user?.id);
-        stateRef.current = adopted;
-        setState(adopted);
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    [user]
-  );
-
-  const restoreFromJSON = useCallback(
-    (jsonStr: string): boolean => {
-      try {
-        const parsed = migrate(JSON.parse(jsonStr));
-        if (!parsed) return false;
-        if (user?.id) {
-          parsed.user.id = user.id;
-          if (!parsed.user.name && user.name) parsed.user.name = user.name;
-          if (!parsed.user.avatarUrl && user.avatarUrl) parsed.user.avatarUrl = user.avatarUrl;
-        }
-        parsed.lastUpdated = Date.now();
-        saveBrain(parsed, user?.id);
-        stateRef.current = parsed;
-        setState(parsed);
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    [user]
-  );
-
-  const getSnapshots = useCallback((): StorageSnapshot[] => {
-    return [];
-  }, []);
+  const restoreFromSnapshot = useCallback((): boolean => false, []);
+  const restoreFromJSON = useCallback((): boolean => false, []);
+  const getSnapshots = useCallback((): StorageSnapshot[] => [], []);
 
   const value = useMemo<BrainContextValue>(
     () => ({
@@ -376,6 +371,29 @@ export function BrainProvider({ children }: { children: React.ReactNode }) {
     }),
     [state, actions, syncStatus, syncNow, recoverData, restoreFromSnapshot, restoreFromJSON, getSnapshots]
   );
+
+  if (cloudInitError && !state) {
+    return (
+      <div
+        className="min-h-screen bg-[#0d0d12] text-zinc-100 flex items-center justify-center p-6 text-center"
+        dir="rtl"
+      >
+        <div className="max-w-md w-full rounded-2xl border border-rose-500/30 bg-rose-950/20 p-6 space-y-4">
+          <h2 className="text-lg font-black text-rose-300">تعذر الاتصال بالسحابة</h2>
+          <p className="text-xs text-zinc-300 leading-relaxed">
+            لم نتمكن من تحميل بياناتك من قاعدة البيانات السحابية لضمان عدم فقدان أو تضارب أي بيانات. تأكد من اتصالك بالإنترنت ثم أعد المحاولة.
+          </p>
+          <button
+            type="button"
+            onClick={() => setRetryToken((t) => t + 1)}
+            className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold transition cursor-pointer"
+          >
+            إعادة المحاولة الآن
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (!state) {
     return null;
