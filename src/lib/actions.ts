@@ -3834,8 +3834,8 @@ export function toggleScheduleSlotCompleted(
       const lesson = state.lessons.find((l) => l.id === linkedLessonId);
       if (lesson) {
         lesson.completed = slot.completed;
-        lesson.completedAt = slot.completed ? (lesson.completedAt || nowIso()) : undefined;
-        lesson.completedDate = slot.completed ? (lesson.completedDate || date || today()) : undefined;
+        lesson.completedAt = slot.completed ? (date ? `${date}T12:00:00.000Z` : nowIso()) : undefined;
+        lesson.completedDate = slot.completed ? (date || today()) : undefined;
       }
     }
 

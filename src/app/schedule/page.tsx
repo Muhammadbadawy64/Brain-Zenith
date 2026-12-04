@@ -1343,23 +1343,12 @@ export default function SchedulePage() {
     setEditingSlot(null);
   };
 
-  // Toggle slot completion
+  // Toggle slot completion (toggleScheduleSlotCompleted handles atomic 2-way lesson sync with slot's exact date)
   const handleToggleSlotCompleted = (dateStr: string, hour: number, slotId: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     const slots = getSlotsAt(dateStr, hour);
     const slot = slots.find((s) => s.id === slotId);
     actions.toggleScheduleSlotCompleted(currentWeekKey, dateStr, hour, slotId);
-
-    // Two-Way Sync with Study Planner lesson completion
-    if (slot?.linkedId) {
-      const linkedLesson = state.lessons?.find((l) => l.id === slot.linkedId);
-      if (linkedLesson) {
-        const isNowCompleted = !slot.completed;
-        if (linkedLesson.completed !== isNowCompleted) {
-          actions.toggleLessonComplete(linkedLesson.id);
-        }
-      }
-    }
 
     if (slot && !slot.completed) {
       celebrate("streak");

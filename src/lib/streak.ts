@@ -177,11 +177,45 @@ export function getAccomplishmentsByDate(state: BrainState): Map<string, DailyAc
     map.set(date, existing);
   };
 
+  // Pre-scan completed schedule slots so any lesson completed inside a past schedule day
+  // is always attributed to that schedule day rather than an accidental today() timestamp.
+  const completedSlotDateByLessonId = new Map<string, string>();
+  const completedSlotDateByNormTitle = new Map<string, string>();
+  if (state.weeklySchedules) {
+    for (const week of Object.values(state.weeklySchedules)) {
+      if (!week.slots) continue;
+      for (const [dayDate, dayHours] of Object.entries(week.slots)) {
+        if (!dayHours) continue;
+        for (const slotsVal of Object.values(dayHours)) {
+          const slotsArr = Array.isArray(slotsVal) ? slotsVal : (slotsVal ? [slotsVal] : []);
+          for (const slot of slotsArr) {
+            if (slot?.completed) {
+              if (slot.linkedId) {
+                completedSlotDateByLessonId.set(slot.linkedId, dayDate);
+              }
+              if (slot.type === "study" && slot.title) {
+                completedSlotDateByNormTitle.set(normalizeTitle(slot.title), dayDate);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
   // 1. Study Planner Lessons (completed)
   if (state.lessons) {
     for (const l of state.lessons) {
       if (l.completed) {
-        const d = l.completedDate || (l.completedAt ? toLocalDateString(l.completedAt) : undefined) || l.scheduledDate || today();
+        const slotDate =
+          completedSlotDateByLessonId.get(l.id) ||
+          completedSlotDateByNormTitle.get(normalizeTitle(l.title));
+        const d =
+          slotDate ||
+          l.completedDate ||
+          (l.completedAt ? toLocalDateString(l.completedAt) : undefined) ||
+          l.scheduledDate ||
+          today();
         if (d) {
           pushItem(d, {
             id: `lesson-${l.id}`,
