@@ -13,6 +13,7 @@ import {
   Trophy,
   History,
   Trash2,
+  Award,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { useBrain } from "@/components/store";
@@ -24,6 +25,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { AccomplishmentsArchiveDialog } from "@/components/accomplishments-archive-dialog";
 import { TierBadgeIcon } from "@/components/tier-icon";
+import { LevelsCard } from "@/components/levels-dialog";
 
 /**
  * Compact, high-fidelity animated blazing flame with multi-layered particles and realistic flicker.
@@ -195,6 +197,7 @@ export function StreakDialog({
   const [quickTitle, setQuickTitle] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<"streak" | "levels">("streak");
 
   const streak = calculateStreak(state);
   const { tier, isAchievedToday, currentStreak, bestStreak, todayAccomplishments } = streak;
@@ -290,6 +293,40 @@ export function StreakDialog({
 
           {/* Scrollable Content Body */}
           <div className="flex-1 overflow-y-auto thin-scrollbar border-t border-white/8 bg-black/40 p-4 sm:p-5 flex flex-col gap-3">
+            {/* Unified Progress Tabs: Streak vs XP/Levels */}
+            <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-white/[0.03] p-1">
+              <button
+                type="button"
+                onClick={() => setActiveTab("streak")}
+                className={cn(
+                  "flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-bold transition cursor-pointer",
+                  activeTab === "streak"
+                    ? "bg-white/10 text-white shadow-sm"
+                    : "text-zinc-400 hover:text-zinc-200"
+                )}
+              >
+                <Flame className="size-3.5 text-amber-400" />
+                <span>الشعلة واليوم</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("levels")}
+                className={cn(
+                  "flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-bold transition cursor-pointer",
+                  activeTab === "levels"
+                    ? "bg-white/10 text-white shadow-sm"
+                    : "text-zinc-400 hover:text-zinc-200"
+                )}
+              >
+                <Award className="size-3.5 text-violet-300" />
+                <span>المستوى والنقاط</span>
+              </button>
+            </div>
+
+            {activeTab === "levels" ? (
+              <LevelsCard />
+            ) : (
+              <>
             {/* Next Level Progression */}
             {nextTier && currentStreak > 0 && (
               <div className="rounded-xl border border-white/5 bg-white/[0.02] p-2.5 text-start">
@@ -418,6 +455,8 @@ export function StreakDialog({
                 <ArrowLeft className="size-3" />
               </Button>
             </div>
+              </>
+            )}
           </div>
         </DialogContent>
       </Dialog>

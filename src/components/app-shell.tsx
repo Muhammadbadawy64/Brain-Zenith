@@ -59,7 +59,6 @@ import { AppNotificationType } from "@/lib/types";
 import { NotificationEngine } from "@/components/notification-engine";
 import { TodayBriefDialog } from "@/components/today-brief-dialog";
 import { StreakDialog } from "@/components/streak-dialog";
-import { ZenithLevelsDialog } from "@/components/levels-dialog";
 import { calculateStreak } from "@/lib/streak";
 import { TierBadgeIcon } from "@/components/tier-icon";
 import { BRIEF_ACTION } from "@/lib/reminders";
@@ -367,38 +366,6 @@ function NotificationBell({ className, onOpenBrief }: { className?: string; onOp
 
 
 
-function LevelBadgePill({ className, onClick }: { className?: string; onClick?: () => void }) {
-  const { state } = useBrain();
-  const levelInfo = useMemo(() => getUserLevelInfo(state.xp || 0), [state.xp]);
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label="المستوى والنقاط"
-      title={`المستوى ${levelInfo.level}: ${levelInfo.title} (${levelInfo.currentXp} XP) · ${levelInfo.xpToNext > 0 ? `فاضل ${levelInfo.xpToNext} نقطة على المستوى القادم!` : "أعلى رتبة!"} (اضغط لعرض دليل المستويات)`}
-      className={cn(
-        "hidden sm:flex items-center gap-1.5 h-9 rounded-lg border border-purple-500/30 bg-purple-500/10 px-2.5 transition hover:border-purple-400 hover:bg-purple-500/20 cursor-pointer select-none shrink-0",
-        className
-      )}
-    >
-      <span className="text-sm select-none">{levelInfo.badge}</span>
-      <div className="flex flex-col text-right leading-tight min-w-16">
-        <div className="flex items-center justify-between gap-1 text-[0.62rem] font-black text-purple-200">
-          <span>{levelInfo.title}</span>
-          <span className="font-mono text-[0.58rem] text-amber-300 font-feature-latin">L{levelInfo.level}</span>
-        </div>
-        <div className="w-full h-1 bg-black/40 rounded-full overflow-hidden mt-0.5 border border-white/5">
-          <div
-            className="h-full bg-gradient-to-r from-purple-500 to-amber-400 rounded-full transition-all duration-300"
-            style={{ width: `${levelInfo.progressPercent}%` }}
-          />
-        </div>
-      </div>
-    </button>
-  );
-}
-
 const TIER_BUTTON_STYLES: Record<
   number,
   {
@@ -628,6 +595,7 @@ function UserMenu({ collapsed = false, variant = "sidebar" }: { collapsed?: bool
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const levelInfo = useMemo(() => getUserLevelInfo(state.xp || 0), [state.xp]);
 
   if (!user) {
     return (
@@ -731,6 +699,10 @@ function UserMenu({ collapsed = false, variant = "sidebar" }: { collapsed?: bool
                     <div className="text-xs font-bold text-zinc-200 truncate">{displayName}</div>
                     <div dir="ltr" className="text-[0.62rem] text-zinc-500 font-feature-latin truncate">
                       {user.email}
+                    </div>
+                    <div className="mt-1.5 flex items-center justify-between text-[0.65rem] text-zinc-400">
+                      <span>المستوى {levelInfo.level}: {levelInfo.title}</span>
+                      <span className="font-mono text-zinc-300 font-feature-latin">{levelInfo.currentXp} XP</span>
                     </div>
                   </div>
                 )}
@@ -908,7 +880,6 @@ function NavLinks({ collapsed = false, onNavigate }: { collapsed?: boolean; onNa
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [streakOpen, setStreakOpen] = useState(false);
-  const [levelsOpen, setLevelsOpen] = useState(false);
   const [briefOpen, setBriefOpen] = useState(
     () => typeof window !== "undefined" && window.location.search.includes("brief=1")
   );
@@ -1016,7 +987,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {/* End (Left in RTL): Executive Widgets Bar */}
             <div className="flex items-center gap-1.5 sm:gap-2">
               <ClarityBarPill />
-              <LevelBadgePill onClick={() => setLevelsOpen(true)} />
               <StreakButton onClick={() => setStreakOpen(true)} />
               <BriefButton onClick={() => setBriefOpen(true)} />
               <NotificationBell onOpenBrief={() => setBriefOpen(true)} />
@@ -1119,7 +1089,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </AnimatePresence>
 
       <StreakDialog open={streakOpen} onOpenChange={setStreakOpen} />
-      <ZenithLevelsDialog open={levelsOpen} onOpenChange={setLevelsOpen} />
       <TodayBriefDialog open={briefOpen} onOpenChange={setBriefOpen} />
     </TooltipProvider>
   );
