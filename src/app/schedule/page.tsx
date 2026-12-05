@@ -846,6 +846,7 @@ export default function SchedulePage() {
     linkedId?: string;
     linkedTitle?: string;
     targetHours?: number;
+    weeklyCount?: number;
   } | null>(null);
 
   // New & inline-edit sub-role temporary form fields inside roleModal
@@ -1554,6 +1555,7 @@ export default function SchedulePage() {
           linkedId: roleModalOpen.linkedId,
           linkedTitle: roleModalOpen.linkedTitle,
           targetHours: roleModalOpen.targetHours,
+          weeklyCount: roleModalOpen.weeklyCount,
         }
       );
       toast.success("تم تحديث الدور ومزامنته مع الأسابيع القادمة ✓");
@@ -1571,6 +1573,7 @@ export default function SchedulePage() {
           linkedId: roleModalOpen.linkedId,
           linkedTitle: roleModalOpen.linkedTitle,
           targetHours: roleModalOpen.targetHours,
+          weeklyCount: roleModalOpen.weeklyCount,
         }
       );
       toast.success("تمت إضافة الدور بنجاح ✓");
@@ -3638,50 +3641,68 @@ export default function SchedulePage() {
 
                         {/* Duration & Frequency for Smart Scheduler */}
                         <div className="flex items-center gap-1.5 mt-0.5">
-                          <select
-                            aria-label="المدة للجدولة الذكية"
-                            value={weekData.selfGoals?.durations?.[item.key] || 0}
-                            onChange={(e) =>
-                              actions.updateSelfGoalMeta(
-                                currentWeekKey,
-                                item.key,
-                                Number(e.target.value),
-                                undefined
-                              )
-                            }
-                            className="h-6 flex-1 rounded-md border border-white/10 bg-black/50 px-1.5 text-[0.65rem] text-zinc-300 focus:border-purple-400/50 focus:outline-none"
-                          >
-                            <option value={0}>بدون مدة تلقائية</option>
-                            <option value={15}>15 دقيقة</option>
-                            <option value={30}>30 دقيقة</option>
-                            <option value={45}>45 دقيقة</option>
-                            <option value={60}>ساعة (60 د)</option>
-                            <option value={90}>ساعة ونصف</option>
-                            <option value={120}>ساعتين</option>
-                          </select>
-
-                          {(weekData.selfGoals?.durations?.[item.key] || 0) > 0 && (
-                            <select
-                              aria-label="عدد المرات أسبوعياً"
-                              value={weekData.selfGoals?.weeklyCounts?.[item.key] || 3}
-                              onChange={(e) =>
+                          <Select
+                            value={String(weekData.selfGoals?.durations?.[item.key] || 0)}
+                            onValueChange={(val) => {
+                              if (val !== null) {
                                 actions.updateSelfGoalMeta(
                                   currentWeekKey,
                                   item.key,
-                                  undefined,
-                                  Number(e.target.value)
-                                )
+                                  Number(val),
+                                  undefined
+                                );
                               }
-                              className="h-6 rounded-md border border-white/10 bg-black/50 px-1.5 text-[0.65rem] text-purple-200 focus:border-purple-400/50 focus:outline-none"
+                            }}
+                          >
+                            <SelectTrigger
+                              size="sm"
+                              aria-label="المدة للجدولة الذكية"
+                              className="h-6 flex-1 rounded-md border-white/10 bg-black/40 px-2 text-[0.65rem] text-zinc-300 hover:bg-white/[0.04]"
                             >
-                              <option value={1}>مرة / أسبوع</option>
-                              <option value={2}>مرتين / أسبوع</option>
-                              <option value={3}>3 مرات / أسبوع</option>
-                              <option value={4}>4 مرات / أسبوع</option>
-                              <option value={5}>5 مرات / أسبوع</option>
-                              <option value={6}>6 مرات / أسبوع</option>
-                              <option value={7}>يومياً (7)</option>
-                            </select>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent dir="rtl" className="bg-[#14131f] border-white/10 text-zinc-200">
+                              <SelectItem value="0" className="text-xs">بدون مدة تلقائية</SelectItem>
+                              <SelectItem value="15" className="text-xs">15 دقيقة</SelectItem>
+                              <SelectItem value="30" className="text-xs">30 دقيقة</SelectItem>
+                              <SelectItem value="45" className="text-xs">45 دقيقة</SelectItem>
+                              <SelectItem value="60" className="text-xs">ساعة (60 د)</SelectItem>
+                              <SelectItem value="90" className="text-xs">ساعة ونصف</SelectItem>
+                              <SelectItem value="120" className="text-xs">ساعتين</SelectItem>
+                            </SelectContent>
+                          </Select>
+
+                          {(weekData.selfGoals?.durations?.[item.key] || 0) > 0 && (
+                            <Select
+                              value={String(weekData.selfGoals?.weeklyCounts?.[item.key] || 3)}
+                              onValueChange={(val) => {
+                                if (val !== null) {
+                                  actions.updateSelfGoalMeta(
+                                    currentWeekKey,
+                                    item.key,
+                                    undefined,
+                                    Number(val)
+                                  );
+                                }
+                              }}
+                            >
+                              <SelectTrigger
+                                size="sm"
+                                aria-label="عدد المرات أسبوعياً"
+                                className="h-6 w-24 rounded-md border-purple-500/30 bg-purple-500/10 px-2 text-[0.65rem] text-purple-200 hover:bg-purple-500/20"
+                              >
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent dir="rtl" className="bg-[#14131f] border-white/10 text-zinc-200">
+                                <SelectItem value="1" className="text-xs">مرة / أسبوع</SelectItem>
+                                <SelectItem value="2" className="text-xs">مرتين / أسبوع</SelectItem>
+                                <SelectItem value="3" className="text-xs">3 مرات / أسبوع</SelectItem>
+                                <SelectItem value="4" className="text-xs">4 مرات / أسبوع</SelectItem>
+                                <SelectItem value="5" className="text-xs">5 مرات / أسبوع</SelectItem>
+                                <SelectItem value="6" className="text-xs">6 مرات / أسبوع</SelectItem>
+                                <SelectItem value="7" className="text-xs">يومياً (7)</SelectItem>
+                              </SelectContent>
+                            </Select>
                           )}
                         </div>
                       </div>
@@ -3770,6 +3791,7 @@ export default function SchedulePage() {
                                     linkedId: r.linkedId,
                                     linkedTitle: r.linkedTitle,
                                     targetHours: r.targetHours,
+                                    weeklyCount: r.weeklyCount,
                                   })
                                 }
                                 className="text-zinc-500 hover:text-purple-300 p-0.5 rounded transition"
@@ -4040,6 +4062,7 @@ export default function SchedulePage() {
                                   linkedId: r.linkedId,
                                   linkedTitle: r.linkedTitle,
                                   targetHours: r.targetHours,
+                                  weeklyCount: r.weeklyCount,
                                 })
                               }
                               className="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-purple-300 p-0.5 rounded transition"
@@ -4249,6 +4272,7 @@ export default function SchedulePage() {
                                     linkedId: r.linkedId,
                                     linkedTitle: r.linkedTitle,
                                     targetHours: r.targetHours,
+                                    weeklyCount: r.weeklyCount,
                                   })
                                 }
                                 className="text-zinc-500 hover:text-sky-300 p-0.5 rounded transition"
@@ -4519,6 +4543,7 @@ export default function SchedulePage() {
                                   linkedId: r.linkedId,
                                   linkedTitle: r.linkedTitle,
                                   targetHours: r.targetHours,
+                                  weeklyCount: r.weeklyCount,
                                 })
                               }
                               className="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-sky-300 p-0.5 rounded transition"
@@ -7862,6 +7887,49 @@ export default function SchedulePage() {
                 <p className="text-[0.62rem] text-zinc-400 leading-relaxed">
                   💡 عند تحديد الساعات، سيقوم الجدول آلياً بحساب الساعات المسكنة لهذا الدور في الأسبوع ويضع علامة «مخطط بالكامل ✔️» بمجرد اكتمال الساعات!
                 </p>
+
+                {/* Weekly Frequency (عدد المرات في الأسبوع) */}
+                <div className="pt-2 border-t border-white/10 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-[0.68rem] text-zinc-300">عدد المرات في الأسبوع (اختياري)</Label>
+                    <span className="text-[0.62rem] text-fuchsia-300 font-bold">
+                      {roleModalOpen.weeklyCount
+                        ? roleModalOpen.weeklyCount === 7
+                          ? "يومياً (7 مرات)"
+                          : `${roleModalOpen.weeklyCount} ${roleModalOpen.weeklyCount === 1 ? "مرة" : roleModalOpen.weeklyCount === 2 ? "مرتين" : "مرات"} / أسبوع`
+                        : "تلقائي"}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => setRoleModalOpen({ ...roleModalOpen, weeklyCount: undefined })}
+                      className={cn(
+                        "px-2 py-0.5 rounded text-[0.65rem] transition border cursor-pointer",
+                        !roleModalOpen.weeklyCount
+                          ? "bg-purple-500/25 text-purple-200 border-purple-400/50 font-bold"
+                          : "bg-white/[0.03] text-zinc-400 border-white/10 hover:border-white/20"
+                      )}
+                    >
+                      تلقائي
+                    </button>
+                    {[1, 2, 3, 4, 5, 6, 7].map((cnt) => (
+                      <button
+                        key={cnt}
+                        type="button"
+                        onClick={() => setRoleModalOpen({ ...roleModalOpen, weeklyCount: cnt })}
+                        className={cn(
+                          "px-2 py-0.5 rounded text-[0.65rem] font-mono transition border cursor-pointer",
+                          roleModalOpen.weeklyCount === cnt
+                            ? "bg-fuchsia-500 text-white border-fuchsia-400 font-bold shadow-[0_0_8px_rgba(217,70,239,0.4)]"
+                            : "bg-white/[0.03] text-zinc-400 border-white/10 hover:border-fuchsia-400/50 hover:text-fuchsia-200"
+                        )}
+                      >
+                        {cnt === 7 ? "يومياً" : `${cnt}×`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
 
               {/* Color Swatch Picker */}
@@ -7940,80 +8008,115 @@ export default function SchedulePage() {
 
           <div className="flex flex-col gap-3 py-2">
             {/* Sleep & Session & Prayer Settings */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-xl border border-white/10 bg-white/[0.02] p-3 text-xs">
-              <div className="flex flex-col gap-1">
-                <label className="text-[0.68rem] font-bold text-zinc-300">بداية وقت النوم (محظور)</label>
-                <select
-                  value={autoScheduleOpts.sleepStartHour ?? 23}
-                  onChange={(e) =>
-                    setAutoScheduleOpts((prev) => ({ ...prev, sleepStartHour: Number(e.target.value) }))
-                  }
-                  className="h-8 rounded-lg border border-white/10 bg-black/50 px-2 text-xs text-zinc-200"
-                >
-                  {[21, 22, 23, 0, 1, 2].map((h) => (
-                    <option key={h} value={h}>
-                      {h === 0 ? "12:00 ص" : h < 12 ? `${h}:00 ص` : `${h === 12 ? 12 : h - 12}:00 م`}
-                    </option>
-                  ))}
-                </select>
+            <div className="flex flex-col gap-3 rounded-xl border border-white/10 bg-white/[0.02] p-3 text-xs">
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="flex flex-col gap-1">
+                  <label className="text-[0.68rem] font-bold text-zinc-300">بداية وقت النوم (محظور)</label>
+                  <Select
+                    value={String(autoScheduleOpts.sleepStartHour ?? 23)}
+                    onValueChange={(val) => {
+                      if (val !== null) {
+                        setAutoScheduleOpts((prev) => ({ ...prev, sleepStartHour: Number(val) }));
+                      }
+                    }}
+                  >
+                    <SelectTrigger className="h-8 w-full rounded-lg border-white/10 bg-black/50 text-xs text-zinc-200">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent dir="rtl" className="bg-[#14131f] border-white/10 text-zinc-200">
+                      {[21, 22, 23, 0, 1, 2].map((h) => (
+                        <SelectItem key={h} value={String(h)} className="text-xs">
+                          {h === 0 ? "12:00 ص" : h < 12 ? `${h}:00 ص` : `${h === 12 ? 12 : h - 12}:00 م`}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label className="text-[0.68rem] font-bold text-zinc-300">نهاية وقت النوم (الاستيقاظ)</label>
+                  <Select
+                    value={String(autoScheduleOpts.sleepEndHour ?? 6)}
+                    onValueChange={(val) => {
+                      if (val !== null) {
+                        setAutoScheduleOpts((prev) => ({ ...prev, sleepEndHour: Number(val) }));
+                      }
+                    }}
+                  >
+                    <SelectTrigger className="h-8 w-full rounded-lg border-white/10 bg-black/50 text-xs text-zinc-200">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent dir="rtl" className="bg-[#14131f] border-white/10 text-zinc-200">
+                      {[4, 5, 6, 7, 8, 9, 10].map((h) => (
+                        <SelectItem key={h} value={String(h)} className="text-xs">
+                          {`${h}:00 ص`}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
 
-              <div className="flex flex-col gap-1">
-                <label className="text-[0.68rem] font-bold text-zinc-300">نهاية وقت النوم (الاستيقاظ)</label>
-                <select
-                  value={autoScheduleOpts.sleepEndHour ?? 6}
-                  onChange={(e) =>
-                    setAutoScheduleOpts((prev) => ({ ...prev, sleepEndHour: Number(e.target.value) }))
-                  }
-                  className="h-8 rounded-lg border border-white/10 bg-black/50 px-2 text-xs text-zinc-200"
-                >
-                  {[4, 5, 6, 7, 8, 9, 10].map((h) => (
-                    <option key={h} value={h}>
-                      {`${h}:00 ص`}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-1.5">
                 <label className="text-[0.68rem] font-bold text-zinc-300">مدة الجلسة الافتراضية</label>
-                <select
-                  value={String(autoScheduleOpts.sessionDurationMinutes ?? 60)}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setAutoScheduleOpts((prev) => ({
-                      ...prev,
-                      sessionDurationMinutes: v === "flexible" ? "flexible" : (Number(v) as 30 | 45 | 60 | 90 | 120),
-                    }));
-                  }}
-                  className="h-8 rounded-lg border border-white/10 bg-black/50 px-2 text-xs text-zinc-200"
-                >
-                  <option value="30">30 دقيقة</option>
-                  <option value="45">45 دقيقة</option>
-                  <option value="60">ساعة واحدة (60 د)</option>
-                  <option value="90">ساعة ونصف (90 د)</option>
-                  <option value="120">ساعتين (120 د)</option>
-                  <option value="flexible">مرن حسب الفراغ المتاح</option>
-                </select>
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                  {[
+                    { value: 30 as const, label: "30 د" },
+                    { value: 45 as const, label: "45 د" },
+                    { value: 60 as const, label: "ساعة" },
+                    { value: 90 as const, label: "1.5 س" },
+                    { value: 120 as const, label: "ساعتين" },
+                    { value: "flexible" as const, label: "مرن" },
+                  ].map((opt) => {
+                    const active = (autoScheduleOpts.sessionDurationMinutes ?? 60) === opt.value;
+                    return (
+                      <button
+                        key={String(opt.value)}
+                        type="button"
+                        onClick={() =>
+                          setAutoScheduleOpts((prev) => ({ ...prev, sessionDurationMinutes: opt.value }))
+                        }
+                        className={cn(
+                          "h-8 rounded-lg border text-[0.7rem] font-bold transition cursor-pointer",
+                          active
+                            ? "border-purple-400 bg-purple-500/25 text-white shadow-sm"
+                            : "border-white/10 bg-black/40 text-zinc-400 hover:border-white/20 hover:text-zinc-200"
+                        )}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-1.5">
                 <label className="text-[0.68rem] font-bold text-zinc-300">مدة الصلاة المحجوزة</label>
-                <select
-                  value={autoScheduleOpts.prayerDurationMinutes ?? 15}
-                  onChange={(e) =>
-                    setAutoScheduleOpts((prev) => ({ ...prev, prayerDurationMinutes: Number(e.target.value) }))
-                  }
-                  className="h-8 rounded-lg border border-white/10 bg-black/50 px-2 text-xs text-zinc-200"
-                >
-                  <option value={10}>10 دقائق</option>
-                  <option value={15}>15 دقيقة</option>
-                  <option value={20}>20 دقيقة</option>
-                  <option value={30}>30 دقيقة</option>
-                </select>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {[10, 15, 20, 30].map((mins) => {
+                    const active = (autoScheduleOpts.prayerDurationMinutes ?? 15) === mins;
+                    return (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() =>
+                          setAutoScheduleOpts((prev) => ({ ...prev, prayerDurationMinutes: mins }))
+                        }
+                        className={cn(
+                          "h-8 rounded-lg border text-[0.7rem] font-bold transition cursor-pointer",
+                          active
+                            ? "border-emerald-400 bg-emerald-500/20 text-emerald-200 shadow-sm"
+                            : "border-white/10 bg-black/40 text-zinc-400 hover:border-white/20 hover:text-zinc-200"
+                        )}
+                      >
+                        {mins} دقيقة
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              <label className="sm:col-span-2 flex items-center gap-2 pt-1 cursor-pointer text-zinc-300 hover:text-white text-[0.72rem]">
+              <label className="flex items-center gap-2 pt-0.5 cursor-pointer text-zinc-300 hover:text-white text-[0.72rem]">
                 <input
                   type="checkbox"
                   checked={autoScheduleOpts.allowTasksInPrayerHour !== false}

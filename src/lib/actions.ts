@@ -4589,6 +4589,7 @@ export function autoScheduleWeek(
       const items: {
         title: string;
         targetHours: number;
+        weeklyCount?: number;
         linkedType?: RoleGoalSourceType;
         linkedId?: string;
       }[] = [];
@@ -4599,6 +4600,7 @@ export function autoScheduleWeek(
           items.push({
             title,
             targetHours: sr.targetHours || 0,
+            weeklyCount: sr.weeklyCount,
             linkedType: sr.linkedType,
             linkedId: sr.linkedId,
           });
@@ -4607,7 +4609,8 @@ export function autoScheduleWeek(
         const title = role.goal?.trim() ? `${role.roleName}: ${role.goal}` : role.roleName;
         items.push({
           title,
-          targetHours: role.targetHours || (isPassion ? 2 : 0),
+          targetHours: role.targetHours || (isPassion && !role.weeklyCount ? 2 : 0),
+          weeklyCount: role.weeklyCount,
           linkedType: role.linkedType,
           linkedId: role.linkedId,
         });
@@ -4615,7 +4618,14 @@ export function autoScheduleWeek(
 
       items.forEach((item) => {
         if (!item.title.trim()) return;
-        let remainingMin = Math.round((item.targetHours || 0) * 60) - getAlreadyScheduledMinutes(item.title);
+        const alreadyMin = getAlreadyScheduledMinutes(item.title);
+        const totalTargetMin =
+          item.targetHours > 0
+            ? Math.round(item.targetHours * 60)
+            : item.weeklyCount && item.weeklyCount > 0
+            ? item.weeklyCount * defaultSessionMin
+            : 0;
+        let remainingMin = totalTargetMin - alreadyMin;
         if (remainingMin <= 0 && !(item.linkedType === "course" && item.linkedId && opts.includeLessons)) {
           return;
         }
@@ -4653,11 +4663,16 @@ export function autoScheduleWeek(
 
         // Otherwise distribute role hours across least-loaded days
         const usedDays = new Set<number>();
+        const perSessionByCount =
+          item.weeklyCount && item.weeklyCount > 0
+            ? Math.max(15, Math.min(180, Math.round(totalTargetMin / item.weeklyCount / 5) * 5))
+            : null;
         while (remainingMin >= 15) {
-          const sessionMin =
-            opts.sessionDurationMinutes === "flexible"
-              ? Math.min(remainingMin, 120)
-              : Math.min(remainingMin, defaultSessionMin);
+          const sessionMin = perSessionByCount
+            ? Math.min(remainingMin, perSessionByCount)
+            : opts.sessionDurationMinutes === "flexible"
+            ? Math.min(remainingMin, 120)
+            : Math.min(remainingMin, defaultSessionMin);
 
           const eligibleDays = [0, 1, 2, 3, 4, 5, 6].filter((d) => !usedDays.has(d));
           const candidates = getDaysSortedByLoad(eligibleDays.length > 0 ? eligibleDays : [0, 1, 2, 3, 4, 5, 6]);

@@ -542,6 +542,7 @@ export interface WeeklySubRole {
   linkedId?: string;
   linkedTitle?: string;
   targetHours?: number;
+  weeklyCount?: number;
 }
 
 export interface WeeklyRoleGoal {
@@ -557,6 +558,7 @@ export interface WeeklyRoleGoal {
   linkedId?: string;
   linkedTitle?: string;
   targetHours?: number;
+  weeklyCount?: number;
 }
 
 export type SelfGoalCategory = "spiritual" | "physical" | "mental" | "psychological" | "social";
