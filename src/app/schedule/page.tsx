@@ -3659,7 +3659,19 @@ export default function SchedulePage() {
                               aria-label="المدة للجدولة الذكية"
                               className="h-6 flex-1 rounded-md border-white/10 bg-black/40 px-2 text-[0.65rem] text-zinc-300 hover:bg-white/[0.04]"
                             >
-                              <SelectValue />
+                              <SelectValue>
+                                {({
+                                  "0": "بدون مدة",
+                                  "15": "15 دقيقة",
+                                  "30": "30 دقيقة",
+                                  "45": "45 دقيقة",
+                                  "60": "ساعة (60 د)",
+                                  "90": "ساعة ونصف",
+                                  "120": "ساعتين",
+                                } as Record<string, string>)[
+                                  String(weekData.selfGoals?.durations?.[item.key] || 0)
+                                ] || "بدون مدة"}
+                              </SelectValue>
                             </SelectTrigger>
                             <SelectContent dir="rtl" className="bg-[#14131f] border-white/10 text-zinc-200">
                               <SelectItem value="0" className="text-xs">بدون مدة تلقائية</SelectItem>
@@ -3672,38 +3684,48 @@ export default function SchedulePage() {
                             </SelectContent>
                           </Select>
 
-                          {(weekData.selfGoals?.durations?.[item.key] || 0) > 0 && (
-                            <Select
-                              value={String(weekData.selfGoals?.weeklyCounts?.[item.key] || 3)}
-                              onValueChange={(val) => {
-                                if (val !== null) {
-                                  actions.updateSelfGoalMeta(
-                                    currentWeekKey,
-                                    item.key,
-                                    undefined,
-                                    Number(val)
-                                  );
-                                }
-                              }}
+                          <Select
+                            value={String(weekData.selfGoals?.weeklyCounts?.[item.key] || 3)}
+                            onValueChange={(val) => {
+                              if (val !== null) {
+                                actions.updateSelfGoalMeta(
+                                  currentWeekKey,
+                                  item.key,
+                                  undefined,
+                                  Number(val)
+                                );
+                              }
+                            }}
+                          >
+                            <SelectTrigger
+                              size="sm"
+                              aria-label="عدد المرات أسبوعياً"
+                              className="h-6 w-24 rounded-md border-purple-500/25 bg-purple-500/10 px-2 text-[0.65rem] text-purple-200 hover:bg-purple-500/20"
                             >
-                              <SelectTrigger
-                                size="sm"
-                                aria-label="عدد المرات أسبوعياً"
-                                className="h-6 w-24 rounded-md border-purple-500/30 bg-purple-500/10 px-2 text-[0.65rem] text-purple-200 hover:bg-purple-500/20"
-                              >
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent dir="rtl" className="bg-[#14131f] border-white/10 text-zinc-200">
-                                <SelectItem value="1" className="text-xs">مرة / أسبوع</SelectItem>
-                                <SelectItem value="2" className="text-xs">مرتين / أسبوع</SelectItem>
-                                <SelectItem value="3" className="text-xs">3 مرات / أسبوع</SelectItem>
-                                <SelectItem value="4" className="text-xs">4 مرات / أسبوع</SelectItem>
-                                <SelectItem value="5" className="text-xs">5 مرات / أسبوع</SelectItem>
-                                <SelectItem value="6" className="text-xs">6 مرات / أسبوع</SelectItem>
-                                <SelectItem value="7" className="text-xs">يومياً (7)</SelectItem>
-                              </SelectContent>
-                            </Select>
-                          )}
+                              <SelectValue>
+                                {({
+                                  "1": "مرة / أسبوع",
+                                  "2": "مرتين / أسبوع",
+                                  "3": "3 مرات / أسبوع",
+                                  "4": "4 مرات / أسبوع",
+                                  "5": "5 مرات / أسبوع",
+                                  "6": "6 مرات / أسبوع",
+                                  "7": "يومياً (7)",
+                                } as Record<string, string>)[
+                                  String(weekData.selfGoals?.weeklyCounts?.[item.key] || 3)
+                                ] || "3 مرات / أسبوع"}
+                              </SelectValue>
+                            </SelectTrigger>
+                            <SelectContent dir="rtl" className="bg-[#14131f] border-white/10 text-zinc-200">
+                              <SelectItem value="1" className="text-xs">مرة / أسبوع</SelectItem>
+                              <SelectItem value="2" className="text-xs">مرتين / أسبوع</SelectItem>
+                              <SelectItem value="3" className="text-xs">3 مرات / أسبوع</SelectItem>
+                              <SelectItem value="4" className="text-xs">4 مرات / أسبوع</SelectItem>
+                              <SelectItem value="5" className="text-xs">5 مرات / أسبوع</SelectItem>
+                              <SelectItem value="6" className="text-xs">6 مرات / أسبوع</SelectItem>
+                              <SelectItem value="7" className="text-xs">يومياً (7)</SelectItem>
+                            </SelectContent>
+                          </Select>
                         </div>
                       </div>
                     );
@@ -8021,7 +8043,12 @@ export default function SchedulePage() {
                     }}
                   >
                     <SelectTrigger className="h-8 w-full rounded-lg border-white/10 bg-black/50 text-xs text-zinc-200">
-                      <SelectValue />
+                      <SelectValue>
+                        {(() => {
+                          const h = autoScheduleOpts.sleepStartHour ?? 23;
+                          return h === 0 ? "12:00 ص" : h < 12 ? `${h}:00 ص` : `${h === 12 ? 12 : h - 12}:00 م`;
+                        })()}
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent dir="rtl" className="bg-[#14131f] border-white/10 text-zinc-200">
                       {[21, 22, 23, 0, 1, 2].map((h) => (
@@ -8044,7 +8071,9 @@ export default function SchedulePage() {
                     }}
                   >
                     <SelectTrigger className="h-8 w-full rounded-lg border-white/10 bg-black/50 text-xs text-zinc-200">
-                      <SelectValue />
+                      <SelectValue>
+                        {`${autoScheduleOpts.sleepEndHour ?? 6}:00 ص`}
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent dir="rtl" className="bg-[#14131f] border-white/10 text-zinc-200">
                       {[4, 5, 6, 7, 8, 9, 10].map((h) => (
