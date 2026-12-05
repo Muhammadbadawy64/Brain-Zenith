@@ -746,6 +746,7 @@ export default function SchedulePage() {
     lessonDurationMinutes: 20,
     prayerDurationMinutes: 15,
     allowTasksInPrayerHour: true,
+    maxPassionsPerDay: 2,
   });
 
   const openAutoScheduleModal = () => {
@@ -3670,7 +3671,7 @@ export default function SchedulePage() {
                             >
                               <SelectValue className="truncate">
                                 {({
-                                  "0": "بدون مدة",
+                                  "0": "اختر مدة...",
                                   "15": "15 د",
                                   "30": "30 د",
                                   "45": "45 د",
@@ -3679,7 +3680,7 @@ export default function SchedulePage() {
                                   "120": "ساعتين",
                                 } as Record<string, string>)[
                                   String(weekData.selfGoals?.durations?.[item.key] || 0)
-                                ] || "بدون مدة"}
+                                ] || "اختر مدة..."}
                               </SelectValue>
                             </SelectTrigger>
                             <SelectContent dir="rtl" className="bg-[#14131f] border-white/10 text-zinc-200">
@@ -8201,10 +8202,42 @@ export default function SchedulePage() {
               </label>
             </div>
 
-            {/* Per-Passion Role Session/Lesson Duration Customization */}
+            {/* Per-Passion Role Session/Lesson Duration & Max Passions Per Day */}
             {weekData.passionRoles && weekData.passionRoles.length > 0 && (
-              <div className="flex flex-col gap-2 rounded-xl border border-fuchsia-500/20 bg-fuchsia-950/10 p-3 text-xs">
-                <span className="font-bold text-fuchsia-200 text-xs">
+              <div className="flex flex-col gap-2.5 rounded-xl border border-fuchsia-500/20 bg-fuchsia-950/10 p-3 text-xs">
+                <div className="flex flex-col gap-1.5">
+                  <span className="font-bold text-fuchsia-200 text-xs">
+                    الحد الأقصى لأدوار الشغف في اليوم الواحد:
+                  </span>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[
+                      { value: 1 as const, label: "1 شغف / يوم" },
+                      { value: 2 as const, label: "2 شغف (مقترح)" },
+                      { value: 0 as const, label: "بدون حد" },
+                    ].map((opt) => {
+                      const active = (autoScheduleOpts.maxPassionsPerDay ?? 2) === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() =>
+                            setAutoScheduleOpts((prev) => ({ ...prev, maxPassionsPerDay: opt.value }))
+                          }
+                          className={cn(
+                            "h-8 rounded-lg border text-[0.68rem] font-bold transition cursor-pointer",
+                            active
+                              ? "border-fuchsia-400 bg-fuchsia-500/25 text-fuchsia-100 shadow-sm"
+                              : "border-white/10 bg-black/40 text-zinc-400 hover:border-white/20 hover:text-zinc-200"
+                          )}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <span className="font-bold text-fuchsia-200 text-xs pt-1 border-t border-white/10">
                   تخصيص مدة الجلسة/الدرس لكل دور شغف (اختياري):
                 </span>
                 <div className="flex flex-col gap-1.5">

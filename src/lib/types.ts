@@ -619,6 +619,7 @@ export interface AutoScheduleOptions {
   prayerDurationMinutes?: number; // e.g., 10, 15, 20
   allowTasksInPrayerHour?: boolean;
   roleSessionMinutes?: Record<string, number>; // roleId -> minutes per session/lesson
+  maxPassionsPerDay?: 1 | 2 | 0; // 0 = unlimited, 1 or 2 max distinct passion roles per day
 }
 
 export interface BrainState {
