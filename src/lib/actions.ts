@@ -44,6 +44,7 @@ WeeklyReviewDraft,
   WeeklyScheduleWeek,
   WeeklyScheduleSlot,
   WeeklyRoleGoal,
+  WeeklySubRole,
   RoleGoalSourceType,
   SelfRolesGoals,
   SelfGoalCategory,
@@ -2382,22 +2383,56 @@ export function toggleLessonComplete(s: BrainState, id: string): R {
   }
 
   // Two-way atomic sync: Update any schedule slot linked to this lesson!
+  // If completing a future-scheduled lesson today, move its future slot to today so the schedule reflects reality.
+  const t = today();
+  const futureSlotsToMove: WeeklyScheduleSlot[] = [];
+
   if (state.weeklySchedules) {
     Object.values(state.weeklySchedules).forEach((wk) => {
-      Object.values(wk.slots || {}).forEach((daySlots) => {
-        Object.values(daySlots || {}).forEach((slotsVal) => {
+      Object.entries(wk.slots || {}).forEach(([dateStr, daySlots]) => {
+        Object.entries(daySlots || {}).forEach(([hourKey, slotsVal]) => {
           const arr = Array.isArray(slotsVal) ? slotsVal : (slotsVal ? [slotsVal] : []);
-          arr.forEach((slot) => {
-            if (
+          for (let i = arr.length - 1; i >= 0; i--) {
+            const slot = arr[i];
+            const matches =
               slot.linkedId === lesson.id ||
-              (slot.type === "study" && (slot.title.includes(lesson.title) || lesson.title.includes(slot.title.replace(/^\[.*?\]\s*/, "").replace(/^درس:\s*/, "").trim())))
-            ) {
+              (slot.type === "study" &&
+                (slot.title.includes(lesson.title) ||
+                  lesson.title.includes(
+                    slot.title.replace(/^\[.*?\]\s*/, "").replace(/^درس:\s*/, "").trim()
+                  )));
+            if (!matches) continue;
+
+            if (!slot.linkedId) slot.linkedId = lesson.id;
+            if (lesson.completed && dateStr > t && Array.isArray(slotsVal)) {
+              const [moved] = slotsVal.splice(i, 1);
+              moved.completed = true;
+              futureSlotsToMove.push(moved);
+            } else {
               slot.completed = lesson.completed;
-              if (!slot.linkedId) slot.linkedId = lesson.id;
             }
-          });
+          }
         });
       });
+    });
+  }
+
+  if (lesson.completed && lesson.scheduledDate && lesson.scheduledDate > t) {
+    lesson.scheduledDate = t;
+  }
+
+  if (lesson.completed && futureSlotsToMove.length > 0) {
+    const todayWeekKey = startOfWeek(new Date(t + "T00:00:00"));
+    const todayWeek = getOrInitWeekSchedule(state, todayWeekKey);
+    const nowH = Math.min(23, Math.max(0, new Date().getHours()));
+    const todayArr = getSlotsArray(todayWeek, t, nowH);
+    futureSlotsToMove.forEach((sl) => {
+      sl.hour = nowH;
+      sl.timeLabel = formatHourHelper(nowH);
+      sl.startTime = undefined;
+      sl.endTime = undefined;
+      sl.endHour = undefined;
+      todayArr.push(sl);
     });
   }
 
@@ -4276,6 +4311,7 @@ export function autoScheduleWeek(
     sleepStartHour: options?.sleepStartHour ?? saved.sleepStartHour ?? 23,
     sleepEndHour: options?.sleepEndHour ?? saved.sleepEndHour ?? 6,
     sessionDurationMinutes: options?.sessionDurationMinutes ?? saved.sessionDurationMinutes ?? 60,
+    lessonDurationMinutes: options?.lessonDurationMinutes ?? saved.lessonDurationMinutes ?? 20,
     prayerDurationMinutes: options?.prayerDurationMinutes ?? saved.prayerDurationMinutes ?? 15,
     allowTasksInPrayerHour: options?.allowTasksInPrayerHour ?? saved.allowTasksInPrayerHour ?? true,
   };
@@ -4285,6 +4321,36 @@ export function autoScheduleWeek(
 
   const weekDates = Array.from({ length: 7 }, (_, i) => addDays(weekKey, i));
   const weekDatesSet = new Set(weekDates);
+  const todayStr = today();
+  const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+  const minStartToday = Math.min(1440, Math.ceil(nowMin / 15) * 15);
+
+  // Count previously missed (uncompleted) occurrences across past weeks/days without deleting past records
+  const prevMissedByLessonId: Record<string, number> = {};
+  const prevMissedByTitleNorm: Record<string, number> = {};
+  const cleanTitleForMatch = (t: string) =>
+    t.replace(/^\[.*?\]\s*/, "").replace(/^درس:\s*/, "").trim().toLowerCase();
+
+  if (state.weeklySchedules) {
+    Object.values(state.weeklySchedules).forEach((wk) => {
+      Object.entries(wk.slots || {}).forEach(([dStr, daySlots]) => {
+        if (dStr >= todayStr) return;
+        Object.values(daySlots || {}).forEach((rawArr) => {
+          const arr: WeeklyScheduleSlot[] = Array.isArray(rawArr) ? rawArr : rawArr ? [rawArr as WeeklyScheduleSlot] : [];
+          arr.forEach((sl) => {
+            if (sl.completed || isFixedScheduleSlot(sl)) return;
+            if (sl.linkedId) {
+              prevMissedByLessonId[sl.linkedId] = (prevMissedByLessonId[sl.linkedId] || 0) + 1;
+            }
+            const ct = cleanTitleForMatch(sl.title);
+            if (ct) {
+              prevMissedByTitleNorm[ct] = (prevMissedByTitleNorm[ct] || 0) + 1;
+            }
+          });
+        });
+      });
+    });
+  }
 
   // 1. Apply Routine & Prayers Anchors if requested
   if (opts.includeRoutine) {
@@ -4309,6 +4375,13 @@ export function autoScheduleWeek(
 
   weekDates.forEach((dateStr) => {
     const busy: [number, number][] = [];
+
+    // 2.0 Block past days and already-elapsed hours of today
+    if (dateStr < todayStr) {
+      busy.push([0, 1440]);
+    } else if (dateStr === todayStr && minStartToday > 0) {
+      busy.push([0, minStartToday]);
+    }
 
     // 2a. Sleep / blocked hours
     const sStart = Math.max(0, Math.min(23, opts.sleepStartHour));
@@ -4450,6 +4523,10 @@ export function autoScheduleWeek(
     const label = `${formatMinutesArabic(chosenStart)} - ${formatMinutesArabic(chosenEnd)}`;
     const spansNextHour = Math.floor((chosenEnd - 1) / 60) > slotHour;
 
+    const prevCount = slotMeta.linkedId
+      ? (prevMissedByLessonId[slotMeta.linkedId] || 0)
+      : (prevMissedByTitleNorm[cleanTitleForMatch(slotMeta.title)] || 0);
+
     arr.push({
       id: uid(slotMeta.idPrefix),
       hour: slotHour,
@@ -4464,6 +4541,7 @@ export function autoScheduleWeek(
       completed: false,
       linkedId: slotMeta.linkedId,
       notes: slotMeta.notes,
+      rescheduledCount: prevCount > 0 ? prevCount + 1 : undefined,
     });
 
     busyByDate[dateStr] = mergeIntervals([...busy, [chosenStart, chosenEnd]]);
@@ -4489,11 +4567,13 @@ export function autoScheduleWeek(
     return total;
   };
 
-  // Helper: Pick best day indices sorted by lowest current load
+  // Helper: Pick best day indices (>= today) sorted by lowest current load
   const getDaysSortedByLoad = (eligibleIndices: number[] = [0, 1, 2, 3, 4, 5, 6]): number[] => {
-    return [...eligibleIndices].sort(
-      (a, b) => (loadMinutesByDate[weekDates[a]] || 0) - (loadMinutesByDate[weekDates[b]] || 0)
-    );
+    return eligibleIndices
+      .filter((idx) => weekDates[idx] >= todayStr)
+      .sort(
+        (a, b) => (loadMinutesByDate[weekDates[a]] || 0) - (loadMinutesByDate[weekDates[b]] || 0)
+      );
   };
 
   // Helper: Schedule a Priority level ("must" or "should")
@@ -4544,12 +4624,18 @@ export function autoScheduleWeek(
 
   // 4. Priority Order Step 2: Self Roles (أدوارك تجاه نفسك - only when user specified duration!)
   if (opts.includeSelfRoles && week.selfGoals) {
-    const selfItems: { key: SelfGoalCategory; label: string; color: string }[] = [
-      { key: "spiritual", label: "روحانياً", color: "emerald" },
-      { key: "physical", label: "جسدياً", color: "sky" },
-      { key: "mental", label: "ذهنياً", color: "violet" },
-      { key: "psychological", label: "نفسياً", color: "rose" },
-      { key: "social", label: "اجتماعياً", color: "amber" },
+    if (!week.selfGoals.planned) week.selfGoals.planned = {};
+    const selfItems: {
+      key: SelfGoalCategory;
+      label: string;
+      color: string;
+      prefRanges: [number, number][];
+    }[] = [
+      { key: "spiritual", label: "روحانياً", color: "emerald", prefRanges: [[5, 9], [16, 22], [9, 16]] },
+      { key: "physical", label: "جسدياً", color: "sky", prefRanges: [[7, 10], [16, 21], [10, 16]] },
+      { key: "mental", label: "ذهنياً", color: "violet", prefRanges: [[9, 13], [18, 22], [14, 18]] },
+      { key: "psychological", label: "نفسياً", color: "rose", prefRanges: [[16, 22], [10, 14]] },
+      { key: "social", label: "اجتماعياً", color: "amber", prefRanges: [[17, 23], [13, 17]] },
     ];
 
     selfItems.forEach((item) => {
@@ -4561,17 +4647,25 @@ export function autoScheduleWeek(
       const title = `${item.label}: ${goalText}`;
       const alreadyCount = Math.floor(getAlreadyScheduledMinutes(goalText) / durMin);
       const remainingCount = Math.max(0, targetCount - alreadyCount);
-      if (remainingCount === 0) return;
+      if (remainingCount === 0) {
+        week.selfGoals.planned![item.key] = true;
+        return;
+      }
 
       const sortedDays = getDaysSortedByLoad();
+      let bookedAny = false;
       for (let i = 0; i < remainingCount && i < sortedDays.length; i++) {
         const dateStr = weekDates[sortedDays[i]];
-        bookSlotOnDate(dateStr, durMin, [[6, 10], [17, 22], [10, 17]], {
+        const booked = bookSlotOnDate(dateStr, durMin, item.prefRanges, {
           idPrefix: "slot_auto_sf",
           title,
           type: "personal",
           color: item.color,
         });
+        if (booked > 0) bookedAny = true;
+      }
+      if (bookedAny) {
+        week.selfGoals.planned![item.key] = true;
       }
     });
   }
@@ -4592,6 +4686,7 @@ export function autoScheduleWeek(
         weeklyCount?: number;
         linkedType?: RoleGoalSourceType;
         linkedId?: string;
+        subRoleRef?: WeeklySubRole;
       }[] = [];
 
       if (role.hasSubRoles && role.subRoles && role.subRoles.length > 0) {
@@ -4603,6 +4698,7 @@ export function autoScheduleWeek(
             weeklyCount: sr.weeklyCount,
             linkedType: sr.linkedType,
             linkedId: sr.linkedId,
+            subRoleRef: sr,
           });
         });
       } else {
@@ -4616,6 +4712,8 @@ export function autoScheduleWeek(
         });
       }
 
+      const lessonDur = opts.lessonDurationMinutes || 20;
+
       items.forEach((item) => {
         if (!item.title.trim()) return;
         const alreadyMin = getAlreadyScheduledMinutes(item.title);
@@ -4627,19 +4725,24 @@ export function autoScheduleWeek(
             : 0;
         let remainingMin = totalTargetMin - alreadyMin;
         if (remainingMin <= 0 && !(item.linkedType === "course" && item.linkedId && opts.includeLessons)) {
+          if (alreadyMin > 0) {
+            if (item.subRoleRef) item.subRoleRef.planned = true;
+            role.planned = true;
+          }
           return;
         }
 
-        // If linked to a course, pull uncompleted lessons in natural order!
+        // If linked to a course, pull uncompleted lessons in natural order (packing multiple short lessons per hour!)
         if (item.linkedType === "course" && item.linkedId && opts.includeLessons) {
           const courseLessons = (state.lessons || [])
             .filter((l) => l.courseId === item.linkedId && !l.completed && !scheduledLessonIds.has(l.id))
             .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 
           let budgetMin = remainingMin > 0 ? remainingMin : defaultSessionMin * 2;
+          let bookedAnyCourse = false;
           for (const lesson of courseLessons) {
             if (budgetMin < 15) break;
-            const lDur = Math.min(budgetMin, defaultSessionMin);
+            const lDur = Math.min(budgetMin, lessonDur);
             const sortedDays = getDaysSortedByLoad();
             let booked = 0;
             for (const dIdx of sortedDays) {
@@ -4654,9 +4757,14 @@ export function autoScheduleWeek(
             }
             if (booked > 0) {
               budgetMin -= booked;
+              bookedAnyCourse = true;
             } else {
               break;
             }
+          }
+          if (bookedAnyCourse) {
+            if (item.subRoleRef) item.subRoleRef.planned = true;
+            role.planned = true;
           }
           return;
         }
@@ -4667,6 +4775,7 @@ export function autoScheduleWeek(
           item.weeklyCount && item.weeklyCount > 0
             ? Math.max(15, Math.min(180, Math.round(totalTargetMin / item.weeklyCount / 5) * 5))
             : null;
+        let bookedAnyRole = false;
         while (remainingMin >= 15) {
           const sessionMin = perSessionByCount
             ? Math.min(remainingMin, perSessionByCount)
@@ -4687,11 +4796,16 @@ export function autoScheduleWeek(
             });
             if (booked > 0) {
               usedDays.add(dIdx);
+              bookedAnyRole = true;
               break;
             }
           }
           if (booked <= 0) break;
           remainingMin -= booked;
+        }
+        if (bookedAnyRole) {
+          if (item.subRoleRef) item.subRoleRef.planned = true;
+          role.planned = true;
         }
       });
     });
@@ -4723,16 +4837,17 @@ export function autoScheduleWeek(
 
   // 6. Priority Order Step 4: Remaining Uncompleted Lessons (in natural order)
   if (opts.includeLessons && state.lessons && state.lessons.length > 0) {
+    const lessonDur = opts.lessonDurationMinutes || 20;
+    const lessonsPerDayBlock = Math.max(1, Math.floor(defaultSessionMin / lessonDur));
     const pendingLessons = state.lessons
       .filter((l) => !l.completed && !scheduledLessonIds.has(l.id))
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 
-    // 6a. First schedule lessons explicitly dated in this week
+    // 6a. First schedule lessons explicitly dated in this week (>= today)
     pendingLessons
-      .filter((l) => l.scheduledDate && weekDatesSet.has(l.scheduledDate))
+      .filter((l) => l.scheduledDate && weekDatesSet.has(l.scheduledDate) && l.scheduledDate >= todayStr)
       .forEach((lesson) => {
-        const lDur = Math.min(120, Math.max(15, defaultSessionMin));
-        bookSlotOnDate(lesson.scheduledDate!, lDur, [[18, 23], [9, 17]], {
+        bookSlotOnDate(lesson.scheduledDate!, lessonDur, [[18, 23], [9, 17]], {
           idPrefix: "slot_auto_ls",
           title: `درس: ${lesson.title}`,
           type: "study",
@@ -4741,22 +4856,28 @@ export function autoScheduleWeek(
         });
       });
 
-    // 6b. Then schedule remaining unscheduled lessons (up to 1 per day across least-loaded days)
+    // 6b. Then pack remaining unscheduled lessons (multiple short lessons per session!) across least-loaded days
     const unscheduled = pendingLessons.filter((l) => !scheduledLessonIds.has(l.id));
     let lessonIdx = 0;
     const sortedDays = getDaysSortedByLoad();
     for (const dIdx of sortedDays) {
       if (lessonIdx >= unscheduled.length) break;
-      const lesson = unscheduled[lessonIdx];
-      const lDur = Math.min(120, Math.max(15, defaultSessionMin));
-      const booked = bookSlotOnDate(weekDates[dIdx], lDur, [[18, 23], [14, 18], [9, 13]], {
-        idPrefix: "slot_auto_ls",
-        title: `درس: ${lesson.title}`,
-        type: "study",
-        color: "violet",
-        linkedId: lesson.id,
-      });
-      if (booked > 0) lessonIdx++;
+      for (let slotCount = 0; slotCount < lessonsPerDayBlock; slotCount++) {
+        if (lessonIdx >= unscheduled.length) break;
+        const lesson = unscheduled[lessonIdx];
+        const booked = bookSlotOnDate(weekDates[dIdx], lessonDur, [[18, 23], [14, 18], [9, 13]], {
+          idPrefix: "slot_auto_ls",
+          title: `درس: ${lesson.title}`,
+          type: "study",
+          color: "violet",
+          linkedId: lesson.id,
+        });
+        if (booked > 0) {
+          lessonIdx++;
+        } else {
+          break;
+        }
+      }
     }
   }
 

@@ -529,6 +529,7 @@ export interface WeeklyScheduleSlot {
   durationHours?: number;
   startTime?: string;
   endTime?: string;
+  rescheduledCount?: number;
 }
 
 export type RoleGoalSourceType = "custom" | "course" | "problem" | "goal";
@@ -614,6 +615,7 @@ export interface AutoScheduleOptions {
   sleepStartHour?: number; // 0..23 (e.g., 23 or 0)
   sleepEndHour?: number; // 0..23 (e.g., 6)
   sessionDurationMinutes?: 30 | 45 | 60 | 90 | 120 | "flexible";
+  lessonDurationMinutes?: 15 | 20 | 30 | 45 | 60;
   prayerDurationMinutes?: number; // e.g., 10, 15, 20
   allowTasksInPrayerHour?: boolean;
 }

@@ -743,6 +743,7 @@ export default function SchedulePage() {
     sleepStartHour: 23,
     sleepEndHour: 6,
     sessionDurationMinutes: 60,
+    lessonDurationMinutes: 20,
     prayerDurationMinutes: 15,
     allowTasksInPrayerHour: true,
   });
@@ -3409,6 +3410,14 @@ export default function SchedulePage() {
                                         ⏳ فائتة
                                       </span>
                                     )}
+                                    {slot.rescheduledCount && slot.rescheduledCount > 1 && (
+                                      <span
+                                        className="text-[0.55rem] font-bold px-1.5 py-0.2 rounded bg-fuchsia-500/20 text-fuchsia-200 border border-fuchsia-500/35 shrink-0"
+                                        title={`تُجدول للمرة رقم ${slot.rescheduledCount} بعد فواتها سابقاً`}
+                                      >
+                                        للمرة {slot.rescheduledCount}
+                                      </span>
+                                    )}
                                     {slot.missedReason && OVERDUE_REASONS[slot.missedReason] && (
                                       <span className="text-[0.55rem] font-bold px-1.5 py-0.2 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30">
                                         {OVERDUE_REASONS[slot.missedReason].icon} {OVERDUE_REASONS[slot.missedReason].shortLabel}
@@ -5051,6 +5060,14 @@ export default function SchedulePage() {
                                           <span className={cn("truncate font-medium leading-tight", slot.completed && "line-through text-zinc-500")}>
                                             {slot.title}
                                           </span>
+                                          {slot.rescheduledCount && slot.rescheduledCount > 1 && (
+                                            <span
+                                              className="text-[0.5rem] font-bold px-1 rounded bg-fuchsia-500/25 text-fuchsia-200 border border-fuchsia-500/40 shrink-0"
+                                              title={`تُجدول للمرة رقم ${slot.rescheduledCount} بعد فواتها سابقاً`}
+                                            >
+                                              ×{slot.rescheduledCount}
+                                            </span>
+                                          )}
                                         </div>
 
                                         <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
@@ -8113,6 +8130,32 @@ export default function SchedulePage() {
                         )}
                       >
                         {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label className="text-[0.68rem] font-bold text-zinc-300">مدة الدرس التقديرية (لتجميع الدروس في الساعة)</label>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {([15, 20, 30, 45, 60] as const).map((mins) => {
+                    const active = (autoScheduleOpts.lessonDurationMinutes ?? 20) === mins;
+                    return (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() =>
+                          setAutoScheduleOpts((prev) => ({ ...prev, lessonDurationMinutes: mins }))
+                        }
+                        className={cn(
+                          "h-8 rounded-lg border text-[0.7rem] font-bold transition cursor-pointer",
+                          active
+                            ? "border-violet-400 bg-violet-500/25 text-violet-100 shadow-sm"
+                            : "border-white/10 bg-black/40 text-zinc-400 hover:border-white/20 hover:text-zinc-200"
+                        )}
+                      >
+                        {mins} د
                       </button>
                     );
                   })}
