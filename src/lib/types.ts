@@ -568,6 +568,8 @@ export interface SelfRolesGoals {
   psychological: string;
   social: string;
   planned?: Record<string, boolean>;
+  durations?: Partial<Record<SelfGoalCategory, number>>;
+  weeklyCounts?: Partial<Record<SelfGoalCategory, number>>;
 }
 
 export interface WeeklyScheduleWeek {
@@ -604,7 +606,14 @@ export interface AutoScheduleOptions {
   includePriorities?: boolean;
   includeLessons?: boolean;
   includePassions?: boolean;
+  includeSelfRoles?: boolean;
+  includeOtherRoles?: boolean;
   balanceEnergy?: boolean;
+  sleepStartHour?: number; // 0..23 (e.g., 23 or 0)
+  sleepEndHour?: number; // 0..23 (e.g., 6)
+  sessionDurationMinutes?: 30 | 45 | 60 | 90 | 120 | "flexible";
+  prayerDurationMinutes?: number; // e.g., 10, 15, 20
+  allowTasksInPrayerHour?: boolean;
 }
 
 export interface BrainState {
@@ -649,6 +658,7 @@ focus: FocusItem[];
   weeklySchedules?: Record<string, WeeklyScheduleWeek>;
   routineTemplate?: RoutineTemplateSlot[];
   routineRules?: RoutineRule[];
+  smartSchedulePrefs?: AutoScheduleOptions;
   xp?: number;
   personaActionSteps?: PersonaActionStep[];
 }

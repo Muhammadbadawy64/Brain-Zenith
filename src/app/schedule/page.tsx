@@ -737,8 +737,22 @@ export default function SchedulePage() {
     includePriorities: true,
     includeLessons: true,
     includePassions: true,
+    includeSelfRoles: true,
+    includeOtherRoles: true,
     balanceEnergy: true,
+    sleepStartHour: 23,
+    sleepEndHour: 6,
+    sessionDurationMinutes: 60,
+    prayerDurationMinutes: 15,
+    allowTasksInPrayerHour: true,
   });
+
+  const openAutoScheduleModal = () => {
+    if (state.smartSchedulePrefs) {
+      setAutoScheduleOpts((prev) => ({ ...prev, ...state.smartSchedulePrefs }));
+    }
+    setAutoScheduleModalOpen(true);
+  };
 
   const handleRunAutoScheduler = () => {
     actions.autoScheduleWeek(currentWeekKey, autoScheduleOpts);
@@ -2775,7 +2789,7 @@ export default function SchedulePage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => setAutoScheduleModalOpen(true)}
+            onClick={openAutoScheduleModal}
             className="gap-1.5 border-amber-500/40 bg-gradient-to-r from-amber-500/20 via-purple-500/20 to-sky-500/20 text-amber-200 hover:from-amber-500/30 hover:to-purple-500/30 text-xs font-bold shadow-lg shadow-amber-950/20"
           >
             <Sparkles className="size-3.5 text-amber-300" />
@@ -3621,6 +3635,55 @@ export default function SchedulePage() {
                             isPlanned && "border-emerald-500/30 text-emerald-100"
                           )}
                         />
+
+                        {/* Duration & Frequency for Smart Scheduler */}
+                        <div className="flex items-center gap-1.5 mt-0.5">
+                          <select
+                            aria-label="المدة للجدولة الذكية"
+                            value={weekData.selfGoals?.durations?.[item.key] || 0}
+                            onChange={(e) =>
+                              actions.updateSelfGoalMeta(
+                                currentWeekKey,
+                                item.key,
+                                Number(e.target.value),
+                                undefined
+                              )
+                            }
+                            className="h-6 flex-1 rounded-md border border-white/10 bg-black/50 px-1.5 text-[0.65rem] text-zinc-300 focus:border-purple-400/50 focus:outline-none"
+                          >
+                            <option value={0}>بدون مدة تلقائية</option>
+                            <option value={15}>15 دقيقة</option>
+                            <option value={30}>30 دقيقة</option>
+                            <option value={45}>45 دقيقة</option>
+                            <option value={60}>ساعة (60 د)</option>
+                            <option value={90}>ساعة ونصف</option>
+                            <option value={120}>ساعتين</option>
+                          </select>
+
+                          {(weekData.selfGoals?.durations?.[item.key] || 0) > 0 && (
+                            <select
+                              aria-label="عدد المرات أسبوعياً"
+                              value={weekData.selfGoals?.weeklyCounts?.[item.key] || 3}
+                              onChange={(e) =>
+                                actions.updateSelfGoalMeta(
+                                  currentWeekKey,
+                                  item.key,
+                                  undefined,
+                                  Number(e.target.value)
+                                )
+                              }
+                              className="h-6 rounded-md border border-white/10 bg-black/50 px-1.5 text-[0.65rem] text-purple-200 focus:border-purple-400/50 focus:outline-none"
+                            >
+                              <option value={1}>مرة / أسبوع</option>
+                              <option value={2}>مرتين / أسبوع</option>
+                              <option value={3}>3 مرات / أسبوع</option>
+                              <option value={4}>4 مرات / أسبوع</option>
+                              <option value={5}>5 مرات / أسبوع</option>
+                              <option value={6}>6 مرات / أسبوع</option>
+                              <option value={7}>يومياً (7)</option>
+                            </select>
+                          )}
+                        </div>
                       </div>
                     );
                   })}
@@ -7862,32 +7925,110 @@ export default function SchedulePage() {
       />
 
       {/* 8. AI Auto-Scheduler Dialog */}
+      {/* 6. AI Auto-Scheduler Modal */}
       <Dialog open={autoScheduleModalOpen} onOpenChange={setAutoScheduleModalOpen}>
-        <DialogContent className="max-w-lg bg-[#0f0e17] border-white/10 text-right" dir="rtl">
+        <DialogContent className="max-w-xl bg-[#0f0e17] border-white/10 text-right max-h-[88vh] overflow-y-auto thin-scrollbar" dir="rtl">
           <DialogHeader>
             <DialogTitle className="text-base font-black text-white flex items-center gap-2">
               <Sparkles className="size-5 text-amber-400" />
-              <span>الجدولة الذكية للأسبوع (AI Auto-Scheduler)</span>
+              <span>إعدادات وتوليد الجدولة الذكية</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-zinc-400">
-              يقوم النظام بتوزيع مهامك، دروسك، وأولوياتك بذكاء متوازن حول مواعيد صلواتك ودوامك لتفادي الضغط والإرهاق.
+              يقرأ المحرك فراغاتك بالدقيقة بعد تثبيت الروتين والصلوات وأوقات النوم، ويوزع أولوياتك وأدوارك ودروسك حسب ساعاتها المحددة.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="flex flex-col gap-3 py-3">
-            <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-xs text-amber-200 leading-relaxed">
-              ⚡ <strong>كيف تعمل الجدولة الذكية؟</strong>
-              <ul className="list-disc list-inside mt-1 space-y-1 text-zinc-300 text-[0.72rem]">
-                <li>تثبيت أوقات الصلوات الخمس والدوام كركائز أساسية ثابتة.</li>
-                <li>جدولة الدروس والمذاكرة في ساعات المساء الهادئة.</li>
-                <li>توزيع أولوياتك الحاسمة (Must) في ساعات الذروة والتركيز.</li>
-                <li>تخصيص جلسة استكشاف للشغف في العطلة أو الأوقات الخفيفة.</li>
-                <li>موازنة درجات الطاقة الأسبوعية (Energy Scale) لتفادي الاحتراق.</li>
-              </ul>
+          <div className="flex flex-col gap-3 py-2">
+            {/* Sleep & Session & Prayer Settings */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-xl border border-white/10 bg-white/[0.02] p-3 text-xs">
+              <div className="flex flex-col gap-1">
+                <label className="text-[0.68rem] font-bold text-zinc-300">بداية وقت النوم (محظور)</label>
+                <select
+                  value={autoScheduleOpts.sleepStartHour ?? 23}
+                  onChange={(e) =>
+                    setAutoScheduleOpts((prev) => ({ ...prev, sleepStartHour: Number(e.target.value) }))
+                  }
+                  className="h-8 rounded-lg border border-white/10 bg-black/50 px-2 text-xs text-zinc-200"
+                >
+                  {[21, 22, 23, 0, 1, 2].map((h) => (
+                    <option key={h} value={h}>
+                      {h === 0 ? "12:00 ص" : h < 12 ? `${h}:00 ص` : `${h === 12 ? 12 : h - 12}:00 م`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="text-[0.68rem] font-bold text-zinc-300">نهاية وقت النوم (الاستيقاظ)</label>
+                <select
+                  value={autoScheduleOpts.sleepEndHour ?? 6}
+                  onChange={(e) =>
+                    setAutoScheduleOpts((prev) => ({ ...prev, sleepEndHour: Number(e.target.value) }))
+                  }
+                  className="h-8 rounded-lg border border-white/10 bg-black/50 px-2 text-xs text-zinc-200"
+                >
+                  {[4, 5, 6, 7, 8, 9, 10].map((h) => (
+                    <option key={h} value={h}>
+                      {`${h}:00 ص`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="text-[0.68rem] font-bold text-zinc-300">مدة الجلسة الافتراضية</label>
+                <select
+                  value={String(autoScheduleOpts.sessionDurationMinutes ?? 60)}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setAutoScheduleOpts((prev) => ({
+                      ...prev,
+                      sessionDurationMinutes: v === "flexible" ? "flexible" : (Number(v) as 30 | 45 | 60 | 90 | 120),
+                    }));
+                  }}
+                  className="h-8 rounded-lg border border-white/10 bg-black/50 px-2 text-xs text-zinc-200"
+                >
+                  <option value="30">30 دقيقة</option>
+                  <option value="45">45 دقيقة</option>
+                  <option value="60">ساعة واحدة (60 د)</option>
+                  <option value="90">ساعة ونصف (90 د)</option>
+                  <option value="120">ساعتين (120 د)</option>
+                  <option value="flexible">مرن حسب الفراغ المتاح</option>
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="text-[0.68rem] font-bold text-zinc-300">مدة الصلاة المحجوزة</label>
+                <select
+                  value={autoScheduleOpts.prayerDurationMinutes ?? 15}
+                  onChange={(e) =>
+                    setAutoScheduleOpts((prev) => ({ ...prev, prayerDurationMinutes: Number(e.target.value) }))
+                  }
+                  className="h-8 rounded-lg border border-white/10 bg-black/50 px-2 text-xs text-zinc-200"
+                >
+                  <option value={10}>10 دقائق</option>
+                  <option value={15}>15 دقيقة</option>
+                  <option value={20}>20 دقيقة</option>
+                  <option value={30}>30 دقيقة</option>
+                </select>
+              </div>
+
+              <label className="sm:col-span-2 flex items-center gap-2 pt-1 cursor-pointer text-zinc-300 hover:text-white text-[0.72rem]">
+                <input
+                  type="checkbox"
+                  checked={autoScheduleOpts.allowTasksInPrayerHour !== false}
+                  onChange={(e) =>
+                    setAutoScheduleOpts((prev) => ({ ...prev, allowTasksInPrayerHour: e.target.checked }))
+                  }
+                  className="rounded accent-emerald-500 size-4"
+                />
+                <span>استغلال باقي ساعة الصلاة لجدولة مهام خفيفة بعد/قبل وقت الصلاة</span>
+              </label>
             </div>
 
-            <div className="flex flex-col gap-2 rounded-xl border border-white/5 bg-white/[0.02] p-3 text-xs">
-              <span className="font-bold text-zinc-200 text-xs mb-1">خيارات التوليد الذكي:</span>
+            {/* Inclusion Toggles */}
+            <div className="flex flex-col gap-2 rounded-xl border border-white/10 bg-white/[0.02] p-3 text-xs">
+              <span className="font-bold text-zinc-200 text-xs mb-0.5">ما يتم جدولته (حسب ترتيب الأولوية):</span>
 
               <label className="flex items-center gap-2 cursor-pointer text-zinc-300 hover:text-white">
                 <input
@@ -7896,7 +8037,7 @@ export default function SchedulePage() {
                   onChange={(e) => setAutoScheduleOpts((prev) => ({ ...prev, includeRoutine: e.target.checked }))}
                   className="rounded accent-purple-500 size-4"
                 />
-                <span>تثبيت مواعيد الصلوات الخمس والدوام (الروتين)</span>
+                <span>1. تثبيت قواعد وتوقيتات الروتين (الصلوات، الدوام، الثوابت)</span>
               </label>
 
               <label className="flex items-center gap-2 cursor-pointer text-zinc-300 hover:text-white">
@@ -7906,17 +8047,17 @@ export default function SchedulePage() {
                   onChange={(e) => setAutoScheduleOpts((prev) => ({ ...prev, includePriorities: e.target.checked }))}
                   className="rounded accent-purple-500 size-4"
                 />
-                <span>جدولة أولويات الأسبوع النشطة (Must & Should)</span>
+                <span>2. جدولة الأولويات النشطة (حاسمة لليوم & مساندة وتقدم)</span>
               </label>
 
               <label className="flex items-center gap-2 cursor-pointer text-zinc-300 hover:text-white">
                 <input
                   type="checkbox"
-                  checked={autoScheduleOpts.includeLessons !== false}
-                  onChange={(e) => setAutoScheduleOpts((prev) => ({ ...prev, includeLessons: e.target.checked }))}
+                  checked={autoScheduleOpts.includeSelfRoles !== false}
+                  onChange={(e) => setAutoScheduleOpts((prev) => ({ ...prev, includeSelfRoles: e.target.checked }))}
                   className="rounded accent-purple-500 size-4"
                 />
-                <span>جدولة دروس الكورسات المحددة لهذا الأسبوع</span>
+                <span>3. جدولة أدوارك تجاه نفسك (فقط الأدوار التي حددت لها مدة بالدقائق)</span>
               </label>
 
               <label className="flex items-center gap-2 cursor-pointer text-zinc-300 hover:text-white">
@@ -7926,7 +8067,27 @@ export default function SchedulePage() {
                   onChange={(e) => setAutoScheduleOpts((prev) => ({ ...prev, includePassions: e.target.checked }))}
                   className="rounded accent-purple-500 size-4"
                 />
-                <span>تخصيص جلسات لتجربة واستكشاف الشغف (Weekend Focus)</span>
+                <span>4. جدولة أدوارك تجاه شغفك</span>
+              </label>
+
+              <label className="flex items-center gap-2 cursor-pointer text-zinc-300 hover:text-white">
+                <input
+                  type="checkbox"
+                  checked={autoScheduleOpts.includeOtherRoles !== false}
+                  onChange={(e) => setAutoScheduleOpts((prev) => ({ ...prev, includeOtherRoles: e.target.checked }))}
+                  className="rounded accent-purple-500 size-4"
+                />
+                <span>5. توزيع أدوارك الباقية والأدوار المتعددة حسب الساعات المحددة</span>
+              </label>
+
+              <label className="flex items-center gap-2 cursor-pointer text-zinc-300 hover:text-white">
+                <input
+                  type="checkbox"
+                  checked={autoScheduleOpts.includeLessons !== false}
+                  onChange={(e) => setAutoScheduleOpts((prev) => ({ ...prev, includeLessons: e.target.checked }))}
+                  className="rounded accent-purple-500 size-4"
+                />
+                <span>6. سحب وجدولة الدروس غير المكتملة بترتيبها الطبيعي</span>
               </label>
 
               <label className="flex items-center gap-2 cursor-pointer text-zinc-300 hover:text-white">
@@ -7936,27 +8097,40 @@ export default function SchedulePage() {
                   onChange={(e) => setAutoScheduleOpts((prev) => ({ ...prev, balanceEnergy: e.target.checked }))}
                   className="rounded accent-purple-500 size-4"
                 />
-                <span>موازنة درجات الطاقة تلقائياً (1..10) لمنع الإجهاد</span>
+                <span>موازنة درجات الطاقة تلقائياً (1..10)</span>
               </label>
             </div>
           </div>
 
-          <DialogFooter className="gap-2 sm:gap-0">
+          <DialogFooter className="gap-2 sm:justify-between">
             <Button
-              variant="ghost"
+              variant="outline"
               size="sm"
-              onClick={() => setAutoScheduleModalOpen(false)}
-              className="text-xs"
+              onClick={() => {
+                actions.updateSmartSchedulePrefs(autoScheduleOpts);
+                toast.success("تم حفظ إعدادات الجدولة الذكية");
+              }}
+              className="text-xs border-white/10"
             >
-              إلغاء
+              حفظ الإعدادات فقط
             </Button>
-            <Button
-              onClick={handleRunAutoScheduler}
-              className="gap-1.5 bg-gradient-to-r from-amber-500 via-purple-600 to-sky-500 text-white font-bold text-xs px-4 shadow-lg shadow-purple-900/40"
-            >
-              <Sparkles className="size-3.5" />
-              <span>توليد واعتماد الجدول بذكاء 🚀</span>
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setAutoScheduleModalOpen(false)}
+                className="text-xs"
+              >
+                إلغاء
+              </Button>
+              <Button
+                onClick={handleRunAutoScheduler}
+                className="gap-1.5 bg-gradient-to-r from-amber-500 via-purple-600 to-sky-500 text-white font-bold text-xs px-4 shadow-lg shadow-purple-900/40"
+              >
+                <Sparkles className="size-3.5" />
+                <span>توليد واعتماد الجدول بذكاء</span>
+              </Button>
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>
