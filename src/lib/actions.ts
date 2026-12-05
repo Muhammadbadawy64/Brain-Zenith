@@ -4848,18 +4848,13 @@ export function autoScheduleWeek(
             ? pickPassionDays(role.id, desiredDays)
             : futureDaysChronological;
 
-          const maxDailyMinForRole = Math.max(baseSessionDur, roleCustomDur || defaultSessionMin);
           const perDayCap = Math.max(
             1,
-            Math.min(
-              Math.floor(maxDailyMinForRole / Math.max(15, baseLessonDur)),
-              Math.ceil(totalLessonsFit / Math.max(1, targetDaysList.length))
-            )
+            Math.ceil(totalLessonsFit / Math.max(1, targetDaysList.length))
           );
 
           let dayCursor = 0;
           let placedOnCurrentDay = 0;
-          let bookedMinOnCurrentDay = 0;
           let bookedAnyCourse = false;
 
           for (const lesson of courseLessons) {
@@ -4868,19 +4863,9 @@ export function autoScheduleWeek(
 
             let booked = 0;
             while (dayCursor < targetDaysList.length) {
-              if (
-                (placedOnCurrentDay >= perDayCap || bookedMinOnCurrentDay + lDur > maxDailyMinForRole) &&
-                dayCursor + 1 < targetDaysList.length
-              ) {
+              if (placedOnCurrentDay >= perDayCap && dayCursor + 1 < targetDaysList.length) {
                 dayCursor++;
                 placedOnCurrentDay = 0;
-                bookedMinOnCurrentDay = 0;
-                continue;
-              }
-              if (bookedMinOnCurrentDay + lDur > maxDailyMinForRole) {
-                dayCursor++;
-                placedOnCurrentDay = 0;
-                bookedMinOnCurrentDay = 0;
                 continue;
               }
               const targetDate = targetDaysList[dayCursor];
@@ -4894,12 +4879,10 @@ export function autoScheduleWeek(
               if (booked > 0) {
                 if (isPassion) passionRolesUsedOnDate[targetDate].add(role.id);
                 placedOnCurrentDay++;
-                bookedMinOnCurrentDay += booked;
                 break;
               } else {
                 dayCursor++;
                 placedOnCurrentDay = 0;
-                bookedMinOnCurrentDay = 0;
               }
             }
 
@@ -4966,7 +4949,13 @@ export function autoScheduleWeek(
             const dStr = weekDates[d];
             return passionRolesUsedOnDate[dStr].has(role.id) || passionRolesUsedOnDate[dStr].size < opts.maxPassionsPerDay;
           });
-          const candidates = getDaysSortedByLoad(eligibleDays);
+          // Pass 2 fallback: only reuse days if no unused days remain so targetHours can still fit flexibly in short weeks
+          const flexibleDays = [0, 1, 2, 3, 4, 5, 6].filter((d) => {
+            if (!isPassion || !opts.maxPassionsPerDay || opts.maxPassionsPerDay <= 0) return true;
+            const dStr = weekDates[d];
+            return passionRolesUsedOnDate[dStr].has(role.id) || passionRolesUsedOnDate[dStr].size < opts.maxPassionsPerDay;
+          });
+          const candidates = getDaysSortedByLoad(eligibleDays.length > 0 ? eligibleDays : flexibleDays);
           if (candidates.length === 0) break;
 
           let booked = 0;
