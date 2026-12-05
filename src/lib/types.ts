@@ -618,6 +618,7 @@ export interface AutoScheduleOptions {
   lessonDurationMinutes?: 15 | 20 | 30 | 45 | 60;
   prayerDurationMinutes?: number; // e.g., 10, 15, 20
   allowTasksInPrayerHour?: boolean;
+  roleSessionMinutes?: Record<string, number>; // roleId -> minutes per session/lesson
 }
 
 export interface BrainState {

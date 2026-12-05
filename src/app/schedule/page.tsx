@@ -3649,7 +3649,7 @@ export default function SchedulePage() {
                         />
 
                         {/* Duration & Frequency for Smart Scheduler */}
-                        <div className="flex items-center gap-1.5 mt-0.5">
+                        <div className="grid grid-cols-2 gap-1.5 mt-0.5">
                           <Select
                             value={String(weekData.selfGoals?.durations?.[item.key] || 0)}
                             onValueChange={(val) => {
@@ -3666,16 +3666,16 @@ export default function SchedulePage() {
                             <SelectTrigger
                               size="sm"
                               aria-label="المدة للجدولة الذكية"
-                              className="h-6 flex-1 rounded-md border-white/10 bg-black/40 px-2 text-[0.65rem] text-zinc-300 hover:bg-white/[0.04]"
+                              className="h-6 w-full min-w-0 rounded-md border-white/10 bg-black/40 px-1.5 text-[0.62rem] text-zinc-300 hover:bg-white/[0.04]"
                             >
-                              <SelectValue>
+                              <SelectValue className="truncate">
                                 {({
                                   "0": "بدون مدة",
-                                  "15": "15 دقيقة",
-                                  "30": "30 دقيقة",
-                                  "45": "45 دقيقة",
-                                  "60": "ساعة (60 د)",
-                                  "90": "ساعة ونصف",
+                                  "15": "15 د",
+                                  "30": "30 د",
+                                  "45": "45 د",
+                                  "60": "ساعة",
+                                  "90": "1.5 س",
                                   "120": "ساعتين",
                                 } as Record<string, string>)[
                                   String(weekData.selfGoals?.durations?.[item.key] || 0)
@@ -3709,9 +3709,9 @@ export default function SchedulePage() {
                             <SelectTrigger
                               size="sm"
                               aria-label="عدد المرات أسبوعياً"
-                              className="h-6 w-24 rounded-md border-purple-500/25 bg-purple-500/10 px-2 text-[0.65rem] text-purple-200 hover:bg-purple-500/20"
+                              className="h-6 w-full min-w-0 rounded-md border-purple-500/25 bg-purple-500/10 px-1.5 text-[0.62rem] text-purple-200 hover:bg-purple-500/20"
                             >
-                              <SelectValue>
+                              <SelectValue className="truncate">
                                 {({
                                   "1": "مرة / أسبوع",
                                   "2": "مرتين / أسبوع",
@@ -8200,6 +8200,83 @@ export default function SchedulePage() {
                 <span>استغلال باقي ساعة الصلاة لجدولة مهام خفيفة بعد/قبل وقت الصلاة</span>
               </label>
             </div>
+
+            {/* Per-Passion Role Session/Lesson Duration Customization */}
+            {weekData.passionRoles && weekData.passionRoles.length > 0 && (
+              <div className="flex flex-col gap-2 rounded-xl border border-fuchsia-500/20 bg-fuchsia-950/10 p-3 text-xs">
+                <span className="font-bold text-fuchsia-200 text-xs">
+                  تخصيص مدة الجلسة/الدرس لكل دور شغف (اختياري):
+                </span>
+                <div className="flex flex-col gap-1.5">
+                  {weekData.passionRoles.map((pr) => {
+                    const colorMeta =
+                      ROLE_COLOR_PALETTE.find((c) => c.key === (pr.color || "fuchsia")) ||
+                      ROLE_COLOR_PALETTE[0];
+                    const customVal = autoScheduleOpts.roleSessionMinutes?.[pr.id] || 0;
+                    return (
+                      <div
+                        key={pr.id}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-white/5 bg-black/30 px-2.5 py-1.5"
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className={cn("size-2 rounded-full shrink-0", colorMeta.bg)} />
+                          <span className="truncate font-bold text-zinc-200 text-[0.7rem]">
+                            {pr.roleName}
+                          </span>
+                          {pr.targetHours ? (
+                            <span className="text-[0.6rem] text-zinc-400 font-mono shrink-0">
+                              ({pr.targetHours} س)
+                            </span>
+                          ) : null}
+                        </div>
+
+                        <Select
+                          value={String(customVal)}
+                          onValueChange={(val) => {
+                            if (val === null) return;
+                            const num = Number(val);
+                            setAutoScheduleOpts((prev) => {
+                              const nextMap = { ...(prev.roleSessionMinutes || {}) };
+                              if (num <= 0) delete nextMap[pr.id];
+                              else nextMap[pr.id] = num;
+                              return { ...prev, roleSessionMinutes: nextMap };
+                            });
+                          }}
+                        >
+                          <SelectTrigger
+                            size="sm"
+                            className="h-7 w-28 shrink-0 rounded-md border-white/10 bg-black/50 px-2 text-[0.65rem] text-zinc-200"
+                          >
+                            <SelectValue className="truncate">
+                              {({
+                                "0": "افتراضي",
+                                "15": "15 دقيقة",
+                                "20": "20 دقيقة",
+                                "30": "30 دقيقة",
+                                "45": "45 دقيقة",
+                                "60": "ساعة",
+                                "90": "ساعة ونصف",
+                                "120": "ساعتين",
+                              } as Record<string, string>)[String(customVal)] || "افتراضي"}
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent dir="rtl" className="bg-[#14131f] border-white/10 text-zinc-200">
+                            <SelectItem value="0" className="text-xs">افتراضي</SelectItem>
+                            <SelectItem value="15" className="text-xs">15 دقيقة</SelectItem>
+                            <SelectItem value="20" className="text-xs">20 دقيقة</SelectItem>
+                            <SelectItem value="30" className="text-xs">30 دقيقة</SelectItem>
+                            <SelectItem value="45" className="text-xs">45 دقيقة</SelectItem>
+                            <SelectItem value="60" className="text-xs">ساعة (60 د)</SelectItem>
+                            <SelectItem value="90" className="text-xs">ساعة ونصف</SelectItem>
+                            <SelectItem value="120" className="text-xs">ساعتين</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Inclusion Toggles */}
             <div className="flex flex-col gap-2 rounded-xl border border-white/10 bg-white/[0.02] p-3 text-xs">

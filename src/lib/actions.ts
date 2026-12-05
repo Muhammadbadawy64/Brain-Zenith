@@ -4225,6 +4225,14 @@ export function applyRoutineRulesToWeek(s: BrainState, weekKey: string): R {
     });
   });
 
+  // If spiritual goal mentions prayers and prayer rules were applied, mark spiritual as planned
+  const hasPrayerRule = rules.some((r) => r.type === "prayer" || r.title.includes("صلاة"));
+  const spiritualText = (week.selfGoals?.spiritual || "").trim();
+  if (hasPrayerRule && (spiritualText.includes("صلاة") || spiritualText.includes("صلوات"))) {
+    if (!week.selfGoals.planned) week.selfGoals.planned = {};
+    week.selfGoals.planned.spiritual = true;
+  }
+
   return { state };
 }
 
@@ -4314,6 +4322,7 @@ export function autoScheduleWeek(
     lessonDurationMinutes: options?.lessonDurationMinutes ?? saved.lessonDurationMinutes ?? 20,
     prayerDurationMinutes: options?.prayerDurationMinutes ?? saved.prayerDurationMinutes ?? 15,
     allowTasksInPrayerHour: options?.allowTasksInPrayerHour ?? saved.allowTasksInPrayerHour ?? true,
+    roleSessionMinutes: options?.roleSessionMinutes ?? saved.roleSessionMinutes ?? {},
   };
 
   // Persist user's Smart Scheduler settings in cloud state
@@ -4370,6 +4379,10 @@ export function autoScheduleWeek(
   const loadMinutesByDate: Record<string, number> = {};
   const scheduledLessonIds = new Set<string>();
   const scheduledMinutesByTitleNorm: Record<string, number> = {};
+  const scheduledMinutesByCourseId: Record<string, number> = {};
+  const lessonCourseMap = new Map<string, string>();
+  (state.lessons || []).forEach((l) => lessonCourseMap.set(l.id, l.courseId));
+  let weekHasPrayers = false;
 
   const normKey = (t: string) => t.trim().toLowerCase();
 
@@ -4405,6 +4418,7 @@ export function autoScheduleWeek(
           slot.type === "prayer" ||
           slot.title.includes("صلاة") ||
           slot.title.includes("الجمعة");
+        if (isPrayer) weekHasPrayers = true;
 
         let startMin = parseArabicOr24TimeToMinutes(slot.startTime) ??
           parseArabicOr24TimeToMinutes(slot.exactTime) ??
@@ -4445,6 +4459,12 @@ export function autoScheduleWeek(
             nonFixedLoad += dur;
             const k = normKey(slot.title);
             scheduledMinutesByTitleNorm[k] = (scheduledMinutesByTitleNorm[k] || 0) + dur;
+            if (slot.linkedId) {
+              const cid = lessonCourseMap.get(slot.linkedId);
+              if (cid) {
+                scheduledMinutesByCourseId[cid] = (scheduledMinutesByCourseId[cid] || 0) + dur;
+              }
+            }
           }
         }
       });
@@ -4548,7 +4568,13 @@ export function autoScheduleWeek(
     loadMinutesByDate[dateStr] = (loadMinutesByDate[dateStr] || 0) + chosenDur;
     const k = normKey(slotMeta.title);
     scheduledMinutesByTitleNorm[k] = (scheduledMinutesByTitleNorm[k] || 0) + chosenDur;
-    if (slotMeta.linkedId) scheduledLessonIds.add(slotMeta.linkedId);
+    if (slotMeta.linkedId) {
+      scheduledLessonIds.add(slotMeta.linkedId);
+      const cid = lessonCourseMap.get(slotMeta.linkedId);
+      if (cid) {
+        scheduledMinutesByCourseId[cid] = (scheduledMinutesByCourseId[cid] || 0) + chosenDur;
+      }
+    }
 
     return chosenDur;
   };
@@ -4640,11 +4666,19 @@ export function autoScheduleWeek(
 
     selfItems.forEach((item) => {
       const goalText = (week.selfGoals[item.key] || "").trim();
+      if (
+        item.key === "spiritual" &&
+        weekHasPrayers &&
+        (goalText.includes("صلاة") || goalText.includes("صلوات"))
+      ) {
+        week.selfGoals.planned![item.key] = true;
+      }
+
       const durMin = week.selfGoals.durations?.[item.key] || 0;
       if (!goalText || durMin <= 0) return;
 
       const targetCount = week.selfGoals.weeklyCounts?.[item.key] || 3;
-      const title = `${item.label}: ${goalText}`;
+      const title = goalText;
       const alreadyCount = Math.floor(getAlreadyScheduledMinutes(goalText) / durMin);
       const remainingCount = Math.max(0, targetCount - alreadyCount);
       if (remainingCount === 0) {
@@ -4670,6 +4704,9 @@ export function autoScheduleWeek(
     });
   }
 
+  const roleLinkedCourseIds = new Set<string>();
+  const futureDaysChronological = weekDates.filter((d) => d >= todayStr);
+
   // Helper: Schedule a WeeklyRoleGoal or its SubRoles according to targetHours & linked courses
   const scheduleRoleList = (roles: WeeklyRoleGoal[], isPassion: boolean) => {
     const prefRanges: [number, number][] = isPassion
@@ -4679,6 +4716,7 @@ export function autoScheduleWeek(
     roles.forEach((role) => {
       const roleColor = role.color || (isPassion ? "fuchsia" : "sky");
       const slotType: ScheduleBlockType = isPassion ? "passion" : "work";
+      const roleCustomDur = opts.roleSessionMinutes[role.id];
 
       const items: {
         title: string;
@@ -4692,6 +4730,7 @@ export function autoScheduleWeek(
       if (role.hasSubRoles && role.subRoles && role.subRoles.length > 0) {
         role.subRoles.forEach((sr) => {
           const title = sr.goal?.trim() ? `${sr.title}: ${sr.goal}` : sr.title;
+          if (sr.linkedType === "course" && sr.linkedId) roleLinkedCourseIds.add(sr.linkedId);
           items.push({
             title,
             targetHours: sr.targetHours || 0,
@@ -4703,6 +4742,7 @@ export function autoScheduleWeek(
         });
       } else {
         const title = role.goal?.trim() ? `${role.roleName}: ${role.goal}` : role.roleName;
+        if (role.linkedType === "course" && role.linkedId) roleLinkedCourseIds.add(role.linkedId);
         items.push({
           title,
           targetHours: role.targetHours || (isPassion && !role.weeklyCount ? 2 : 0),
@@ -4712,49 +4752,79 @@ export function autoScheduleWeek(
         });
       }
 
-      const lessonDur = opts.lessonDurationMinutes || 20;
+      const baseLessonDur = roleCustomDur || opts.lessonDurationMinutes || 20;
+      const baseSessionDur = roleCustomDur || defaultSessionMin;
 
       items.forEach((item) => {
         if (!item.title.trim()) return;
-        const alreadyMin = getAlreadyScheduledMinutes(item.title);
-        const totalTargetMin =
-          item.targetHours > 0
-            ? Math.round(item.targetHours * 60)
-            : item.weeklyCount && item.weeklyCount > 0
-            ? item.weeklyCount * defaultSessionMin
-            : 0;
-        let remainingMin = totalTargetMin - alreadyMin;
-        if (remainingMin <= 0 && !(item.linkedType === "course" && item.linkedId && opts.includeLessons)) {
-          if (alreadyMin > 0) {
-            if (item.subRoleRef) item.subRoleRef.planned = true;
-            role.planned = true;
-          }
-          return;
-        }
 
-        // If linked to a course, pull uncompleted lessons in natural order (packing multiple short lessons per hour!)
+        // If linked to a course, pull overdue/missed lessons FIRST, then remaining uncompleted lessons in chronological order,
+        // strictly capped at `targetHours * 60` (minus already scheduled minutes for this course)!
         if (item.linkedType === "course" && item.linkedId && opts.includeLessons) {
+          const alreadyCourseMin = scheduledMinutesByCourseId[item.linkedId] || 0;
+          const totalTargetMin =
+            item.targetHours > 0
+              ? Math.round(item.targetHours * 60)
+              : item.weeklyCount && item.weeklyCount > 0
+              ? item.weeklyCount * baseSessionDur
+              : baseSessionDur * 2;
+          let budgetMin = Math.max(0, totalTargetMin - alreadyCourseMin);
+
+          if (budgetMin < 15) {
+            if (alreadyCourseMin > 0) {
+              if (item.subRoleRef) item.subRoleRef.planned = true;
+              role.planned = true;
+            }
+            return;
+          }
+
           const courseLessons = (state.lessons || [])
             .filter((l) => l.courseId === item.linkedId && !l.completed && !scheduledLessonIds.has(l.id))
-            .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+            .sort((a, b) => {
+              const aMissed = (prevMissedByLessonId[a.id] || 0) > 0 || (!!a.scheduledDate && a.scheduledDate < todayStr);
+              const bMissed = (prevMissedByLessonId[b.id] || 0) > 0 || (!!b.scheduledDate && b.scheduledDate < todayStr);
+              if (aMissed !== bMissed) return aMissed ? -1 : 1;
+              return (a.order ?? 0) - (b.order ?? 0);
+            });
 
-          let budgetMin = remainingMin > 0 ? remainingMin : defaultSessionMin * 2;
+          const totalLessonsFit = Math.min(courseLessons.length, Math.floor(budgetMin / Math.min(budgetMin, baseLessonDur)));
+          const perDayCap = Math.max(
+            1,
+            Math.ceil(totalLessonsFit / Math.max(1, futureDaysChronological.length))
+          );
+
+          let dayCursor = 0;
+          let placedOnCurrentDay = 0;
           let bookedAnyCourse = false;
+
           for (const lesson of courseLessons) {
-            if (budgetMin < 15) break;
-            const lDur = Math.min(budgetMin, lessonDur);
-            const sortedDays = getDaysSortedByLoad();
+            if (budgetMin < 15 || dayCursor >= futureDaysChronological.length) break;
+            const lDur = Math.min(budgetMin, baseLessonDur);
+
             let booked = 0;
-            for (const dIdx of sortedDays) {
-              booked = bookSlotOnDate(weekDates[dIdx], lDur, prefRanges, {
+            while (dayCursor < futureDaysChronological.length) {
+              if (placedOnCurrentDay >= perDayCap && dayCursor + 1 < futureDaysChronological.length) {
+                dayCursor++;
+                placedOnCurrentDay = 0;
+                continue;
+              }
+              const targetDate = futureDaysChronological[dayCursor];
+              booked = bookSlotOnDate(targetDate, lDur, prefRanges, {
                 idPrefix: "slot_auto_ls",
                 title: `درس: ${lesson.title}`,
-                type: "study",
-                color: "violet",
+                type: slotType,
+                color: roleColor,
                 linkedId: lesson.id,
               });
-              if (booked > 0) break;
+              if (booked > 0) {
+                placedOnCurrentDay++;
+                break;
+              } else {
+                dayCursor++;
+                placedOnCurrentDay = 0;
+              }
             }
+
             if (booked > 0) {
               budgetMin -= booked;
               bookedAnyCourse = true;
@@ -4762,7 +4832,24 @@ export function autoScheduleWeek(
               break;
             }
           }
-          if (bookedAnyCourse) {
+
+          if (bookedAnyCourse || alreadyCourseMin > 0) {
+            if (item.subRoleRef) item.subRoleRef.planned = true;
+            role.planned = true;
+          }
+          return;
+        }
+
+        const alreadyMin = getAlreadyScheduledMinutes(item.title);
+        const totalTargetMin =
+          item.targetHours > 0
+            ? Math.round(item.targetHours * 60)
+            : item.weeklyCount && item.weeklyCount > 0
+            ? item.weeklyCount * baseSessionDur
+            : 0;
+        let remainingMin = totalTargetMin - alreadyMin;
+        if (remainingMin <= 0) {
+          if (alreadyMin > 0) {
             if (item.subRoleRef) item.subRoleRef.planned = true;
             role.planned = true;
           }
@@ -4779,6 +4866,8 @@ export function autoScheduleWeek(
         while (remainingMin >= 15) {
           const sessionMin = perSessionByCount
             ? Math.min(remainingMin, perSessionByCount)
+            : roleCustomDur
+            ? Math.min(remainingMin, roleCustomDur)
             : opts.sessionDurationMinutes === "flexible"
             ? Math.min(remainingMin, 120)
             : Math.min(remainingMin, defaultSessionMin);
@@ -4835,13 +4924,18 @@ export function autoScheduleWeek(
     scheduleRoleList(week.otherRoles, false);
   }
 
-  // 6. Priority Order Step 4: Remaining Uncompleted Lessons (in natural order)
+  // 6. Priority Order Step 4: Remaining Uncompleted Lessons (only for courses NOT already managed by roles!)
   if (opts.includeLessons && state.lessons && state.lessons.length > 0) {
     const lessonDur = opts.lessonDurationMinutes || 20;
     const lessonsPerDayBlock = Math.max(1, Math.floor(defaultSessionMin / lessonDur));
     const pendingLessons = state.lessons
-      .filter((l) => !l.completed && !scheduledLessonIds.has(l.id))
-      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      .filter((l) => !l.completed && !scheduledLessonIds.has(l.id) && !roleLinkedCourseIds.has(l.courseId))
+      .sort((a, b) => {
+        const aMissed = (prevMissedByLessonId[a.id] || 0) > 0 || (!!a.scheduledDate && a.scheduledDate < todayStr);
+        const bMissed = (prevMissedByLessonId[b.id] || 0) > 0 || (!!b.scheduledDate && b.scheduledDate < todayStr);
+        if (aMissed !== bMissed) return aMissed ? -1 : 1;
+        return (a.order ?? 0) - (b.order ?? 0);
+      });
 
     // 6a. First schedule lessons explicitly dated in this week (>= today)
     pendingLessons
@@ -4856,16 +4950,15 @@ export function autoScheduleWeek(
         });
       });
 
-    // 6b. Then pack remaining unscheduled lessons (multiple short lessons per session!) across least-loaded days
+    // 6b. Then pack remaining unscheduled lessons chronologically across remaining days
     const unscheduled = pendingLessons.filter((l) => !scheduledLessonIds.has(l.id));
     let lessonIdx = 0;
-    const sortedDays = getDaysSortedByLoad();
-    for (const dIdx of sortedDays) {
+    for (const targetDate of futureDaysChronological) {
       if (lessonIdx >= unscheduled.length) break;
       for (let slotCount = 0; slotCount < lessonsPerDayBlock; slotCount++) {
         if (lessonIdx >= unscheduled.length) break;
         const lesson = unscheduled[lessonIdx];
-        const booked = bookSlotOnDate(weekDates[dIdx], lessonDur, [[18, 23], [14, 18], [9, 13]], {
+        const booked = bookSlotOnDate(targetDate, lessonDur, [[18, 23], [14, 18], [9, 13]], {
           idPrefix: "slot_auto_ls",
           title: `درس: ${lesson.title}`,
           type: "study",
