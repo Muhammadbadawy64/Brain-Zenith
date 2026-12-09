@@ -3620,6 +3620,38 @@ function getSlotsArray(week: WeeklyScheduleWeek, date: string, hour: number): We
   return week.slots[date][hour];
 }
 
+function syncLinkedLessonDate(
+  state: BrainState,
+  slot: WeeklyScheduleSlot,
+  newDate: string | null
+) {
+  if (!state.lessons || state.lessons.length === 0) return;
+  let lesson = slot.linkedId
+    ? state.lessons.find((l) => l.id === slot.linkedId)
+    : undefined;
+
+  if (!lesson && (slot.type === "study" || slot.title.startsWith("درس:"))) {
+    const normSlot = slot.title
+      .replace(/^\[.*?\]\s*/, "")
+      .replace(/^درس:\s*/, "")
+      .trim()
+      .toLowerCase();
+    if (normSlot) {
+      lesson = state.lessons.find((l) => {
+        const normL = l.title.trim().toLowerCase();
+        return normL === normSlot || normSlot.includes(normL) || normL.includes(normSlot);
+      });
+      if (lesson && !slot.linkedId) {
+        slot.linkedId = lesson.id;
+      }
+    }
+  }
+
+  if (lesson) {
+    lesson.scheduledDate = newDate;
+  }
+}
+
 export function addScheduleSlot(
   s: BrainState,
   weekKey: string,
@@ -3665,6 +3697,7 @@ export function addScheduleSlot(
     durationHours: input.durationHours,
   };
   arr.push(slot);
+  syncLinkedLessonDate(state, slot, date);
   return { state, id: slot.id };
 }
 
@@ -3735,6 +3768,9 @@ export function moveScheduleSlot(
   const tgtWeek = targetWeekKey === sourceWeekKey ? srcWeek : getOrInitWeekSchedule(state, targetWeekKey);
   const tgtArr = getSlotsArray(tgtWeek, targetDate, targetHour);
   tgtArr.push(slotToMove);
+
+  // Sync linked lesson's scheduledDate in Study Planner
+  syncLinkedLessonDate(state, slotToMove, targetDate);
 
   return { state, id: slotId };
 }
@@ -3854,10 +3890,12 @@ export function batchRescheduleOverdueSlots(
           !isFixedScheduleSlot(slot)
         ) {
           const destArr = getSlotsArray(targetWeek, targetDate, hour);
-          destArr.push({
+          const movedSlot: WeeklyScheduleSlot = {
             ...slot,
             missedNote: slot.missedNote || `تم ترحيلها من ${dateStr}`,
-          });
+          };
+          destArr.push(movedSlot);
+          syncLinkedLessonDate(state, movedSlot, targetDate);
           movedCount++;
         } else {
           remaining.push(slot);
@@ -4571,6 +4609,10 @@ export function autoScheduleWeek(
     scheduledMinutesByTitleNorm[k] = (scheduledMinutesByTitleNorm[k] || 0) + chosenDur;
     if (slotMeta.linkedId) {
       scheduledLessonIds.add(slotMeta.linkedId);
+      const linkedLesson = state.lessons?.find((l) => l.id === slotMeta.linkedId);
+      if (linkedLesson) {
+        linkedLesson.scheduledDate = dateStr;
+      }
       const cid = lessonCourseMap.get(slotMeta.linkedId);
       if (cid) {
         scheduledMinutesByCourseId[cid] = (scheduledMinutesByCourseId[cid] || 0) + chosenDur;
