@@ -621,11 +621,15 @@ export default function StreakPage() {
           <div className="flex flex-wrap items-center gap-3 text-[0.68rem] text-zinc-300">
             <span className="inline-flex items-center gap-1.5">
               <span className="size-3 rounded bg-emerald-600/40 border border-emerald-400/70" />
-              <span>أخضر غامق: يوم كامل (كل المهام المجدولة)</span>
+              <span>أخضر غامق: يوم كامل</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="size-3 rounded bg-emerald-400/15 border border-emerald-400/35" />
-              <span>أخضر فاتح: الحد الأدنى (1-2 / جزئي)</span>
+              <span>أخضر فاتح: الحد الأدنى (1-2)</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-3 rounded bg-amber-500/25 border border-amber-400/50" />
+              <span>أصفر كهرماني: إتمام جزئي للجدول</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="size-3 rounded bg-rose-500/15 border border-rose-500/40" />
@@ -665,8 +669,10 @@ export default function StreakPage() {
                       day.isToday && "ring-2 ring-amber-400/80 shadow-[0_0_15px_rgba(251,191,36,0.2)]",
                       level === "full"
                         ? "border-emerald-400/60 bg-emerald-600/25 hover:border-emerald-300/80 hover:bg-emerald-600/35 shadow-inner shadow-emerald-500/10"
-                        : level === "partial"
+                        : level === "minimum"
                         ? "border-emerald-400/25 bg-emerald-400/[0.08] hover:border-emerald-400/45 hover:bg-emerald-400/[0.14]"
+                        : level === "partial"
+                        ? "border-amber-400/40 bg-amber-500/[0.12] hover:border-amber-400/60 hover:bg-amber-500/[0.18]"
                         : level === "missed"
                         ? "border-rose-500/30 bg-rose-500/[0.08] hover:border-rose-400/50 hover:bg-rose-500/[0.14]"
                         : level === "future"
@@ -683,8 +689,10 @@ export default function StreakPage() {
                             ? "text-amber-300 font-black"
                             : level === "full"
                             ? "text-emerald-200 font-black"
-                            : level === "partial"
+                            : level === "minimum"
                             ? "text-emerald-300/90"
+                            : level === "partial"
+                            ? "text-amber-300"
                             : level === "missed"
                             ? "text-rose-300"
                             : level === "future"
@@ -701,6 +709,8 @@ export default function StreakPage() {
                             "flex size-4 sm:size-5 items-center justify-center rounded-full",
                             level === "full"
                               ? "bg-emerald-400/30 text-emerald-200"
+                              : level === "partial"
+                              ? "bg-amber-500/20 text-amber-300"
                               : "bg-emerald-500/15 text-emerald-300/80"
                           )}
                         >
@@ -709,6 +719,8 @@ export default function StreakPage() {
                               "size-2.5 sm:size-3",
                               level === "full"
                                 ? "fill-emerald-300 text-emerald-300"
+                                : level === "partial"
+                                ? "fill-amber-400/80 text-amber-400"
                                 : "fill-emerald-400/70 text-emerald-400/80"
                             )}
                           />
@@ -721,7 +733,11 @@ export default function StreakPage() {
                         <span
                           className={cn(
                             "font-mono font-bold",
-                            level === "full" ? "text-emerald-200" : "text-emerald-300/80"
+                            level === "full"
+                              ? "text-emerald-200"
+                              : level === "partial"
+                              ? "text-amber-300/90"
+                              : "text-emerald-300/80"
                           )}
                         >
                           {day.count} {day.count === 1 ? "إنجاز" : "إنجازات"}

@@ -705,7 +705,7 @@ export function calculatePeakWeek(state: BrainState): PeakWeekInfo | null {
   };
 }
 
-export type DayCompletionLevel = "full" | "partial" | "missed" | "pending" | "future";
+export type DayCompletionLevel = "full" | "minimum" | "partial" | "missed" | "pending" | "future";
 
 export interface DayStatus {
   date: string;
@@ -823,7 +823,7 @@ export function getMonthConsistency(
       if (sched && sched.scheduledQ2 > 0) {
         completionLevel = sched.completedQ2 >= sched.scheduledQ2 ? "full" : "partial";
       } else {
-        completionLevel = items.length >= 3 ? "full" : "partial";
+        completionLevel = items.length >= 3 ? "full" : "minimum";
       }
     } else if (isToday) {
       completionLevel = "pending";
