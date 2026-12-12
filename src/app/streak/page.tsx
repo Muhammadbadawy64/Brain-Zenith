@@ -617,6 +617,22 @@ export default function StreakPage() {
             </div>
           </div>
 
+          {/* Color Legend */}
+          <div className="flex flex-wrap items-center gap-3 text-[0.68rem] text-zinc-300">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-3 rounded bg-emerald-600/40 border border-emerald-400/70" />
+              <span>أخضر غامق: يوم كامل (كل المهام المجدولة)</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-3 rounded bg-emerald-400/15 border border-emerald-400/35" />
+              <span>أخضر فاتح: الحد الأدنى (1-2 / جزئي)</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-3 rounded bg-rose-500/15 border border-rose-500/40" />
+              <span>أحمر: يوم فائت</span>
+            </span>
+          </div>
+
           {/* Calendar Grid */}
           <div className="flex flex-col gap-1.5">
             {/* Weekday Headers */}
@@ -638,6 +654,7 @@ export default function StreakPage() {
               {/* Month Days */}
               {monthData.days.map((day) => {
                 const isSelected = selectedDate === day.date;
+                const level = day.completionLevel;
                 return (
                   <button
                     key={day.date}
@@ -646,11 +663,15 @@ export default function StreakPage() {
                     className={cn(
                       "group relative flex h-14 sm:h-20 flex-col justify-between rounded-xl border p-1.5 sm:p-2 text-start transition-all",
                       day.isToday && "ring-2 ring-amber-400/80 shadow-[0_0_15px_rgba(251,191,36,0.2)]",
-                      day.isAchieved
-                        ? "border-emerald-500/30 bg-emerald-500/[0.08] hover:border-emerald-400/50 hover:bg-emerald-500/[0.12]"
-                        : day.isFuture
+                      level === "full"
+                        ? "border-emerald-400/60 bg-emerald-600/25 hover:border-emerald-300/80 hover:bg-emerald-600/35 shadow-inner shadow-emerald-500/10"
+                        : level === "partial"
+                        ? "border-emerald-400/25 bg-emerald-400/[0.08] hover:border-emerald-400/45 hover:bg-emerald-400/[0.14]"
+                        : level === "missed"
+                        ? "border-rose-500/30 bg-rose-500/[0.08] hover:border-rose-400/50 hover:bg-rose-500/[0.14]"
+                        : level === "future"
                         ? "border-white/5 bg-white/[0.01] opacity-40 cursor-default"
-                        : "border-white/5 bg-white/[0.015] hover:border-white/20 hover:bg-white/[0.04]",
+                        : "border-white/10 bg-white/[0.02] hover:border-white/25 hover:bg-white/[0.05]",
                       isSelected && "ring-2 ring-sky-400 border-sky-400"
                     )}
                   >
@@ -660,9 +681,13 @@ export default function StreakPage() {
                           "text-xs sm:text-sm font-bold font-mono",
                           day.isToday
                             ? "text-amber-300 font-black"
-                            : day.isAchieved
-                            ? "text-emerald-300"
-                            : day.isFuture
+                            : level === "full"
+                            ? "text-emerald-200 font-black"
+                            : level === "partial"
+                            ? "text-emerald-300/90"
+                            : level === "missed"
+                            ? "text-rose-300"
+                            : level === "future"
                             ? "text-zinc-600"
                             : "text-zinc-400"
                         )}
@@ -671,19 +696,40 @@ export default function StreakPage() {
                       </span>
 
                       {day.isAchieved && (
-                        <span className="flex size-4 sm:size-5 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-300">
-                          <Flame className="size-2.5 sm:size-3 fill-emerald-400 text-emerald-400" />
+                        <span
+                          className={cn(
+                            "flex size-4 sm:size-5 items-center justify-center rounded-full",
+                            level === "full"
+                              ? "bg-emerald-400/30 text-emerald-200"
+                              : "bg-emerald-500/15 text-emerald-300/80"
+                          )}
+                        >
+                          <Flame
+                            className={cn(
+                              "size-2.5 sm:size-3",
+                              level === "full"
+                                ? "fill-emerald-300 text-emerald-300"
+                                : "fill-emerald-400/70 text-emerald-400/80"
+                            )}
+                          />
                         </span>
                       )}
                     </div>
 
                     <div className="flex items-center justify-between text-[0.62rem]">
                       {day.isAchieved ? (
-                        <span className="font-mono text-emerald-400/90 font-bold">
+                        <span
+                          className={cn(
+                            "font-mono font-bold",
+                            level === "full" ? "text-emerald-200" : "text-emerald-300/80"
+                          )}
+                        >
                           {day.count} {day.count === 1 ? "إنجاز" : "إنجازات"}
                         </span>
-                      ) : !day.isFuture ? (
-                        <span className="text-zinc-600">راحة/انقطاع</span>
+                      ) : level === "missed" ? (
+                        <span className="text-rose-400/85 font-bold">فائت</span>
+                      ) : level === "pending" ? (
+                        <span className="text-zinc-400">في الانتظار</span>
                       ) : null}
                     </div>
                   </button>

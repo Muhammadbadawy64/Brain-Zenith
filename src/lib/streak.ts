@@ -131,6 +131,32 @@ export function getTierForDays(days: number): StreakTier {
   return found || STREAK_TIERS[STREAK_TIERS.length - 1];
 }
 
+export function isFixedAnchorForStreak(title?: string, type?: string): boolean {
+  if (type === "prayer" || type === "routine") return true;
+  const t = (title || "").trim().toLowerCase();
+  if (type === "work") {
+    if (!t) return true;
+    if (t.includes("دوام") || t.includes("عمل روتيني") || t === "عمل" || t === "شغل") return true;
+  }
+  if (!t) return false;
+  const fixedKeywords = [
+    "صلاة",
+    "صلوات",
+    "الجمعة",
+    "صلاه",
+    "نوم",
+    "النوم",
+    "دوام",
+    "فطور",
+    "إفطار",
+    "غداء",
+    "عشاء",
+    "أكل",
+    "وجبة",
+  ];
+  return fixedKeywords.some((kw) => t === kw || t.startsWith(kw + " ") || t.includes(" " + kw) || t.includes(kw));
+}
+
 /**
  * Extracts all accomplishments across the entire system by date.
  */
@@ -324,10 +350,11 @@ export function getAccomplishmentsByDate(state: BrainState): Map<string, DailyAc
     }
   }
 
-  // 7. Priorities & Linked Goals
+  // 7. Priorities & Linked Goals (exclude fixed anchors like 5 prayers)
   if (state.priorities) {
     for (const pr of state.priorities) {
       if (pr.archived) continue;
+      if (pr.dailyTargetCount === 5 || isFixedAnchorForStreak(pr.title)) continue;
       if (pr.goals && pr.goals.length > 0) {
         for (const g of pr.goals) {
           if (g.completedDates) {
@@ -356,8 +383,8 @@ export function getAccomplishmentsByDate(state: BrainState): Map<string, DailyAc
     }
   }
 
-  // Build a lookup of schedule slot id -> block type so historical slot_ streakLogs classify accurately
-  const scheduleSlotTypeById = new Map<string, string>();
+  // Build a lookup of schedule slot id -> { type, title } so historical slot_ streakLogs classify accurately
+  const scheduleSlotInfoById = new Map<string, { type?: string; title?: string }>();
   if (state.weeklySchedules) {
     for (const week of Object.values(state.weeklySchedules)) {
       if (!week.slots) continue;
@@ -366,21 +393,29 @@ export function getAccomplishmentsByDate(state: BrainState): Map<string, DailyAc
         for (const slotsVal of Object.values(dayHours)) {
           const slotsArr = Array.isArray(slotsVal) ? slotsVal : (slotsVal ? [slotsVal] : []);
           for (const slot of slotsArr) {
-            if (slot?.id && slot?.type) scheduleSlotTypeById.set(slot.id, slot.type);
+            if (slot?.id) scheduleSlotInfoById.set(slot.id, { type: slot.type, title: slot.title });
           }
         }
       }
     }
   }
 
-  // 8. Manual Quick-Win streak logs (exclude any duplicate auto-generated priority logs or synced lesson slots)
+  // 8. Manual Quick-Win streak logs (exclude fixed anchors like prayers/work/sleep/meals, duplicate priorities, or synced lesson slots)
   if (state.streakLogs) {
     for (const s of state.streakLogs) {
       if (s.title && (s.title.startsWith("إنجاز أولوية:") || s.title.startsWith("أولوية:"))) {
         continue;
       }
-      // If this streak log originated from a schedule slot that mirrors an existing completed lesson, skip to avoid double counting
       const isFromSlot = Boolean(s.id && s.id.startsWith("slot_"));
+      const rawSlotId = isFromSlot ? s.id.slice(5) : undefined;
+      const slotInfo = rawSlotId ? scheduleSlotInfoById.get(rawSlotId) : undefined;
+
+      // Exclude Quadrant-1/Fixed anchors (prayers, routine, work shift, sleep, meals)
+      if (isFixedAnchorForStreak(slotInfo?.title || s.title, slotInfo?.type)) {
+        continue;
+      }
+
+      // If this streak log originated from a schedule slot that mirrors an existing completed lesson, skip to avoid double counting
       if (isFromSlot && state.lessons) {
         const normTitle = normalizeTitle(s.title);
         const alreadyCountedInLessons = state.lessons.some(
@@ -392,9 +427,7 @@ export function getAccomplishmentsByDate(state: BrainState): Map<string, DailyAc
       let resolvedCategory = s.category || "manual";
       let resolvedSource = "تسجيل فوري";
       if (isFromSlot) {
-        const rawSlotId = s.id.slice(5);
-        const slotType = scheduleSlotTypeById.get(rawSlotId);
-        // Non-study slots from weekly schedule (prayers, custom, passion, routine) belong to "schedule", not "planner"
+        const slotType = slotInfo?.type;
         resolvedCategory = slotType === "study" ? "planner" : "schedule";
         resolvedSource = slotType === "study" ? "مذاكرة من الجدول" : "الجدول الزمني";
       }
@@ -672,6 +705,8 @@ export function calculatePeakWeek(state: BrainState): PeakWeekInfo | null {
   };
 }
 
+export type DayCompletionLevel = "full" | "partial" | "missed" | "pending" | "future";
+
 export interface DayStatus {
   date: string;
   dayNumber: number;
@@ -679,6 +714,7 @@ export interface DayStatus {
   isToday: boolean;
   isFuture: boolean;
   isAchieved: boolean;
+  completionLevel: DayCompletionLevel;
   count: number;
   accomplishments: DailyAccomplishment[];
 }
@@ -733,6 +769,35 @@ export function getMonthConsistency(
   const td = today();
   const totalDays = new Date(year, month + 1, 0).getDate();
 
+  // Pre-compute scheduled vs completed Quadrant-2 slots per date for "full" vs "partial" calendar tiers
+  const dayScheduleStats = new Map<string, { scheduledQ2: number; completedQ2: number }>();
+  if (state.weeklySchedules) {
+    for (const week of Object.values(state.weeklySchedules)) {
+      if (!week.slots) continue;
+      for (const [dStr, dayHours] of Object.entries(week.slots)) {
+        if (!dayHours) continue;
+        let scheduledQ2 = 0;
+        let completedQ2 = 0;
+        for (const slotsVal of Object.values(dayHours)) {
+          const slotsArr = Array.isArray(slotsVal) ? slotsVal : (slotsVal ? [slotsVal] : []);
+          for (const slot of slotsArr) {
+            if (!slot || slot.dropped) continue;
+            if (isFixedAnchorForStreak(slot.title, slot.type)) continue;
+            scheduledQ2 += 1;
+            if (slot.completed) completedQ2 += 1;
+          }
+        }
+        if (scheduledQ2 > 0) {
+          const prev = dayScheduleStats.get(dStr) || { scheduledQ2: 0, completedQ2: 0 };
+          dayScheduleStats.set(dStr, {
+            scheduledQ2: prev.scheduledQ2 + scheduledQ2,
+            completedQ2: prev.completedQ2 + completedQ2,
+          });
+        }
+      }
+    }
+  }
+
   // Egyptian offset: week starts on Saturday (Sat=0 ... Fri=6)
   const firstDate = new Date(year, month, 1);
   const firstWeekdayOffset = (firstDate.getDay() + 1) % 7;
@@ -749,6 +814,22 @@ export function getMonthConsistency(
     const isFuture = dStr > td;
     const items = map.get(dStr) ?? [];
     const isAchieved = items.length > 0;
+    const sched = dayScheduleStats.get(dStr);
+
+    let completionLevel: DayCompletionLevel = "missed";
+    if (isFuture) {
+      completionLevel = "future";
+    } else if (isAchieved) {
+      if (sched && sched.scheduledQ2 > 0) {
+        completionLevel = sched.completedQ2 >= sched.scheduledQ2 ? "full" : "partial";
+      } else {
+        completionLevel = items.length >= 3 ? "full" : "partial";
+      }
+    } else if (isToday) {
+      completionLevel = "pending";
+    } else {
+      completionLevel = "missed";
+    }
 
     if (!isFuture) {
       elapsedDays += 1;
@@ -764,6 +845,7 @@ export function getMonthConsistency(
       isToday,
       isFuture,
       isAchieved,
+      completionLevel,
       count: items.length,
       accomplishments: items,
     });
