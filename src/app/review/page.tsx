@@ -23,6 +23,8 @@ import {
   Calendar,
   Compass,
   Activity,
+  ChevronRight,
+  ChevronLeft,
 } from "lucide-react";
 import { useBrain } from "@/components/store";
 import { startOfWeek, addDays, today } from "@/lib/db";
@@ -78,9 +80,19 @@ const REASON_LABELS: Record<string, string> = {
 
 export default function WeeklyReviewPage() {
   const { state, actions } = useBrain();
-  const week = startOfWeek(new Date());
+  const [weekOffset, setWeekOffset] = useState(0);
+  const currentCalendarWeek = startOfWeek(new Date());
+  const week = useMemo(
+    () => addDays(currentCalendarWeek, weekOffset * 7),
+    [currentCalendarWeek, weekOffset]
+  );
   const weekEnd = addDays(week, 6);
   const weekLabel = `${fmtDay(week)} – ${fmtDay(weekEnd)}`;
+  const lastWeekKey = addDays(currentCalendarWeek, -7);
+  const isLastWeekUnreviewed = useMemo(
+    () => !state.weeklyReviews.some((r) => r.weekStart === lastWeekKey),
+    [state.weeklyReviews, lastWeekKey]
+  );
   const streak = weeklyReviewStreak(state.weeklyReviews);
 
   const thisWeekReview = useMemo(
@@ -122,6 +134,40 @@ export default function WeeklyReviewPage() {
     selfDiscovery: string;
     focus: string;
   } | null>(null);
+
+  const handleSwitchWeek = (nextOffset: number) => {
+    const clampedOffset = Math.min(0, nextOffset);
+    const targetWeek = addDays(currentCalendarWeek, clampedOffset * 7);
+    const targetReview = state.weeklyReviews.find((r) => r.weekStart === targetWeek);
+    setWeekOffset(clampedOffset);
+    setIsEditing(false);
+    setAiSuggestions(null);
+    if (targetReview) {
+      setWins(targetReview.wins || []);
+      setStruggles(targetReview.struggles || []);
+      setLessons(targetReview.lessons || []);
+      setSelfDiscovery(targetReview.selfDiscovery || "");
+      setNextWeekFocus(targetReview.nextWeekFocus || "");
+      setMood(targetReview.mood);
+      setAiPerspective(targetReview.aiPerspective || "");
+    } else if (clampedOffset === 0 && state.reviewDraft) {
+      setWins(state.reviewDraft.wins || []);
+      setStruggles(state.reviewDraft.struggles || []);
+      setLessons(state.reviewDraft.lessons || []);
+      setSelfDiscovery(state.reviewDraft.self || "");
+      setNextWeekFocus(state.reviewDraft.next || "");
+      setMood(state.reviewDraft.mood);
+      setAiPerspective("");
+    } else {
+      setWins([]);
+      setStruggles([]);
+      setLessons([]);
+      setSelfDiscovery("");
+      setNextWeekFocus("");
+      setMood(undefined);
+      setAiPerspective("");
+    }
+  };
 
   const startEditing = () => {
     if (thisWeekReview) {
@@ -553,12 +599,62 @@ export default function WeeklyReviewPage() {
                 <span>أسابيع متتالية</span>
               </Badge>
             )}
-            <Badge variant="outline" className="border-white/10 bg-white/[0.04] text-zinc-300">
-              {weekLabel}
-            </Badge>
+            <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-1">
+              <button
+                type="button"
+                onClick={() => handleSwitchWeek(weekOffset - 1)}
+                title="الأسبوع السابق"
+                className="grid size-7 place-items-center rounded-lg text-zinc-300 hover:bg-white/10 hover:text-white transition cursor-pointer"
+              >
+                <ChevronRight className="size-4" />
+              </button>
+              <span className="px-2 text-xs font-bold text-zinc-200 whitespace-nowrap">
+                {weekLabel}
+              </span>
+              <button
+                type="button"
+                disabled={weekOffset >= 0}
+                onClick={() => handleSwitchWeek(weekOffset + 1)}
+                title="الأسبوع التالي"
+                className="grid size-7 place-items-center rounded-lg text-zinc-300 hover:bg-white/10 hover:text-white transition disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+              >
+                <ChevronLeft className="size-4" />
+              </button>
+            </div>
+            {weekOffset < 0 && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => handleSwitchWeek(0)}
+                className="h-8 text-xs border-fuchsia-500/30 bg-fuchsia-500/10 text-fuchsia-200 hover:bg-fuchsia-500/20"
+              >
+                الأسبوع الحالي
+              </Button>
+            )}
           </div>
         }
       />
+
+      {/* Alert Banner when Last Week is Unreviewed (especially on Saturday!) */}
+      {weekOffset === 0 && isLastWeekUnreviewed && (
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-950/20 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-xs">
+            <Calendar className="size-4 text-amber-400 shrink-0" />
+            <span className="text-amber-100 font-bold">
+              مراجعة الأسبوع الماضي ({fmtDay(lastWeekKey)} – {fmtDay(addDays(lastWeekKey, 6))}) لم تُسجّل بعد!
+            </span>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => handleSwitchWeek(-1)}
+            className="h-8 text-xs font-bold bg-amber-500 hover:bg-amber-400 text-black shrink-0"
+          >
+            فتح ومراجعة الأسبوع الماضي
+          </Button>
+        </div>
+      )}
 
       {/* Closing the Loop: Previous Week's Compass Reminder */}
       {previousWeekReview?.nextWeekFocus && (
