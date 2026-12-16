@@ -3701,6 +3701,114 @@ export function addScheduleSlot(
   return { state, id: slot.id };
 }
 
+export function addMultiDayScheduleSlot(
+  s: BrainState,
+  startDate: string,
+  hour: number,
+  daysCount: number,
+  input: {
+    title: string;
+    type?: ScheduleBlockType;
+    color?: string;
+    timeLabel?: string;
+    notes?: string;
+    linkedId?: string;
+    endHour?: number;
+    durationHours?: number;
+    startTime?: string;
+    endTime?: string;
+  }
+): R {
+  const state = clone(s);
+  const count = Math.max(2, Math.min(7, daysCount));
+  const cleanTitle = input.title.replace(/\s*\(\d+\/\d+\)\s*$/, "").trim();
+  let firstId: string | undefined;
+
+  for (let i = 0; i < count; i++) {
+    const dStr = addDays(startDate, i);
+    const wkKey = startOfWeek(new Date(dStr + "T00:00:00"));
+    const wk = getOrInitWeekSchedule(state, wkKey);
+    const arr = getSlotsArray(wk, dStr, hour);
+    const slot: WeeklyScheduleSlot = {
+      id: uid("slot"),
+      hour,
+      title: `${cleanTitle} (${i + 1}/${count})`,
+      type: input.type || "custom",
+      color: input.color || "violet",
+      timeLabel: input.timeLabel,
+      startTime: input.startTime,
+      endTime: input.endTime,
+      notes: input.notes,
+      linkedId: input.linkedId,
+      completed: false,
+      endHour: input.endHour,
+      durationHours: input.durationHours,
+    };
+    arr.push(slot);
+    if (i === 0) {
+      firstId = slot.id;
+      syncLinkedLessonDate(state, slot, dStr);
+    }
+  }
+
+  return { state, id: firstId };
+}
+
+export function splitSlotToNextDay(
+  s: BrainState,
+  weekKey: string,
+  date: string,
+  hour: number,
+  slotId: string
+): R {
+  const state = clone(s);
+  const week = getOrInitWeekSchedule(state, weekKey);
+  const arr = getSlotsArray(week, date, hour);
+  const slot = arr.find((item) => item.id === slotId);
+  if (!slot) return { state };
+
+  const baseTitle = slot.title.replace(/\s*\(\d+\/\d+\)\s*$/, "").trim();
+  const wasCompleted = Boolean(slot.completed);
+
+  // Mark today's part as 1/2 completed so today's effort counts toward streak & calendar
+  slot.title = `${baseTitle} (1/2)`;
+  slot.completed = true;
+
+  if (!wasCompleted) {
+    state.xp = (state.xp || 0) + 15;
+    if (!state.streakLogs) state.streakLogs = [];
+    const checkinId = "slot_" + slot.id;
+    if (!state.streakLogs.some((lg) => lg.id === checkinId)) {
+      state.streakLogs.push({
+        id: checkinId,
+        date,
+        title: slot.title,
+        category: slot.type === "study" ? "planner" : "schedule",
+        createdAt: date ? `${date}T12:00:00.000Z` : nowIso(),
+      });
+    }
+  }
+
+  // Create part 2/2 on the next day
+  const nextDate = addDays(date, 1);
+  const nextWeekKey = startOfWeek(new Date(nextDate + "T00:00:00"));
+  const nextWeek = getOrInitWeekSchedule(state, nextWeekKey);
+  const nextArr = getSlotsArray(nextWeek, nextDate, hour);
+  const nextSlot: WeeklyScheduleSlot = {
+    ...slot,
+    id: uid("slot"),
+    title: `${baseTitle} (2/2)`,
+    completed: false,
+    dropped: false,
+    missedReason: undefined,
+    missedNote: undefined,
+  };
+  nextArr.push(nextSlot);
+  syncLinkedLessonDate(state, nextSlot, nextDate);
+
+  return { state, id: nextSlot.id };
+}
+
 export function updateScheduleSlot(
   s: BrainState,
   weekKey: string,

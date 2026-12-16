@@ -794,6 +794,8 @@ export default function SchedulePage() {
     notes: string;
     repeatEnabled: boolean;
     repeatDays: number[];
+    multiDayEnabled?: boolean;
+    multiDayCount?: number;
   } | null>(null);
 
   const [batchRenameConfirm, setBatchRenameConfirm] = useState<{
@@ -1067,6 +1069,8 @@ export default function SchedulePage() {
       notes: "",
       repeatEnabled: false,
       repeatDays: [0, 1, 2, 3, 4, 5, 6],
+      multiDayEnabled: false,
+      multiDayCount: 2,
     });
     setSlotModalOpen(true);
   };
@@ -1100,6 +1104,8 @@ export default function SchedulePage() {
       notes: slot.notes || "",
       repeatEnabled: false,
       repeatDays: [0, 1, 2, 3, 4, 5, 6],
+      multiDayEnabled: false,
+      multiDayCount: 2,
     });
     setSlotModalOpen(true);
   };
@@ -1243,6 +1249,27 @@ export default function SchedulePage() {
 
       const daysCountStr = selectedDates.length === 7 ? "كل أيام الأسبوع" : `${selectedDates.length} أيام من الأسبوع`;
       toast.success(`تم تثبيت "${editingSlot.title}" في ${daysCountStr} في تمام ${finalTimeLabel || formatHourArabic(finalHour)} 🚀`);
+      setSlotModalOpen(false);
+      setEditingSlot(null);
+      return;
+    }
+
+    // 1b. Multi-day big task (creating new slot split across N consecutive days)
+    if (!editingSlot.slotId && editingSlot.multiDayEnabled && (editingSlot.multiDayCount || 2) >= 2) {
+      const daysCnt = editingSlot.multiDayCount || 2;
+      actions.addMultiDayScheduleSlot(editingSlot.date, finalHour, daysCnt, {
+        title: editingSlot.title.trim(),
+        type: editingSlot.type,
+        color: editingSlot.color,
+        notes: editingSlot.notes,
+        timeLabel: finalTimeLabel || undefined,
+        startTime: editingSlot.startTime,
+        endTime: editingSlot.endTime,
+        endHour: finalEndHour,
+        durationHours: finalDurationHours,
+        linkedId: editingSlot.linkedId,
+      });
+      toast.success(`تمت إضافة "${editingSlot.title.trim()}" مقسمة على ${daysCnt} أيام متتالية!`);
       setSlotModalOpen(false);
       setEditingSlot(null);
       return;
@@ -5870,6 +5897,60 @@ export default function SchedulePage() {
                 </div>
               )}
 
+              {/* Collapsible Multi-Day Big Task Option (quiet until checked) */}
+              {!editingSlot.repeatEnabled && !editingSlot.slotId && (
+                <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2">
+                  <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
+                    <span className="text-xs font-bold text-zinc-200">
+                      هل المهمة كبيرة وممتدة على أكثر من يوم؟
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={!!editingSlot.multiDayEnabled}
+                      onChange={(e) =>
+                        setEditingSlot({
+                          ...editingSlot,
+                          multiDayEnabled: e.target.checked,
+                          multiDayCount: editingSlot.multiDayCount || 2,
+                        })
+                      }
+                      className="rounded border-white/20 bg-black/40 size-4 accent-sky-500 cursor-pointer"
+                    />
+                  </label>
+
+                  {editingSlot.multiDayEnabled && (
+                    <div className="mt-2.5 pt-2 border-t border-white/10 flex flex-col gap-1.5">
+                      <div className="flex items-center justify-between text-[0.68rem]">
+                        <span className="text-zinc-300 font-bold">عدد الأيام المطلوبة:</span>
+                        <span className="text-sky-300 text-[0.62rem]">
+                          تُقسم تلقائياً (1/{editingSlot.multiDayCount || 2}، 2/{editingSlot.multiDayCount || 2}...)
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {[2, 3, 4, 5].map((cnt) => {
+                          const active = (editingSlot.multiDayCount || 2) === cnt;
+                          return (
+                            <button
+                              key={cnt}
+                              type="button"
+                              onClick={() => setEditingSlot({ ...editingSlot, multiDayCount: cnt })}
+                              className={cn(
+                                "h-7 rounded-lg border text-[0.7rem] font-bold transition cursor-pointer",
+                                active
+                                  ? "border-sky-400 bg-sky-500/25 text-sky-100"
+                                  : "border-white/10 bg-black/40 text-zinc-400 hover:border-white/20 hover:text-zinc-200"
+                              )}
+                            >
+                              {cnt === 2 ? "يومين" : `${cnt} أيام`}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
 {/* Row 6: Notes (Compact single line) */}
               <Input
                 value={editingSlot.notes}
@@ -5880,17 +5961,39 @@ export default function SchedulePage() {
             </div>
           )}
 
-          <DialogFooter className="p-3 sm:p-3.5 border-t border-white/10 bg-[#0c0b14] shrink-0 flex items-center justify-between gap-2">
+          <DialogFooter className="p-3 sm:p-3.5 border-t border-white/10 bg-[#0c0b14] shrink-0 flex flex-wrap items-center justify-between gap-2">
             {editingSlot?.slotId ? (
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={handleDeleteSlot}
-                className="gap-1 bg-rose-500/10 text-rose-300 border border-rose-500/30 hover:bg-rose-500/20 text-xs h-8"
-              >
-                <Trash2 className="size-3" />
-                <span>حذف</span>
-              </Button>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={handleDeleteSlot}
+                  className="gap-1 bg-rose-500/10 text-rose-300 border border-rose-500/30 hover:bg-rose-500/20 text-xs h-8"
+                >
+                  <Trash2 className="size-3" />
+                  <span>حذف</span>
+                </Button>
+                {!editingSlot.completed && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const origDate = editingSlot.originalDate || editingSlot.date;
+                      const origHour =
+                        editingSlot.originalHour !== undefined ? editingSlot.originalHour : editingSlot.hour;
+                      actions.splitSlotToNextDay(currentWeekKey, origDate, origHour, editingSlot.slotId!);
+                      toast.success("تم حفظ إنجاز اليوم (1/2) وإضافة الاستكمال لغداً (2/2)!");
+                      setSlotModalOpen(false);
+                      setEditingSlot(null);
+                    }}
+                    className="gap-1 border-sky-500/30 bg-sky-500/10 text-sky-200 hover:bg-sky-500/20 text-xs h-8"
+                    title="يحفظ شغل اليوم كمنجز (1/2) ويضيف الجزء الثاني (2/2) في الغد"
+                  >
+                    <span>استكمال غداً (1/2 ← 2/2)</span>
+                  </Button>
+                )}
+              </div>
             ) : <span />}
 
             <div className="flex items-center gap-2">
