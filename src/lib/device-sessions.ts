@@ -19,16 +19,26 @@ export interface DeviceSessionRecord {
 
 const DEVICE_ID_STORAGE_KEY = "bz_device_id_v1";
 
+export function rotateDeviceId(): string {
+  if (typeof window === "undefined") return "server";
+  const id =
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `dev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  try {
+    window.localStorage.setItem(DEVICE_ID_STORAGE_KEY, id);
+  } catch {
+    /* ignore */
+  }
+  return id;
+}
+
 export function getOrCreateDeviceId(): string {
   if (typeof window === "undefined") return "server";
   try {
     let id = window.localStorage.getItem(DEVICE_ID_STORAGE_KEY);
     if (!id) {
-      id =
-        typeof crypto !== "undefined" && "randomUUID" in crypto
-          ? crypto.randomUUID()
-          : `dev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
-      window.localStorage.setItem(DEVICE_ID_STORAGE_KEY, id);
+      id = rotateDeviceId();
     }
     return id;
   } catch {

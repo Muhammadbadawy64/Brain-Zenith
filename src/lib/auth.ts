@@ -355,6 +355,7 @@ const supabaseAuth = {
       password: input.password,
     });
     if (error) return { error: err(mapSupabase(error)) };
+    try { window.localStorage.removeItem("bz_device_id_v1"); } catch {}
     const user = supabaseUserFromSession(data.user);
     if (user) emit(user);
     return { user };
@@ -363,6 +364,7 @@ const supabaseAuth = {
   async signInGoogle(): Promise<AuthResult> {
     const sb = getSupabase();
     if (!sb) return { error: err("NOT_CONFIGURED") };
+    try { window.localStorage.removeItem("bz_device_id_v1"); } catch {}
     const { error } = await sb.auth.signInWithOAuth({
       provider: "google",
       options: { redirectTo: `${window.location.origin}/auth/callback?next=/app` },
@@ -373,6 +375,7 @@ const supabaseAuth = {
 
   async signOut(): Promise<void> {
     const sb = getSupabase();
+    try { window.localStorage.removeItem("bz_device_id_v1"); } catch {}
     if (!sb) return;
     await sb.auth.signOut();
     emit(null);
