@@ -1,4 +1,4 @@
-import webpush from "web-push";
+import * as webpush from "web-push";
 import { createClient as createSupabaseAdmin } from "@supabase/supabase-js";
 
 export interface PushPayload {
