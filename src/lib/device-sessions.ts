@@ -76,6 +76,11 @@ export function detectCurrentDevice(): {
   else if (/Android/i.test(ua)) os = "Android";
   else if (/Linux/i.test(ua)) os = "Linux";
 
+  const isStandalone =
+    typeof window !== "undefined" &&
+    (window.matchMedia?.("(display-mode: standalone)").matches ||
+      (window.navigator as Navigator & { standalone?: boolean }).standalone === true);
+
   let browser = "متصفح ويب";
   if (/Edg\//i.test(ua)) browser = "Edge";
   else if (/OPR\/|Opera/i.test(ua)) browser = "Opera";
@@ -83,11 +88,34 @@ export function detectCurrentDevice(): {
   else if (/Firefox\//i.test(ua)) browser = "Firefox";
   else if (/Safari\//i.test(ua) && !/Chrome\//i.test(ua)) browser = "Safari";
 
+  if (isStandalone) {
+    browser = `${browser} · تطبيق PWA`;
+  }
+
   const typeLabel =
     device_type === "mobile" ? "موبايل" : device_type === "tablet" ? "تابلت" : "كمبيوتر / لاب توب";
   const device_name = `${typeLabel} · ${os}`;
 
   return { device_id, device_name, device_type, browser, os };
+}
+
+/**
+ * Deletes the current device's row from `user_sessions` (used on normal sign-out so no ghost row lingers).
+ */
+export async function deleteCurrentDeviceSession(userId: string): Promise<void> {
+  const sb = createClient() as any;
+  if (!sb || !userId || typeof window === "undefined") return;
+  const deviceId = window.localStorage.getItem(DEVICE_ID_STORAGE_KEY);
+  if (!deviceId) return;
+  try {
+    await sb
+      .from("user_sessions")
+      .delete()
+      .eq("user_id", userId)
+      .eq("device_id", deviceId);
+  } catch {
+    /* ignore */
+  }
 }
 
 /**
@@ -142,15 +170,31 @@ export async function listDeviceSessions(userId: string): Promise<{
   const sb = createClient() as any;
   if (!sb || !userId) return { sessions: [], tableReady: false };
   try {
+    const cutoffIso = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
     const { data, error } = await sb
       .from("user_sessions")
       .select("*")
       .eq("user_id", userId)
       .is("revoked_at", null)
+      .gte("last_active_at", cutoffIso)
       .order("last_active_at", { ascending: false });
 
     if (error) return { sessions: [], tableReady: false };
-    return { sessions: (data as DeviceSessionRecord[]) ?? [], tableReady: true };
+
+    // Deduplicate stale ghost entries sharing the exact same device_name + browser
+    // while always keeping the current device row.
+    const currentId = getOrCreateDeviceId();
+    const raw = (data as DeviceSessionRecord[]) ?? [];
+    const seen = new Set<string>();
+    const deduped: DeviceSessionRecord[] = [];
+    for (const s of raw) {
+      const sig = `${s.device_name}::${s.browser}`;
+      if (s.device_id === currentId || !seen.has(sig)) {
+        seen.add(sig);
+        deduped.push(s);
+      }
+    }
+    return { sessions: deduped, tableReady: true };
   } catch {
     return { sessions: [], tableReady: false };
   }

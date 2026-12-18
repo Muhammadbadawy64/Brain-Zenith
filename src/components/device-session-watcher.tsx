@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/components/auth-provider";
-import { heartbeatDeviceSession, rotateDeviceId } from "@/lib/device-sessions";
+import { heartbeatDeviceSession } from "@/lib/device-sessions";
 
 const HEARTBEAT_MS = 5 * 60 * 1000;
 
@@ -21,8 +21,6 @@ export function DeviceSessionWatcher() {
       const status = await heartbeatDeviceSession(userId);
       if (status === "revoked" && !signingOutRef.current) {
         signingOutRef.current = true;
-        // Rotate device_id so the next login on this device gets a brand-new active session!
-        rotateDeviceId();
         toast.error("تم إنهاء هذه الجلسة من جهاز آخر — جاري تسجيل الخروج.");
         await signOut();
       }
