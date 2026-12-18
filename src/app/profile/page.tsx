@@ -1,13 +1,17 @@
 "use client";
 import { DeviceNotificationSettings } from "@/components/device-notification-settings";
 import { DigestSettings } from "@/components/digest-settings";
+import Link from "next/link";
 import { LevelsCard } from "@/components/levels-dialog";
+import { PasswordSetupCard } from "@/components/password-setup-card";
+import { DeviceSessionsCard } from "@/components/device-sessions-card";
 
 import { useState, useRef, useEffect } from "react";
 import { motion } from "framer-motion";
 import {
   AlertTriangle,
   ArrowDown,
+  ArrowRight,
   ArrowUp,
   BookOpen,
   CalendarDays,
@@ -342,12 +346,64 @@ export default function ProfilePage() {
   ];
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        icon={<User className="size-6" />}
-        title="الإعدادات والبروفايل"
-        subtitle="اضبط بياناتك وشوف إحصائياتك واحفظ نسخة من دماغك."
-      />
+    <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 py-5 sm:py-8">
+      <div className="flex flex-col lg:flex-row gap-6 items-start">
+        {/* Dedicated Settings Sidebar (Main platform sidebar is hidden here for focus) */}
+        <aside className="w-full lg:w-64 lg:sticky lg:top-6 shrink-0 flex flex-col gap-4">
+          <Link
+            href="/app"
+            className="inline-flex w-fit items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-bold text-zinc-300 transition hover:border-violet-400/40 hover:bg-white/[0.06] hover:text-white"
+          >
+            <ArrowRight className="size-3.5" />
+            <span>العودة إلى المنصة</span>
+          </Link>
+
+          <div className="rounded-2xl border border-white/10 bg-[#111019]/80 p-3 flex flex-col gap-2">
+            <div className="flex items-center gap-2.5 px-2 pb-2 border-b border-white/5">
+              {currentAvatar ? (
+                <img src={currentAvatar} alt="Avatar" className="size-9 rounded-lg object-cover ring-1 ring-violet-500/30" />
+              ) : (
+                <span className="grid size-9 place-items-center rounded-lg bg-brain-gradient text-xs font-black text-white">
+                  {state.user.name ? state.user.name.slice(0, 2) : "BZ"}
+                </span>
+              )}
+              <div className="min-w-0">
+                <div className="truncate text-xs font-black text-zinc-100">{state.user.name || "الإعدادات"}</div>
+                <div className="truncate text-[0.62rem] text-zinc-500 font-feature-latin">{authUser?.email || "زائر"}</div>
+              </div>
+            </div>
+
+            <nav className="flex lg:flex-col gap-1 overflow-x-auto no-scrollbar">
+              {TABS.map((t) => {
+                const active = tab === t.key;
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => setTab(t.key)}
+                    className={cn(
+                      "flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold transition whitespace-nowrap cursor-pointer text-start",
+                      active
+                        ? "bg-violet-500/20 text-white border border-violet-400/30 shadow-sm"
+                        : "text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200 border border-transparent"
+                    )}
+                  >
+                    <t.icon className={cn("size-4 shrink-0", active ? "text-violet-300" : "text-zinc-500")} />
+                    <span>{t.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+        </aside>
+
+        {/* Focused Settings Content Panel */}
+        <div className="flex-1 min-w-0 w-full flex flex-col gap-6">
+          <PageHeader
+            icon={<User className="size-6" />}
+            title="الإعدادات والبروفايل"
+            subtitle="مساحة هادئة لضبط حسابك وإشعاراتك وأجهزتك بدون تشتيت."
+          />
 
       {/* Identity card */}
       <GlassCard className="relative flex flex-col gap-4 overflow-hidden p-5">
@@ -433,32 +489,7 @@ export default function ProfilePage() {
         ))}
       </div>
 
-      {/* Tabs */}
-      <div className="relative flex gap-1 rounded-xl border border-white/8 bg-white/[0.02] p-1">
-        {TABS.map((t) => {
-          const active = tab === t.key;
-          return (
-            <button
-              key={t.key}
-              onClick={() => setTab(t.key)}
-              className={cn(
-                "relative flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2.5 text-xs font-bold transition-colors",
-                active ? "text-white" : "text-zinc-500 hover:text-zinc-300"
-              )}
-            >
-              {active && (
-                <motion.span
-                  layoutId="profile-tab"
-                  className="absolute inset-0 rounded-lg bg-brain-gradient shadow-[0_4px_16px_-4px_rgba(217,70,239,0.55)]"
-                  transition={{ type: "spring", bounce: 0.2, duration: 0.5 }}
-                />
-              )}
-              <t.icon className="relative z-10 size-3.5" />
-              <span className="relative z-10">{t.label}</span>
-            </button>
-          );
-        })}
-      </div>
+
 
       {/* Profile Tab */}
       {tab === "profile" && (
@@ -666,135 +697,104 @@ export default function ProfilePage() {
         <motion.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          className="flex flex-col gap-4"
+          className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start"
         >
-          <GlassCard className="flex flex-col gap-4">
-            <div className="flex items-center gap-2">
-              <span className="grid size-8 place-items-center rounded-lg bg-fuchsia-500/15 text-fuchsia-300">
-                <ShieldCheck className="size-4" />
-              </span>
-              <span className="font-black">معلومات الحساب</span>
-            </div>
-            <div className="h-px bg-white/5" />
+          {/* Column 1: Account, Password & Device Sessions */}
+          <div className="flex flex-col gap-4">
+            <GlassCard className="flex flex-col gap-4">
+              <div className="flex items-center gap-2">
+                <span className="grid size-8 place-items-center rounded-lg bg-fuchsia-500/15 text-fuchsia-300">
+                  <ShieldCheck className="size-4" />
+                </span>
+                <span className="font-black">معلومات الحساب</span>
+              </div>
+              <div className="h-px bg-white/5" />
 
-            <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/5 text-zinc-400">
+                      <Mail className="size-3.5" />
+                    </span>
+                    <span className="text-sm text-zinc-400">البريد الإلكتروني</span>
+                  </div>
+                  <span className="truncate font-feature-latin text-xs font-bold text-zinc-200">
+                    {authUser?.email || "—"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-3">
+                  <div className="flex items-center gap-3">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/5 text-zinc-400">
+                      <ShieldCheck className="size-3.5" />
+                    </span>
+                    <span className="text-sm text-zinc-400">نوع الحساب</span>
+                  </div>
+                  <Badge variant="outline" className="bg-violet-500/10 text-violet-200">
+                    {authUser ? "مشترك" : "زائر"}
+                  </Badge>
+                </div>
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-3">
+                  <div className="flex items-center gap-3">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/5 text-zinc-400">
+                      <CalendarDays className="size-3.5" />
+                    </span>
+                    <span className="text-sm text-zinc-400">تاريخ الإنشاء</span>
+                  </div>
+                  <span className="font-feature-latin text-xs text-zinc-500">
+                    {state.user.createdAt.slice(0, 10)}
+                  </span>
+                </div>
+              </div>
+            </GlassCard>
+
+            <PasswordSetupCard />
+            <DeviceSessionsCard onSignOutClick={() => setConfirmSignout(true)} />
+          </div>
+
+          {/* Column 2: Notifications & Smart Digest */}
+          <div className="flex flex-col gap-4">
+            <GlassCard className="flex flex-col gap-3">
+              <div className="flex items-center gap-2">
+                <span className="grid size-8 place-items-center rounded-lg bg-violet-500/15 text-violet-300">
+                  <Bell className="size-4" />
+                </span>
+                <span className="font-black">تفضيلات الإشعارات</span>
+              </div>
               <div className="flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-3">
                 <div className="flex min-w-0 items-center gap-3">
                   <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/5 text-zinc-400">
-                    <Mail className="size-3.5" />
+                    <Bell className="size-3.5" />
                   </span>
-                  <span className="text-sm text-zinc-400">البريد الإلكتروني</span>
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-zinc-200">الإشعارات</div>
+                    <div className="text-xs text-zinc-500">تنبيهات الإنجازات والنشر والمراجعات</div>
+                  </div>
                 </div>
-                <span className="truncate font-feature-latin text-xs font-bold text-zinc-200">
-                  {authUser?.email || "—"}
-                </span>
+                <Switch
+                  checked={state.settings?.enableNotifications ?? true}
+                  onCheckedChange={(v) => actions.setSettings({ enableNotifications: !!v })}
+                />
               </div>
               <div className="flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-3">
-                <div className="flex items-center gap-3">
+                <div className="flex min-w-0 items-center gap-3">
                   <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/5 text-zinc-400">
-                    <ShieldCheck className="size-3.5" />
+                    <Sparkles className="size-3.5" />
                   </span>
-                  <span className="text-sm text-zinc-400">نوع الحساب</span>
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-zinc-200">تنبيهات ذكية</div>
+                    <div className="text-xs text-zinc-500">مقترحات تشجيعية تعتمد على سياق دماغك</div>
+                  </div>
                 </div>
-                <Badge variant="outline" className="bg-violet-500/10 text-violet-200">
-                  {authUser ? "مشترك" : "زائر"}
-                </Badge>
+                <Switch
+                  checked={state.settings?.enableSmartNudges ?? true}
+                  onCheckedChange={(v) => actions.setSettings({ enableSmartNudges: !!v })}
+                />
               </div>
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-3">
-                <div className="flex items-center gap-3">
-                  <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/5 text-zinc-400">
-                    <CalendarDays className="size-3.5" />
-                  </span>
-                  <span className="text-sm text-zinc-400">تاريخ الإنشاء</span>
-                </div>
-                <span className="font-feature-latin text-xs text-zinc-500">
-                  {state.user.createdAt.slice(0, 10)}
-                </span>
-              </div>
-            </div>
-
-            {authUser && (
-              <div className="flex items-center gap-2 rounded-xl border border-amber-400/15 bg-amber-500/5 p-3 text-xs text-amber-300">
-                <AlertTriangle className="size-4 shrink-0" />
-                لتغيير كلمة المرور استخدم صفحة &quot;نسيت كلمة السر&quot; من شاشة الدخول.
-              </div>
-            )}
-          </GlassCard>
-
-          <GlassCard className="flex flex-col gap-3">
-            <div className="flex items-center gap-2">
-              <span className="grid size-8 place-items-center rounded-lg bg-violet-500/15 text-violet-300">
-                <Bell className="size-4" />
-              </span>
-              <span className="font-black">تفضيلات الإشعارات</span>
-            </div>
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-3">
-              <div className="flex min-w-0 items-center gap-3">
-                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/5 text-zinc-400">
-                  <Bell className="size-3.5" />
-                </span>
-                <div className="min-w-0">
-                  <div className="text-sm font-bold text-zinc-200">الإشعارات</div>
-                  <div className="text-xs text-zinc-500">تنبيهات الإنجازات والنشر والمراجعات</div>
-                </div>
-              </div>
-              <Switch
-                checked={state.settings?.enableNotifications ?? true}
-                onCheckedChange={(v) => actions.setSettings({ enableNotifications: !!v })}
-              />
-            </div>
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-3">
-              <div className="flex min-w-0 items-center gap-3">
-                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/5 text-zinc-400">
-                  <Sparkles className="size-3.5" />
-                </span>
-                <div className="min-w-0">
-                  <div className="text-sm font-bold text-zinc-200">تنبيهات ذكية</div>
-                  <div className="text-xs text-zinc-500">مقترحات تشجيعية تعتمد على سياق دماغك</div>
-                </div>
-              </div>
-              <Switch
-                checked={state.settings?.enableSmartNudges ?? true}
-                onCheckedChange={(v) => actions.setSettings({ enableSmartNudges: !!v })}
-              />
-            </div>
-            <DeviceNotificationSettings />
-            <div className="h-px bg-white/5" />
-            <DigestSettings />
-          </GlassCard>
-
-          <GlassCard className="flex flex-col gap-3">
-            <div className="flex items-center gap-2">
-              <span className="grid size-8 place-items-center rounded-lg bg-sky-500/15 text-sky-300">
-                <Monitor className="size-4" />
-              </span>
-              <span className="font-black">الجلسات</span>
-            </div>
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-3 text-sm">
-              <div className="flex min-w-0 items-center gap-3">
-                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/5 text-zinc-400">
-                  <Monitor className="size-3.5" />
-                </span>
-                <div>
-                  <div className="font-bold text-zinc-200">هذا الجهاز</div>
-                  <div className="text-xs text-zinc-500">متصفح الويب · الآن</div>
-                </div>
-              </div>
-              <Badge variant="outline" className="bg-emerald-500/10 text-emerald-300 text-[0.6rem]">
-                نشط
-              </Badge>
-            </div>
-            {authUser && (
-              <Button
-                variant="outline"
-                className="w-fit gap-2 border-dashed border-rose-400/30 text-rose-400 hover:bg-rose-500/10"
-                onClick={() => setConfirmSignout(true)}
-              >
-                <LogOut className="size-4" />
-                تسجيل الخروج
-              </Button>
-            )}
-          </GlassCard>
+              <DeviceNotificationSettings />
+              <div className="h-px bg-white/5" />
+              <DigestSettings />
+            </GlassCard>
+          </div>
         </motion.div>
       )}
 
@@ -1147,6 +1147,9 @@ export default function ProfilePage() {
         tone="destructive"
         onConfirm={clearAllData}
       />
+
+        </div>
+      </div>
 
       <ConfirmDialog
         open={confirmSignout}

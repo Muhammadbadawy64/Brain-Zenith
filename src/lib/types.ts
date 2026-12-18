@@ -604,6 +604,23 @@ export interface RoutineTemplateSlot {
   color?: string;
 }
 
+export interface RoutineBlueprintStep {
+  id: string;
+  title: string;
+  durationMinutes: number;
+  notes?: string;
+}
+
+export interface RoutineBlueprint {
+  id: string;
+  name: string;
+  description?: string;
+  color?: string;
+  defaultHour: number; // 0..23
+  days: number[]; // [0..6] (0=Saturday)
+  steps: RoutineBlueprintStep[];
+}
+
 export interface AutoScheduleOptions {
   includeRoutine?: boolean;
   includePriorities?: boolean;
@@ -664,6 +681,7 @@ focus: FocusItem[];
   weeklySchedules?: Record<string, WeeklyScheduleWeek>;
   routineTemplate?: RoutineTemplateSlot[];
   routineRules?: RoutineRule[];
+  routineBlueprints?: RoutineBlueprint[];
   smartSchedulePrefs?: AutoScheduleOptions;
   xp?: number;
   personaActionSteps?: PersonaActionStep[];
@@ -748,6 +766,7 @@ export interface AppSettings {
   // Granular Module Toggles
   notifyGoals?: boolean; // Today's goals & habits checkin
   notifyPriorities?: boolean; // Today's priorities & focus
+  notifySchedule?: boolean; // Today's weekly schedule tasks (deduped against Study Planner)
   notifyStudy?: boolean; // Scheduled course lessons for today
   notifyProblems?: boolean; // Active focus problem reminder
   notifyIncubator?: boolean; // Stale ideas needing development

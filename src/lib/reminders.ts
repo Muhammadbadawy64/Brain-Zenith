@@ -1,5 +1,55 @@
-import { BrainState, AppNotificationType } from "@/lib/types";
+import { BrainState, AppNotificationType, WeeklyScheduleSlot } from "@/lib/types";
 import { today, startOfWeek, addDays } from "@/lib/db";
+
+function normalizeReminderTitle(title: string): string {
+  return title
+    .replace(/^\[.*?\]\s*/, "")
+    .replace(/^(درس|مهمة|إكمال درس):\s*/i, "")
+    .trim()
+    .toLowerCase();
+}
+
+function isFixedScheduleReminderSlot(slot: WeeklyScheduleSlot): boolean {
+  if (slot.type === "prayer" || slot.type === "routine") return true;
+  const t = (slot.title || "").trim().toLowerCase();
+  if (slot.type === "work" && (!t || t.includes("دوام") || t.includes("عمل روتيني") || t === "عمل" || t === "شغل")) {
+    return true;
+  }
+  return ["صلاة", "صلوات", "الجمعة", "نوم", "النوم", "دوام"].some((kw) => t.includes(kw));
+}
+
+/**
+ * Returns today's uncompleted, non-fixed weekly schedule slots, strictly
+ * excluding any slot that duplicates a lesson already reminded via Study Planner.
+ */
+function getTodaySchedulePending(
+  state: BrainState,
+  td: string,
+  ws: string,
+  todayLessons: { id: string; title: string }[]
+): WeeklyScheduleSlot[] {
+  const daySlots = state.weeklySchedules?.[ws]?.slots?.[td];
+  if (!daySlots) return [];
+
+  const lessonIds = new Set(todayLessons.map((l) => l.id));
+  const lessonTitles = new Set(todayLessons.map((l) => normalizeReminderTitle(l.title)));
+
+  const result: WeeklyScheduleSlot[] = [];
+  for (const val of Object.values(daySlots)) {
+    const arr: WeeklyScheduleSlot[] = Array.isArray(val) ? val : val ? [val as WeeklyScheduleSlot] : [];
+    for (const slot of arr) {
+      if (!slot || slot.completed || slot.dropped) continue;
+      if (isFixedScheduleReminderSlot(slot)) continue;
+
+      if (slot.linkedId && lessonIds.has(slot.linkedId)) continue;
+      const norm = normalizeReminderTitle(slot.title || "");
+      if (norm && lessonTitles.has(norm)) continue;
+
+      result.push(slot);
+    }
+  }
+  return result.sort((a, b) => a.hour - b.hour);
+}
 
 export interface Reminder {
   /** Stable per-period key so each reminder is delivered once. */
@@ -208,10 +258,10 @@ export function computeReminders(state: BrainState, now: Date = new Date()): Rem
   }
 
   // ── 10. Study: lessons scheduled for today ───────────────────────────
+  const todayLessons = (state.lessons ?? []).filter(
+    (l) => l.scheduledDate === td && !l.completed
+  );
   if (state.settings?.notifyStudy !== false) {
-    const todayLessons = (state.lessons ?? []).filter(
-      (l) => l.scheduledDate === td && !l.completed
-    );
     if (todayLessons.length > 0 && hour >= 9) {
       const byCourse = new Map<string, number>();
       for (const l of todayLessons) byCourse.set(l.courseId, (byCourse.get(l.courseId) ?? 0) + 1);
@@ -224,6 +274,41 @@ export function computeReminders(state: BrainState, now: Date = new Date()): Rem
         actionUrl: "/planner",
         category: "study",
       });
+    }
+  }
+
+  // ── 10b. Weekly Schedule: tasks scheduled for today (deduped against Study Planner) ──
+  if (state.settings?.notifySchedule !== false) {
+    const pendingSchedule = getTodaySchedulePending(
+      state,
+      td,
+      ws,
+      state.settings?.notifyStudy !== false ? todayLessons : []
+    );
+    if (pendingSchedule.length > 0) {
+      // Alert for an imminent/current-hour task first (1 notification per slot)
+      const imminent = pendingSchedule.find((sl) => sl.hour === hour || sl.hour === hour + 1);
+      if (imminent) {
+        const twelve = imminent.hour % 12 === 0 ? 12 : imminent.hour % 12;
+        const tLabel = imminent.timeLabel || `${twelve}:00 ${imminent.hour < 12 ? "ص" : "م"}`;
+        out.push({
+          key: `schedule-slot:${imminent.id}:${td}`,
+          type: "action",
+          title: `📅 حان وقت: ${imminent.title}`,
+          message: `مجدولة في جدولك الأسبوعي (${tLabel}) — ركّز فيها دلوقتي.`,
+          actionUrl: "/schedule",
+          category: "schedule",
+        });
+      } else if (hour >= 9) {
+        out.push({
+          key: `schedule:${td}`,
+          type: "action",
+          title: `📅 عندك ${pendingSchedule.length} ${pendingSchedule.length === 1 ? "مهمة" : "مهام"} في الجدول اليوم`,
+          message: `«${pendingSchedule[0].title}»${pendingSchedule.length > 1 ? ` و${pendingSchedule.length - 1} كمان` : ""} لسه ما اتعلمتش منجزة في جدولك الأسبوعي.`,
+          actionUrl: "/schedule",
+          category: "schedule",
+        });
+      }
     }
   }
 
@@ -271,6 +356,13 @@ export function computeDigests(state: BrainState, now: Date = new Date()): Remin
   const greet = name ? `صباح الخير ${name}!` : "صباح الخير!";
 
   const tdLessons = (state.lessons ?? []).filter((l) => l.scheduledDate === td && !l.completed);
+  const ws = startOfWeek(now);
+  const tdSchedule = getTodaySchedulePending(
+    state,
+    td,
+    ws,
+    s?.notifyStudy !== false ? tdLessons : []
+  );
   const activeGoals = (state.goals ?? []).filter((g) => !g.archived);
   const pendingGoals = activeGoals.filter((g) => !(g.checkins ?? []).some((c) => c.date === td));
   const solving = (state.problems ?? []).filter((p) => p.status === "solving");
@@ -286,6 +378,8 @@ export function computeDigests(state: BrainState, now: Date = new Date()): Remin
     const parts: string[] = [];
     if (s?.notifyStudy !== false && tdLessons.length)
       parts.push(`${tdLessons.length} ${tdLessons.length === 1 ? "درس مجدول" : "دروس مجدولة"}`);
+    if (s?.notifySchedule !== false && tdSchedule.length)
+      parts.push(`${tdSchedule.length} ${tdSchedule.length === 1 ? "مهمة بالجدول" : "مهام بالجدول"}`);
     if (s?.notifyGoals !== false && pendingGoals.length)
       parts.push(`${pendingGoals.length} ${pendingGoals.length === 1 ? "هدف للمتابعة" : "أهداف للمتابعة"}`);
     if (s?.notifyProblems !== false && solving.length)

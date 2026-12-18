@@ -8,7 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { auth, AuthUser, onAuthChange } from "@/lib/auth";
+import { auth, AuthError, AuthUser, onAuthChange } from "@/lib/auth";
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -17,6 +17,8 @@ interface AuthContextValue {
   signInEmail: (i: { email: string; password: string }) => ReturnType<typeof auth.signInEmail>;
   signInGoogle: () => ReturnType<typeof auth.signInGoogle>;
   signOut: () => Promise<void>;
+  signOutOtherDevices: () => Promise<{ ok: boolean; error?: AuthError }>;
+  setPassword: (newPassword: string) => ReturnType<typeof auth.setPassword>;
   requestPasswordReset: (i: { email: string }) => ReturnType<typeof auth.requestPasswordReset>;
   confirmPasswordReset: (i: { email: string; newPassword: string; token?: string }) => ReturnType<typeof auth.confirmPasswordReset>;
   updateProfile: (p: { name?: string; onboardingCompleted?: boolean; gender?: "male" | "female"; birthdate?: string; avatarUrl?: string }) => ReturnType<typeof auth.updateProfile>;
@@ -52,6 +54,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(async () => {
     await auth.signOut();
   }, []);
+  const signOutOtherDevices = useCallback(() => auth.signOutOtherDevices(), []);
+  const setPassword = useCallback(async (newPassword: string) => {
+    const res = await auth.setPassword(newPassword);
+    if (res.user) setUser(res.user);
+    return res;
+  }, []);
   const requestPasswordReset = useCallback((i: { email: string }) => auth.requestPasswordReset(i), []);
   const confirmPasswordReset = useCallback(
     (i: { email: string; newPassword: string; token?: string }) => auth.confirmPasswordReset(i),
@@ -76,6 +84,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signInEmail,
       signInGoogle,
       signOut,
+      signOutOtherDevices,
+      setPassword,
       requestPasswordReset,
       confirmPasswordReset,
       updateProfile,
@@ -88,6 +98,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     signInEmail,
     signInGoogle,
     signOut,
+    signOutOtherDevices,
+    setPassword,
     requestPasswordReset,
     confirmPasswordReset,
     updateProfile,

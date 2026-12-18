@@ -102,6 +102,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/confirm";
+import { RoutineBuilder } from "@/components/routine-builder";
 import { celebrate, ARABIC_MONTHS } from "@/components/ui-extras";
 import { cn } from "@/lib/utils";
 
@@ -838,6 +839,7 @@ export default function SchedulePage() {
   };
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [routineModalOpen, setRoutineModalOpen] = useState(false);
+  const [routineModalTab, setRoutineModalTab] = useState<"rules" | "builder">("rules");
   const [roleModalOpen, setRoleModalOpen] = useState<{
     roleId?: string;
     category: "passion" | "other";
@@ -6965,13 +6967,46 @@ export default function SchedulePage() {
           <DialogHeader>
             <DialogTitle className="text-base font-black text-white flex items-center gap-2">
               <Sliders className="size-5 text-purple-400" />
-              <span>تخصيص قواعد وتوقيتات الروتين</span>
+              <span>إدارة وتصميم الروتين</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-zinc-400">
-              قواعد منظمة بالأنشطة وتحديد ساعاتها وأيامها؛ تنزل في جدولك فوراً عند الضغط على "تعبئة الروتين".
+              اضبط قواعد الروتين اليومية أو ارسم روتينك بخطواته الزمنية ونزّله في جدولك بضغطة واحدة.
             </DialogDescription>
           </DialogHeader>
 
+          {/* Tabs: Time Rules vs Visual Step-by-Step Routine Builder */}
+          <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-white/[0.03] p-1">
+            <button
+              type="button"
+              onClick={() => setRoutineModalTab("rules")}
+              className={cn(
+                "rounded-lg py-1.5 text-xs font-bold transition cursor-pointer",
+                routineModalTab === "rules"
+                  ? "bg-purple-600/30 text-purple-100 border border-purple-400/40"
+                  : "text-zinc-400 hover:text-zinc-200"
+              )}
+            >
+              قواعد وتوقيتات الروتين
+            </button>
+            <button
+              type="button"
+              onClick={() => setRoutineModalTab("builder")}
+              className={cn(
+                "rounded-lg py-1.5 text-xs font-bold transition cursor-pointer",
+                routineModalTab === "builder"
+                  ? "bg-emerald-600/25 text-emerald-100 border border-emerald-400/40"
+                  : "text-zinc-400 hover:text-zinc-200"
+              )}
+            >
+              خريطة الروتين وخطواته
+            </button>
+          </div>
+
+          {routineModalTab === "builder" ? (
+            <div className="py-2">
+              <RoutineBuilder weekKey={currentWeekKey} />
+            </div>
+          ) : (
           <div className="flex flex-col gap-4 py-2">
             {/* Form to add a new routine rule */}
             <div className="rounded-xl border border-purple-500/20 bg-purple-500/5 p-3 flex flex-col gap-3">
@@ -7256,6 +7291,7 @@ export default function SchedulePage() {
               </div>
             </div>
           </div>
+          )}
 
           <DialogFooter className="flex items-center justify-between sm:justify-between border-t border-white/10 pt-3">
             <Button

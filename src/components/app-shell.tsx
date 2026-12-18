@@ -57,6 +57,7 @@ import { Progress } from "@/components/ui/progress";
 import { fmtDay } from "@/components/ui-extras";
 import { AppNotificationType } from "@/lib/types";
 import { NotificationEngine } from "@/components/notification-engine";
+import { DeviceSessionWatcher } from "@/components/device-session-watcher";
 import { TodayBriefDialog } from "@/components/today-brief-dialog";
 import { StreakDialog } from "@/components/streak-dialog";
 import { calculateStreak } from "@/lib/streak";
@@ -931,9 +932,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const isSettingsPage = pathname.startsWith("/profile");
+
+  if (isSettingsPage) {
+    return (
+      <TooltipProvider>
+        <NotificationEngine />
+        <DeviceSessionWatcher />
+        <GradientBlobs />
+        <main className="min-h-dvh w-full print:p-0">{children}</main>
+        <StreakDialog open={streakOpen} onOpenChange={setStreakOpen} />
+        <TodayBriefDialog open={briefOpen} onOpenChange={setBriefOpen} />
+      </TooltipProvider>
+    );
+  }
+
   return (
     <TooltipProvider>
       <NotificationEngine />
+      <DeviceSessionWatcher />
       <GradientBlobs />
       <div className="mx-auto flex min-h-dvh w-full max-w-7xl 2xl:max-w-[1536px] print:max-w-none print:w-full print:block print:m-0 print:p-0">
         <aside

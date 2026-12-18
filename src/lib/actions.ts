@@ -51,6 +51,8 @@ WeeklyReviewDraft,
   ScheduleBlockType,
   RoutineTemplateSlot,
   RoutineRule,
+  RoutineBlueprint,
+  RoutineBlueprintStep,
   AutoScheduleOptions,
   OverdueReason,
   WeeklyReviewStatsSummary,
@@ -5283,4 +5285,95 @@ export function completePersonaActionStep(s: BrainState, stepId: string): R {
     });
   }
   return { state, id: stepId };
+}
+
+// ------------------------------------------------------------ Routine Blueprints
+
+export function addRoutineBlueprint(
+  s: BrainState,
+  input: Omit<RoutineBlueprint, "id">
+): R {
+  const state = clone(s);
+  if (!state.routineBlueprints) state.routineBlueprints = [];
+  const bp: RoutineBlueprint = {
+    ...input,
+    id: uid("rbp"),
+    steps: (input.steps || []).map((st) => ({
+      ...st,
+      id: st.id || uid("rbps"),
+    })),
+  };
+  state.routineBlueprints.push(bp);
+  return { state, id: bp.id };
+}
+
+export function updateRoutineBlueprint(
+  s: BrainState,
+  id: string,
+  patch: Partial<Omit<RoutineBlueprint, "id">>
+): R {
+  const state = clone(s);
+  if (!state.routineBlueprints) state.routineBlueprints = [];
+  const idx = state.routineBlueprints.findIndex((b) => b.id === id);
+  if (idx !== -1) {
+    state.routineBlueprints[idx] = {
+      ...state.routineBlueprints[idx],
+      ...patch,
+    };
+  }
+  return { state, id };
+}
+
+export function deleteRoutineBlueprint(s: BrainState, id: string): R {
+  const state = clone(s);
+  state.routineBlueprints = (state.routineBlueprints || []).filter((b) => b.id !== id);
+  return { state, id };
+}
+
+export function applyRoutineBlueprintToWeek(
+  s: BrainState,
+  weekKey: string,
+  blueprintId: string
+): R {
+  const state = clone(s);
+  const bp = (state.routineBlueprints || []).find((b) => b.id === blueprintId);
+  if (!bp) return { state };
+
+  const week = getOrInitWeekSchedule(state, weekKey);
+  const totalMinutes = bp.steps.reduce((acc, st) => acc + Math.max(1, st.durationMinutes || 5), 0);
+  const startMin = bp.defaultHour * 60;
+  const endMin = Math.min(1440, startMin + Math.max(15, totalMinutes));
+  const durationHours = Math.max(0.5, Number(((endMin - startMin) / 60).toFixed(2)));
+  const startTime = formatMinutes24(startMin);
+  const endTime = formatMinutes24(endMin);
+  const timeLabel = `${formatMinutesArabic(startMin)} - ${formatMinutesArabic(endMin)}`;
+  const checklist = bp.steps
+    .map((st, idx) => `${idx + 1}. ${st.title} (${st.durationMinutes} د)`)
+    .join("\n");
+  const notes = bp.description ? `${bp.description}\n\n${checklist}` : checklist;
+
+  const targetDays = bp.days && bp.days.length > 0 ? bp.days : [0, 1, 2, 3, 4, 5, 6];
+  targetDays.forEach((dayOffset) => {
+    const dateStr = addDays(weekKey, dayOffset);
+    const arr = getSlotsArray(week, dateStr, bp.defaultHour);
+    const exists = arr.some((sl) => sl.title === bp.name);
+    if (!exists) {
+      arr.push({
+        id: uid("slot_bp"),
+        hour: bp.defaultHour,
+        title: bp.name,
+        type: "personal",
+        color: bp.color || "emerald",
+        timeLabel,
+        startTime,
+        endTime,
+        endHour: endMin > (bp.defaultHour + 1) * 60 ? Math.ceil(endMin / 60) : undefined,
+        durationHours,
+        notes,
+        completed: false,
+      });
+    }
+  });
+
+  return { state, id: bp.id };
 }

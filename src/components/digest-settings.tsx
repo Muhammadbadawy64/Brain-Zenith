@@ -15,6 +15,7 @@ function hourLabel(h: number) {
 }
 
 const CATEGORIES: { key: keyof AppSettings; emoji: string; label: string; desc: string }[] = [
+  { key: "notifySchedule", emoji: "📅", label: "الجدول الأسبوعي", desc: "مهامك اليومية (بدون تكرار دروس مخطط الدراسة)" },
   { key: "notifyGoals", emoji: "🎯", label: "الأهداف والعادات اليومية", desc: "تسجيل حالة أهدافك وإيقاع الأسبوع" },
   { key: "notifyStudy", emoji: "📚", label: "مخطط الدراسة والكورسات", desc: "الدروس المجدولة النهارده" },
   { key: "notifyProblems", emoji: "🧠", label: "بنك المشاكل (مشكلة التركيز)", desc: "المشاكل اللي قيد الحل" },

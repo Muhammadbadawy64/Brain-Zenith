@@ -27,6 +27,7 @@ export interface AuthUser {
   name: string;
   email: string;
   provider: AuthProviderKind;
+  providers?: string[];
   createdAt: string;
   onboardingCompleted: boolean;
   gender?: "male" | "female";
@@ -285,14 +286,30 @@ function getSupabase(): SupabaseClient | null {
   return supabaseClient;
 }
 
-function supabaseUserFromSession(user: { id: string; email?: string; user_metadata?: Record<string, unknown> } | null): AuthUser | undefined {
+function supabaseUserFromSession(
+  user: {
+    id: string;
+    email?: string;
+    created_at?: string;
+    user_metadata?: Record<string, unknown>;
+    app_metadata?: Record<string, unknown>;
+  } | null
+): AuthUser | undefined {
   if (!user) return undefined;
+  const appMeta = user.app_metadata ?? {};
+  const rawProviders = Array.isArray(appMeta.providers)
+    ? (appMeta.providers as string[])
+    : appMeta.provider
+      ? [String(appMeta.provider)]
+      : ["email"];
+  const primaryProvider: AuthProviderKind = rawProviders.includes("google") ? "google" : "email";
   return {
     id: user.id,
     name: (user.user_metadata?.name as string) || (user.user_metadata?.full_name as string) || (user.email ?? "").split("@")[0] || "أنا",
     email: user.email ?? "",
-    provider: "email",
-    createdAt: new Date().toISOString(),
+    provider: primaryProvider,
+    providers: rawProviders,
+    createdAt: user.created_at || new Date().toISOString(),
     onboardingCompleted: Boolean((user.user_metadata as { onboarding?: boolean })?.onboarding),
     gender: user.user_metadata?.gender as "male" | "female" | undefined,
     birthdate: user.user_metadata?.birthdate as string | undefined,
@@ -361,6 +378,30 @@ const supabaseAuth = {
     emit(null);
   },
 
+  async signOutOtherDevices(): Promise<{ ok: boolean; error?: AuthError }> {
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: err("UNKNOWN") };
+    const { error } = await sb.auth.signOut({ scope: "others" });
+    if (error) return { ok: false, error: err(mapSupabase(error)) };
+    return { ok: true };
+  },
+
+  async setPassword(newPassword: string): Promise<AuthResult> {
+    const sb = getSupabase();
+    if (!sb) return { error: err("UNKNOWN") };
+    if (!newPassword || newPassword.length < 8) return { error: err("WEAK_PASSWORD") };
+    const { data, error } = await sb.auth.updateUser({ password: newPassword });
+    if (error) return { error: err(mapSupabase(error)) };
+    const user = supabaseUserFromSession(data.user ?? null);
+    if (user) {
+      const mergedProviders = Array.from(new Set([...(user.providers ?? []), "email"]));
+      const updated = { ...user, providers: mergedProviders };
+      emit(updated);
+      return { user: updated };
+    }
+    return {};
+  },
+
   async requestPasswordReset(input: { email: string }): Promise<{ ok: boolean; demoToken?: string }> {
     const sb = getSupabase();
     if (!sb) return { ok: true };
@@ -421,6 +462,8 @@ export const auth: {
   signInEmail: (i: { email: string; password: string }) => Promise<AuthResult>;
   signInGoogle: () => Promise<AuthResult>;
   signOut: () => Promise<void>;
+  signOutOtherDevices: () => Promise<{ ok: boolean; error?: AuthError }>;
+  setPassword: (newPassword: string) => Promise<AuthResult>;
   requestPasswordReset: (i: { email: string }) => Promise<{ ok: boolean; demoToken?: string }>;
   confirmPasswordReset: (i: { email: string; newPassword: string; token?: string }) => Promise<AuthResult>;
   updateProfile: (p: Partial<Pick<AuthUser, "name" | "onboardingCompleted" | "gender" | "birthdate" | "avatarUrl">>) => Promise<AuthResult>;
@@ -431,6 +474,24 @@ export const auth: {
   signInEmail: AUTH_MODE === "supabase" ? supabaseAuth.signInEmail : localAuth.signInEmail,
   signInGoogle: AUTH_MODE === "supabase" ? supabaseAuth.signInGoogle : localAuth.signInGoogle,
   signOut: AUTH_MODE === "supabase" ? supabaseAuth.signOut : localAuth.signOut,
+  signOutOtherDevices:
+    AUTH_MODE === "supabase"
+      ? supabaseAuth.signOutOtherDevices
+      : async () => ({ ok: true }),
+  setPassword:
+    AUTH_MODE === "supabase"
+      ? supabaseAuth.setPassword
+      : async (newPassword: string) => {
+          const st = localUserStore();
+          if (!st.current) return { error: err("UNKNOWN") };
+          if (newPassword.length < 8) return { error: err("WEAK_PASSWORD") };
+          const key = normalizeEmail(st.current.email);
+          const salt = makeSalt();
+          const hash = await hashPassword(newPassword, salt);
+          st.accounts[key] = { salt, hash, user: st.current };
+          saveStore(st);
+          return { user: st.current };
+        },
   requestPasswordReset:
     AUTH_MODE === "supabase" ? supabaseAuth.requestPasswordReset : localAuth.requestPasswordReset,
   confirmPasswordReset:
